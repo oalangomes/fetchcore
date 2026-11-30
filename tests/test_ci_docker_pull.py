@@ -161,16 +161,15 @@ def test_workflows_are_valid_yaml_and_preserve_ci_boundaries() -> None:
     assert '["self-hosted","Linux","X64","fetchcore"]' in operational_index
     operational_jobs = yaml.safe_load(operational_index)["jobs"]
     operational_inputs = operational_jobs["operational-index"]["with"]
-    assert "FETCHCORE_OPERATIONAL_SOLR_COLLECTION" in operational_inputs["collection"]
-    assert "fc-operational-fetchcore-635ab7352c2850f2" in operational_inputs["collection"]
-    assert "FETCHCORE_OPERATIONAL_SOLR_MODE" in operational_inputs["solr_deployment_mode"]
-    assert "'standalone'" in operational_inputs["solr_deployment_mode"]
-    assert "FETCHCORE_OPERATIONAL_SOLRCLOUD_URL" in operational_inputs["solr_url"]
-    assert "FETCHCORE_OPERATIONAL_SOLRCLOUD_ALIAS" in operational_inputs["collection"]
-    assert "FETCHCORE_OPERATIONAL_SOLRCLOUD_CONFIGSET" in operational_inputs["solr_configset"]
-    assert "http://127.0.0.1:38983/solr" in operational_inputs["solr_url"]
-    assert operational_inputs["create_if_missing"] is False
+    assert operational_inputs["collection"] == "fc-operational-fetchcore-635ab7352c2850f2-cloud"
+    assert operational_inputs["solr_deployment_mode"] == "solrcloud"
+    assert operational_inputs["solr_configset"] == "fetchcore-projection-v3"
+    assert "FETCHCORE_OPERATIONAL_SOLR_PORT || '38983'" in operational_inputs["solr_url"]
+    assert operational_inputs["create_if_missing"] == (
+        "${{ github.event_name == 'workflow_dispatch' && inputs.index_lifecycle == 'rebuild' }}"
+    )
     assert operational_inputs["solr_provision_mode"] == "reuse_only"
+    assert operational_inputs["start_operational_compose_solr"] is True
     assert "github.event_name == 'workflow_dispatch'" in operational_inputs["index_lifecycle"]
     assert "inputs.index_lifecycle || 'sync'" in operational_inputs["index_lifecycle"]
     assert operational_inputs["evaluate"] is False
@@ -180,11 +179,12 @@ def test_workflows_are_valid_yaml_and_preserve_ci_boundaries() -> None:
     assert operational_inputs["embedding_provider"] == "ollama"
     assert operational_inputs["embedding_model"] == "embeddinggemma"
     assert operational_inputs["embedding_dimensions"] == 768
-    assert "FETCHCORE_OPERATIONAL_RETRIEVAL_MODE" in operational_inputs["evaluation_modes_json"]
-    assert "'hybrid'" in operational_inputs["evaluation_modes_json"]
+    assert "FETCHCORE_OPERATIONAL_MCP_RETRIEVAL_MODE" in operational_inputs["evaluation_modes_json"]
+    assert "'lexical'" in operational_inputs["evaluation_modes_json"]
     solr_dispatch = yaml.safe_load(operational_index)[True]["workflow_dispatch"]["inputs"]["retrieval_mode"]
-    assert solr_dispatch["default"] == "hybrid"
-    assert solr_dispatch["options"] == ["hybrid", "dense"]
+    assert solr_dispatch["default"] == "lexical"
+    assert solr_dispatch["options"] == ["lexical", "hybrid", "dense"]
+    assert "FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY == 'true'" in operational_index
 
     assert list(operational_jobs) == ["operational-index"]  # Solr unchanged
 

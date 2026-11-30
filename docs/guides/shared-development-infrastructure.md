@@ -2,10 +2,11 @@
 
 Status: shared DEV/BENCH local infrastructure. Explicit shared DEV/BENCH Solr
 services use single-node SolrCloud. The legacy root Compose entry point remains
-Standalone for compatibility; the separate local OPERATIONAL Cloud deployment
-serves the published snapshot on port 28984. See the [local SolrCloud-only
-transition](../operations/local-solrcloud-only-2026-11-21.md) for measured state,
-rollback and retained resources.
+Standalone for compatibility. The current OPERATIONAL MCP overlay has its own
+SolrCloud service on port 38983 and needs explicit alias initialization; see
+the [MCP guide](mcp.md#operational-loopback-streamable-http). The separate
+Cloud deployment on port 28984 in the [local transition report](../operations/local-solrcloud-only-2026-11-21.md)
+is historical measured state, not the new overlay's index.
 
 ## Audit and scope
 
@@ -29,8 +30,10 @@ when Cloud data must be retained.
 service/resource provisioning, validates repository-resource binding, and emits
 run evidence. Until Cloud publication is implemented, self-dogfood validates the
 legacy Standalone indexing path.
-Operational indexing remains reuse-only and targets the separate existing
-OPERATIONAL service/resources. See
+Operational indexing starts only the overlay-owned SolrCloud service, reuses
+its persistent volume, and creates the stable alias only on manual rebuild.
+Automatic sync remains disabled until the new snapshot has been initialized
+and the explicit readiness variable is set. See
 [self-hosted indexing](self-hosted-indexing.md) for the Solr-only OPERATIONAL workflow and historical acceptance evidence.
 
 Benchmark `search-intent-v2/run.py` accepts routed environment defaults while
@@ -45,6 +48,10 @@ comparable performance requires dedicated BENCH and exclusive-host attestation.
 
 Use `python scripts/shared_infra.py env --environment dev --repository oalangomes/fetchcore`
 to print routing JSON. This has no Docker or filesystem side effects.
+
+The OPERATIONAL rows below describe the earlier deployment and reserved
+ports; the MCP overlay in this change owns the new SolrCloud service at 38983.
+Its alias and snapshot are initialized through the workflow described above.
 
 | Physical project | Consumers | Solr | OpenSearch / metrics | Qdrant HTTP / gRPC | Ollama |
 | --- | --- | --- | --- | --- | --- |
