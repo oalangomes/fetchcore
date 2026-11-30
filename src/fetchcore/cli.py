@@ -32,6 +32,7 @@ from fetchcore.application.repositories import RepositoryApplicationService
 from fetchcore.application.runtime_inspection import (
     RuntimeInspectionService,
 )
+from fetchcore.application.runtime_config import embedding_provider_settings
 from fetchcore.repository.registry import RepositoryRegistryError
 from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest, NavigationResult
 from fetchcore.application.graph_navigation import GraphDirection, GraphNavigationResult
@@ -725,7 +726,7 @@ def _dispatch_index(ctx: click.Context, operation: str, reference: str | None,
                         path=options["config_path"], overrides=overrides,
                     )
                 providers = EmbeddingProviderRegistry(
-                    settings={"ollama": runtime.ollama.to_mapping()}
+                    settings=embedding_provider_settings(runtime)
                 )
                 service = RepositoryIndexApplicationService(
                     RepositoryApplicationService(cache_root=options["cache_root"],
@@ -768,7 +769,7 @@ def _dispatch_index(ctx: click.Context, operation: str, reference: str | None,
             backend_settings=dict(runtime.backend_settings),
             retrieval=runtime.retrieval,
             providers=EmbeddingProviderRegistry(
-                settings={"ollama": runtime.ollama.to_mapping()}
+                settings=embedding_provider_settings(runtime)
             ),
         )
     except (KnowledgeSearchError, RepositoryIndexPolicyError, OSError, ValueError) as exc:
