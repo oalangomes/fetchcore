@@ -18,8 +18,8 @@ on:
         description: "Retrieval profile for this OPERATIONAL run"
         type: choice
         required: true
-        default: lexical
-        options: [lexical, hybrid, dense]
+        default: hybrid
+        options: [hybrid, dense, lexical]
 
 permissions:
   contents: read
@@ -53,7 +53,7 @@ jobs:
       require_existing_snapshot: ${{ (github.event_name == 'workflow_dispatch' && inputs.index_lifecycle || 'sync') == 'sync' }}
       index_lifecycle: ${{ github.event_name == 'workflow_dispatch' && inputs.index_lifecycle || 'sync' }}
       evaluate: false
-      evaluation_modes_json: ${{ format('["{0}"]', inputs.retrieval_mode || vars.FETCHCORE_OPERATIONAL_MCP_RETRIEVAL_MODE || 'lexical') }}
+      evaluation_modes_json: ${{ format('["{0}"]', inputs.retrieval_mode || 'hybrid') }}
       embedding_provider: ollama
       embedding_model: embeddinggemma
       embedding_dimensions: 768
