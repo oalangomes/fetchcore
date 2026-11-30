@@ -1,7 +1,41 @@
-# Single-repository OPERATIONAL MCP and read-only Search Lab. This overlay never starts a backend.
+# Single-repository OPERATIONAL MCP and read-only Search Lab. This overlay
+# starts its own SolrCloud instance for the OPERATIONAL projection.
 name: fetchcore-operational-mcp
 
 services:
+  solr:
+    image: ${FETCHCORE_SOLR_IMAGE:-solr:9.10.1@sha256:5ac29f32d689cef9722ec3b9f2c612ed11dce35d9e279ac0f7bd554ad76aa8cb}
+    command: ["sh", "/fetchcore-start-cloud.sh"]
+    environment:
+      FETCHCORE_SOLR_COLLECTION: fc-operational-fetchcore-635ab7352c2850f2-cloud
+      FETCHCORE_SOLR_CONFIGSET: ${FETCHCORE_SOLR_CONFIGSET:-fetchcore-projection-v3}
+      # The index workflow creates the stable alias only on an explicit rebuild.
+      FETCHCORE_SOLR_CREATE_COLLECTION: "false"
+      ZK_HOST: ${FETCHCORE_SOLR_ZK_HOST:-}
+    ports:
+      - "127.0.0.1:${FETCHCORE_OPERATIONAL_SOLR_PORT:-38983}:8983"
+    volumes:
+      - solrcloud-data:/var/solr
+      - ../solr/configset:/fetchcore-configset:ro
+      - ../../src/fetchcore/operational/graph_configset:/fetchcore-graph-configset:ro
+      - ../solr/start-cloud.sh:/fetchcore-start-cloud.sh:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS 'http://127.0.0.1:8983/solr/admin/collections?action=CLUSTERSTATUS&wt=json'
+          | grep -E '"live_nodes"[[:space:]]*:[[:space:]]*\[[[:space:]]*"' >/dev/null
+          && curl -fsS 'http://127.0.0.1:8983/solr/admin/configs?action=LIST&omitHeader=true&wt=json'
+          | grep -F "\"$$FETCHCORE_SOLR_CONFIGSET\"" >/dev/null
+          && if [ "$$FETCHCORE_SOLR_CREATE_COLLECTION" = "true" ]; then
+          curl -fsS "http://127.0.0.1:8983/solr/$$FETCHCORE_SOLR_COLLECTION/select?q=*:*&rows=0&wt=json"
+          >/dev/null; fi
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 12
+    restart: unless-stopped
+
   api:
     build:
       context: ../..
@@ -19,8 +53,9 @@ services:
       - ${FETCHCORE_OPERATIONAL_RUNTIME_CONFIG:-./operational-mcp.runtime.yml}:/etc/fetchcore/operational-mcp.yml:ro
     expose:
       - "8765"
-    networks:
-      - operational
+    depends_on:
+      solr:
+        condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
     user: "1000:1000"
@@ -47,8 +82,6 @@ services:
     image: fetchcore-operational-lab-web:local
     ports:
       - 127.0.0.1:38767:8080
-    networks:
-      - operational
     depends_on:
       api:
         condition: service_healthy
@@ -83,8 +116,9 @@ services:
       - ${FETCHCORE_OPERATIONAL_RUNTIME_CONFIG:-./operational-mcp.runtime.yml}:/etc/fetchcore/operational-mcp.yml:ro
     ports:
       - 127.0.0.1:38766:8766
-    networks:
-      - operational
+    depends_on:
+      solr:
+        condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
     user: "1000:1000"
@@ -97,7 +131,5 @@ services:
       - no-new-privileges:true
     restart: unless-stopped
 
-networks:
-  operational:
-    external: true
-    name: fetchcore-operational_default
+volumes:
+  solrcloud-data:

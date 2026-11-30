@@ -124,22 +124,46 @@ delegates loading and composition to the application runtime boundary.
 ## OPERATIONAL loopback Streamable HTTP
 
 The repository includes a single-binding OPERATIONAL MCP and Search Lab
-overlay for the existing OPERATIONAL Solr collection. The Lab API and MCP
+overlay with its own SolrCloud volume and stable index alias. The Lab API and MCP
 service load the same runtime file, so they share the repository, pinned
-revision, collection and hybrid retrieval configuration (BM25 + dense with
-RRF). Both use the configured Ollama embedding model. The Lab web UI
+revision, collection and retrieval configuration. The versioned example uses
+lexical retrieval; hybrid uses BM25, dense acquisition and RRF when explicitly
+configured with an available Ollama embedding model. The Lab web UI
 reaches its API through the existing application boundary; MCP clients use the
-separate MCP endpoint. The overlay attaches to the existing
-`fetchcore-operational_default` network and does not start or recreate a
-backend. Workspace and runtime configuration mounts are read-only.
+separate MCP endpoint. The overlay starts its own SolrCloud instance for the
+OPERATIONAL projection on loopback port 38983 by default. It does not create
+an index collection at startup: the SolrCloud indexer requires an alias, which
+is created only by an explicit manual `rebuild` of the operational workflow.
+Automatic `sync` requires an already compatible snapshot and fails closed until
+that initialization has completed. Once the manual rebuild and serving
+reconciliation pass, set the repository Actions variable
+`FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY=true` to enable automatic sync after
+successful `master` CI. Automatic runs use lexical mode unless
+`FETCHCORE_OPERATIONAL_MCP_RETRIEVAL_MODE` explicitly selects the same profile
+used for the manual rebuild. Until readiness is enabled, the automatic job is
+skipped. The
+operational Compose project contains
+no Qdrant or OpenSearch service.
+Workspace and runtime configuration mounts are read-only.
 
 The default Ollama endpoint is `http://host.docker.internal:11434`; override it
 with `FETCHCORE_OPERATIONAL_OLLAMA_URL` when the embedding service uses another
-host-reachable URL. Ollama must already be running with `embeddinggemma` and
-768-dimensional vectors available. The overlay does not start Ollama or pull a
-model.
+host-reachable URL. For dense or hybrid mode, Ollama must already be running
+with `embeddinggemma` and 768-dimensional vectors available. The overlay does
+not start Ollama or pull a model.
 
-From the repository root, build and start the MCP service and Lab:
+After the workflow change reaches `master`, initialize the new volume and
+alias deliberately. The workflow starts only the overlay's SolrCloud service
+and uses the same port, `fetchcore-projection-v3` configset, and
+`fc-operational-fetchcore-635ab7352c2850f2-cloud` alias as the serving
+config. Dispatch `FetchCore operational Solr index` on `master` with
+`index_lifecycle=rebuild` and `retrieval_mode=lexical` for the first snapshot.
+The `plan` action is read-only and requires an existing alias; it cannot
+initialize this fresh volume.
+The default lexical profile does not require Ollama; choose hybrid or dense
+explicitly when the provider is ready. Index publication does not update the
+serving binding. Reconcile the pinned source workspace and runtime file before
+starting the MCP service and Lab:
 
 ```bash
 docker compose -f infra/compose/operational-mcp.yml up -d --build mcp api lab
@@ -150,7 +174,7 @@ the same configured application runtime. The MCP endpoint is
 `http://127.0.0.1:38766/mcp`. It exposes `search`, `get_source`, `find_symbol`
 and `get_related` through
 the native `fetchcore.serving.mcp` adapter.
-For the local OPERATIONAL Cloud service on port 28984, pin
+For this overlay's OPERATIONAL Cloud service on port 38983, pin
 `FETCHCORE_OPERATIONAL_SOURCE_PATH` to a durable, clean repository clone at
 the published snapshot revision. The API and MCP mount it read-only at
 `/workspace`; the active development checkout can advance independently.
@@ -181,7 +205,7 @@ export FETCHCORE_OPERATIONAL_RUNTIME_CONFIG="$HOME/.config/fetchcore/operational
 mkdir -p "$(dirname "$FETCHCORE_OPERATIONAL_RUNTIME_CONFIG")"
 PYTHONPATH=src python -m fetchcore.operational.reconcile \
   --config infra/compose/operational-mcp.runtime.yml \
-  --workspace "$PWD" \
+  --workspace "$FETCHCORE_OPERATIONAL_SOURCE_PATH" \
   --solr-url http://127.0.0.1:38983/solr \
   --ollama-url http://127.0.0.1:11434 \
   --output "$FETCHCORE_OPERATIONAL_RUNTIME_CONFIG" \
