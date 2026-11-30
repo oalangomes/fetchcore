@@ -79,6 +79,13 @@ from fetchcore.repository.indexing import (
     RepositoryIndexer,
     RepositoryIndexResult,
 )
+from fetchcore.repository.structure_lookup import (
+    structural_coverage_summary, structural_lookup_keys,
+)
+from fetchcore.application.index_store import (
+    STRUCTURAL_SELECTOR_FIELDS, StructuralDocumentPage, StructuralSelector,
+    structural_candidate_matches,
+)
 from fetchcore.retrieval.contracts import (
     KnowledgeSearchError,
     KnowledgeSearchResponse,
@@ -279,6 +286,7 @@ class OpenSearchIndexSnapshot:
         default_factory=projection_contract_fingerprint
     )
     indexing_fingerprint: str | None = None
+    structural_coverage: str | None = None
 
     @property
     def id(self) -> str:
@@ -328,6 +336,7 @@ class OpenSearchIndexSnapshot:
             ),
             "projection_fingerprint": self.projection_fingerprint,
             "indexing_fingerprint": self.indexing_fingerprint,
+            "structural_coverage": self.structural_coverage,
             "projection_version": self.projection_version,
             "snapshot_indexed_at": self.indexed_at,
             "snapshot_status": self.status,
@@ -385,6 +394,10 @@ class OpenSearchIndexSnapshot:
                     None if value.get("indexing_fingerprint") is None
                     else str(value["indexing_fingerprint"])
                 ),
+                structural_coverage=(
+                    None if value.get("structural_coverage") is None
+                    else str(value["structural_coverage"])
+                ),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise KnowledgeSearchError(
@@ -441,6 +454,10 @@ def _index_mapping(*, include_vectors: bool = False) -> dict[str, object]:
         "symbols",
         "symbol_types",
         "symbol_tokens",
+        "structural_names",
+        "structural_qualified_names",
+        "structural_identities",
+        "structural_incoming_identities",
         "checksum",
         "source_checksum",
         "identifiers_exact",
@@ -468,6 +485,7 @@ def _index_mapping(*, include_vectors: bool = False) -> dict[str, object]:
         "embedding_serializer_version",
         "embedding_serializer_fingerprint",
         "indexing_fingerprint",
+        "structural_coverage",
     }
     properties: dict[str, object] = {
         name: {"type": "keyword"} for name in sorted(keyword_fields)
@@ -481,6 +499,7 @@ def _index_mapping(*, include_vectors: bool = False) -> dict[str, object]:
     properties["document_count"] = {"type": "integer"}
     properties["vector_dimensions"] = {"type": "integer"}
     properties["canonical_payload"] = {"type": "text", "index": False}
+    properties["structural_coverage"] = {"type": "text", "index": False}
     settings: dict[str, object] = {
         "analysis": {
             "normalizer": {
@@ -594,16 +613,32 @@ class OpenSearchIndexStore:
         expected_properties = expected["properties"] if isinstance(expected, dict) else {}
         if not isinstance(mappings, dict) or not isinstance(properties, dict) or not isinstance(expected_properties, dict):
             raise KnowledgeSearchError("OpenSearch mapping is invalid", category="schema_mismatch")
+        incompatible_fields: list[dict[str, object]] = []
+        missing_fields: list[str] = []
         if mappings.get("dynamic") != "strict":
-            raise KnowledgeSearchError("OpenSearch mapping must be strict", category="schema_mismatch")
+            incompatible_fields.append({"field": "_mapping.dynamic", "expected": "strict",
+                                        "actual": mappings.get("dynamic")})
         for name, field_spec in expected_properties.items():
             actual = properties.get(name)
-            if not isinstance(actual, dict) or not isinstance(field_spec, dict) or actual.get("type") != field_spec.get("type"):
-                raise KnowledgeSearchError("OpenSearch Projection v3 mapping is incompatible", category="schema_mismatch", metadata={"field": name, "rebuild_required": True})
+            if actual is None:
+                missing_fields.append(name)
+                continue
+            if not isinstance(actual, dict) or not isinstance(field_spec, dict):
+                incompatible_fields.append({"field": name, "expected": field_spec,
+                                            "actual": actual})
+                continue
+            if actual.get("type") != field_spec.get("type"):
+                incompatible_fields.append({"field": name, "property": "type",
+                                            "expected": field_spec.get("type"),
+                                            "actual": actual.get("type")})
             if "normalizer" in field_spec and actual.get("normalizer") != field_spec["normalizer"]:
-                raise KnowledgeSearchError("OpenSearch identifier normalizer is incompatible", category="schema_mismatch", metadata={"field": name, "rebuild_required": True})
+                incompatible_fields.append({"field": name, "property": "normalizer",
+                                            "expected": field_spec["normalizer"],
+                                            "actual": actual.get("normalizer")})
             if name == OPENSEARCH_VECTOR_FIELD and actual.get("dimension") != OPENSEARCH_VECTOR_DIMENSIONS:
-                raise KnowledgeSearchError("OpenSearch vector dimensions are incompatible", category="schema_mismatch", metadata={"rebuild_required": True})
+                incompatible_fields.append({"field": name, "property": "dimension",
+                                            "expected": OPENSEARCH_VECTOR_DIMENSIONS,
+                                            "actual": actual.get("dimension")})
             if name == OPENSEARCH_VECTOR_FIELD:
                 expected_method = field_spec.get("method")
                 actual_method = actual.get("method")
@@ -612,7 +647,17 @@ class OpenSearchIndexStore:
                 if not isinstance(expected_method, dict) or actual_method not in (
                     expected_method, {**expected_method, "parameters": {}},
                 ):
-                    raise KnowledgeSearchError("OpenSearch vector method is incompatible", category="schema_mismatch", metadata={"rebuild_required": True})
+                    incompatible_fields.append({"field": name, "property": "method",
+                                                "expected": expected_method,
+                                                "actual": actual_method})
+        if missing_fields or incompatible_fields:
+            raise KnowledgeSearchError(
+                "OpenSearch Projection v3 mapping is incompatible",
+                category="schema_mismatch",
+                metadata={"missing_fields": missing_fields,
+                          "incompatible_fields": incompatible_fields,
+                          "rebuild_required": True},
+            )
         settings_payload = self.transport.request("GET", f"{quote(indexes[0], safe='')}/_settings")
         settings_root = settings_payload.get(indexes[0])
         settings_outer = settings_root.get("settings") if isinstance(settings_root, dict) else None
@@ -670,6 +715,71 @@ class OpenSearchIndexStore:
                 raise KnowledgeSearchError("OpenSearch pagination cursor is invalid", category="response_parsing_failure")
         return tuple(documents)
 
+    def lookup_structural_documents(
+        self, repository: str, revision: str, *,
+        selector: StructuralSelector, value: str, limit: int,
+    ) -> StructuralDocumentPage:
+        """Read bounded exact candidates from keyword fields on the active alias."""
+
+        field = STRUCTURAL_SELECTOR_FIELDS[selector]
+        if self.load_snapshot(repository).revision != revision:
+            raise KnowledgeSearchError("OpenSearch structural snapshot changed", category="snapshot_revision_mismatch")
+        body = {
+            "size": limit + 1,
+            "query": {"bool": {"filter": [
+                {"term": {"record_kind": "knowledge"}},
+                {"term": {"repository": repository}},
+                {"term": {field: value}},
+            ]}},
+            "sort": [{"id": "asc"}],
+            "_source": {"excludes": [OPENSEARCH_VECTOR_FIELD]},
+        }
+        payload = self.transport.request("POST", f"{_repository_alias(self.settings, repository)}/_search", body)
+        hits = payload.get("hits")
+        rows = hits.get("hits") if isinstance(hits, dict) else None
+        if not isinstance(rows, list):
+            raise KnowledgeSearchError("OpenSearch structural lookup response is invalid",
+                                       category="response_parsing_failure")
+        documents: list[KnowledgeDocument] = []
+        for row in rows[:limit]:
+            raw = row.get("_source") if isinstance(row, dict) else None
+            if not isinstance(raw, dict):
+                raise KnowledgeSearchError("OpenSearch structural candidate is invalid",
+                                           category="response_parsing_failure")
+            document = self.reader.read(raw)
+            if (document.repository != repository
+                    or not structural_candidate_matches(raw, document, selector, value)):
+                raise KnowledgeSearchError("OpenSearch structural candidate is inconsistent",
+                                           category="schema_mismatch")
+            documents.append(document)
+        return StructuralDocumentPage(tuple(documents), len(rows) > limit)
+
+    def load_structural_targets(
+        self, repository: str, revision: str, identifiers: tuple[str, ...],
+    ) -> tuple[KnowledgeDocument, ...]:
+        if not identifiers:
+            return ()
+        if self.load_snapshot(repository).revision != revision:
+            raise KnowledgeSearchError("OpenSearch structural snapshot changed", category="snapshot_revision_mismatch")
+        body = {"size": len(identifiers), "query": {"bool": {"filter": [
+            {"term": {"record_kind": "knowledge"}},
+            {"term": {"repository": repository}},
+            {"terms": {"id": list(identifiers)}},
+        ]}}, "_source": {"excludes": [OPENSEARCH_VECTOR_FIELD]}}
+        payload = self.transport.request(
+            "POST", f"{_repository_alias(self.settings, repository)}/_search", body,
+        )
+        rows = payload.get("hits")
+        hits = rows.get("hits") if isinstance(rows, dict) else None
+        if not isinstance(hits, list):
+            raise KnowledgeSearchError("OpenSearch structural targets are invalid",
+                                       category="response_parsing_failure")
+        documents = tuple(self.reader.read(row["_source"]) for row in hits)
+        if any(doc.id not in identifiers or doc.repository != repository for doc in documents):
+            raise KnowledgeSearchError("OpenSearch structural target identity is inconsistent",
+                                       category="schema_mismatch")
+        return documents
+
     def load_snapshot(self, repository: str) -> OpenSearchIndexSnapshot:
         """Load and validate the active repository snapshot."""
         alias = _repository_alias(self.settings, repository)
@@ -723,19 +833,12 @@ class OpenSearchIndexStore:
             old_indexes = self._alias_indexes(alias)
             self._validate_alias_ownership(old_indexes, result.repository)
             self.transport.request("PUT", concrete, self._generation_mapping(result.repository))
-            try:
-                (projected, embedding_requests, embedding_vectors,
-                 embedding_duration_ms) = self._project_documents_with_telemetry(result.documents)
-                self._bulk_upsert(concrete, (*projected, snapshot.to_mapping()))
-                self.transport.request("POST", f"{concrete}/_refresh", {})
-                self._validate_staged(concrete, snapshot)
-                self._promote(alias, concrete, old_indexes, snapshot)
-            except Exception:
-                # The alias still points at the old generation before promotion.
-                # After an ambiguous promotion response, keep staging for recovery.
-                if concrete not in self._alias_indexes(alias):
-                    self._delete_index_if_present(concrete)
-                raise
+            (projected, embedding_requests, embedding_vectors,
+             embedding_duration_ms) = self._project_documents_with_telemetry(result.documents)
+            self._bulk_upsert(concrete, (*projected, snapshot.to_mapping()))
+            self.transport.request("POST", f"{concrete}/_refresh", {})
+            self._validate_staged(concrete, snapshot)
+            self._promote(alias, concrete, old_indexes, snapshot)
 
         duration_ms = elapsed_ms(started, self.timer())
         telemetry = IndexSyncTelemetry(
@@ -787,32 +890,22 @@ class OpenSearchIndexStore:
                                if item.previous_document_id != item.document.id)
             concrete = _concrete_index(self.settings, result, uuid4().hex)
             self.transport.request("PUT", concrete, self._generation_mapping(result.repository))
-            staging_copy_active = False
-            try:
-                staging_copy_active = True
-                copied = self._copy_to_stage({
-                    "source": {"index": old_indexes[0]}, "dest": {"index": concrete},
-                })
-                staging_copy_active = False
-                if copied.get("failures") or copied.get("timed_out") is True:
-                    raise KnowledgeSearchError("OpenSearch staging copy failed", category="index_update_failure")
-                copied_count = copied.get("created", 0)
-                if not isinstance(copied_count, int) or copied_count != previous.document_count + 1:
-                    raise KnowledgeSearchError("OpenSearch staging copy count is incomplete", category="index_update_failure")
-                (projected, embedding_requests, embedding_vectors,
-                 embedding_duration_ms) = self._project_documents_with_telemetry(upserts)
-                self._bulk_upsert(concrete, projected)
-                self._bulk_delete(concrete, removed_ids)
-                self._bulk_upsert(concrete, (snapshot.to_mapping(),))
-                self.transport.request("POST", f"{concrete}/_refresh", {})
-                self._validate_staged(concrete, snapshot)
-                self._promote(alias, concrete, old_indexes, snapshot)
-            except Exception:
-                # A task may outlive a transport timeout. Keep its private stage
-                # until an operator confirms task completion before cleanup.
-                if not staging_copy_active and concrete not in self._alias_indexes(alias):
-                    self._delete_index_if_present(concrete)
-                raise
+            copied = self._copy_to_stage({
+                "source": {"index": old_indexes[0]}, "dest": {"index": concrete},
+            })
+            if copied.get("failures") or copied.get("timed_out") is True:
+                raise KnowledgeSearchError("OpenSearch staging copy failed", category="index_update_failure")
+            copied_count = copied.get("created", 0)
+            if not isinstance(copied_count, int) or copied_count != previous.document_count + 1:
+                raise KnowledgeSearchError("OpenSearch staging copy count is incomplete", category="index_update_failure")
+            (projected, embedding_requests, embedding_vectors,
+             embedding_duration_ms) = self._project_documents_with_telemetry(upserts)
+            self._bulk_upsert(concrete, projected)
+            self._bulk_delete(concrete, removed_ids)
+            self._bulk_upsert(concrete, (snapshot.to_mapping(),))
+            self.transport.request("POST", f"{concrete}/_refresh", {})
+            self._validate_staged(concrete, snapshot)
+            self._promote(alias, concrete, old_indexes, snapshot)
         duration_ms = elapsed_ms(started, self.timer())
         return OpenSearchIndexSyncResult(
             mode="incremental", snapshot=snapshot,
@@ -861,9 +954,49 @@ class OpenSearchIndexStore:
             *({"remove": {"index": old, "alias": alias}} for old in old_indexes),
             {"add": {"index": concrete, "alias": alias}},
         ]
-        self.transport.request("POST", "_aliases", {"actions": actions})
-        if self._alias_indexes(alias) != (concrete,) or self.load_snapshot(snapshot.repository) != snapshot:
-            raise KnowledgeSearchError("OpenSearch alias promotion is incomplete", category="index_update_failure")
+        try:
+            self.transport.request("POST", "_aliases", {"actions": actions})
+            if (self._alias_indexes(alias) != (concrete,)
+                    or self.load_snapshot(snapshot.repository) != snapshot):
+                raise KnowledgeSearchError("OpenSearch alias promotion is incomplete",
+                                           category="index_update_failure")
+        except Exception as exc:
+            try:
+                actual = self._alias_indexes(alias)
+            except Exception as read_error:
+                raise KnowledgeSearchError(
+                    "OpenSearch alias state cannot be confirmed after promotion",
+                    category="publication_indeterminate",
+                ) from read_error
+            if actual == old_indexes:
+                raise
+            if actual != (concrete,):
+                raise KnowledgeSearchError(
+                    "OpenSearch alias changed outside the writer lock",
+                    category="publication_indeterminate",
+                ) from exc
+            rollback = [
+                {"remove": {"index": concrete, "alias": alias}},
+                *({"add": {"index": old, "alias": alias}} for old in old_indexes),
+            ]
+            try:
+                self.transport.request("POST", "_aliases", {"actions": rollback})
+            except Exception as rollback_error:
+                try:
+                    restored = self._alias_indexes(alias) == old_indexes
+                except KnowledgeSearchError:
+                    restored = False
+                if not restored:
+                    raise KnowledgeSearchError(
+                        "OpenSearch alias rollback is unverified",
+                        category="publication_indeterminate",
+                    ) from rollback_error
+            if self._alias_indexes(alias) != old_indexes:
+                raise KnowledgeSearchError(
+                    "OpenSearch alias rollback is unverified",
+                    category="publication_indeterminate",
+                ) from exc
+            raise
         # Keep old generations for manual rollback and recovery.
 
     def _generation_mapping(self, repository: str) -> dict[str, object]:
@@ -1030,6 +1163,8 @@ class OpenSearchIndexStore:
             batch = source[offset : offset + self.settings.batch_size]
             records = tuple(self.compiler.compile(document) for document in batch)
             payloads = [record.to_mapping() for record in records]
+            for payload, document in zip(payloads, batch, strict=True):
+                payload.update(structural_lookup_keys(document).to_mapping())
             if self.embedding_provider is not None:
                 assert self.embedding_serializer is not None
                 texts = tuple(
@@ -1095,6 +1230,7 @@ class OpenSearchIndexStore:
             ),
             projection_fingerprint=self.projection_fingerprint,
             indexing_fingerprint=self.indexing_fingerprint,
+            structural_coverage=structural_coverage_summary(result.documents),
         )
 
     def _bulk_upsert(

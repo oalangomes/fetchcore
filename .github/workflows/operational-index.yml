@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       index_lifecycle:
-        description: "Explicit action: inspect with plan before authorizing rebuild"
+        description: "Explicit action; first Cloud alias initialization requires rebuild"
         type: choice
         required: true
         default: sync
@@ -19,16 +19,20 @@ on:
         type: choice
         required: true
         default: hybrid
-        options: [hybrid, dense]
+        options: [hybrid, dense, lexical]
 
 permissions:
   contents: read
 
 jobs:
   operational-index:
+    concurrency:
+      group: fetchcore-operational-index-${{ github.repository }}
+      cancel-in-progress: false
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
-      (github.event.workflow_run.conclusion == 'success' &&
+      (vars.FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository)
     uses: ./.github/workflows/repository-index.yml
@@ -38,15 +42,18 @@ jobs:
       target_ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       target_branch: master
       fetchcore_ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      solr_url: ${{ vars.FETCHCORE_OPERATIONAL_SOLR_URL || 'http://127.0.0.1:38983/solr' }}
-      solr_deployment_mode: standalone
-      collection: ${{ vars.FETCHCORE_OPERATIONAL_SOLR_COLLECTION || 'fc-operational-fetchcore-635ab7352c2850f2' }}
-      create_if_missing: false
+      solr_url: ${{ format('http://127.0.0.1:{0}/solr', vars.FETCHCORE_OPERATIONAL_SOLR_PORT || '38983') }}
+      solr_deployment_mode: solrcloud
+      solr_configset: fetchcore-projection-v3
+      collection: fc-operational-fetchcore-635ab7352c2850f2-cloud
+      # Only an explicit manual rebuild may initialize this new Cloud alias.
+      create_if_missing: ${{ github.event_name == 'workflow_dispatch' && inputs.index_lifecycle == 'rebuild' }}
       solr_provision_mode: reuse_only
+      start_operational_compose_solr: true
       require_existing_snapshot: ${{ (github.event_name == 'workflow_dispatch' && inputs.index_lifecycle || 'sync') == 'sync' }}
       index_lifecycle: ${{ github.event_name == 'workflow_dispatch' && inputs.index_lifecycle || 'sync' }}
       evaluate: false
-      evaluation_modes_json: ${{ format('["{0}"]', inputs.retrieval_mode || vars.FETCHCORE_OPERATIONAL_RETRIEVAL_MODE || 'hybrid') }}
+      evaluation_modes_json: ${{ format('["{0}"]', inputs.retrieval_mode || 'hybrid') }}
       embedding_provider: ollama
       embedding_model: embeddinggemma
       embedding_dimensions: 768

@@ -8,6 +8,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | --- | --- |
 | Understand the product and its boundaries | [Architecture overview](architecture/overview.md) and [module boundaries](architecture/module-boundaries.md) |
 | Understand canonical knowledge and projections | [Repository Knowledge](architecture/repository-knowledge.md) and [projection](architecture/projection.md) |
+| Compose a bounded technical knowledge map | [GraphProjection v1](architecture/graph-projection-v1.md) and [CLI/MCP contract](reference/cli-mcp.md) |
 | Review typed API-contract evidence and format preflight | [API evidence v1](architecture/api-contract-evidence-v1.md) |
 | Implement safe OpenAPI/Swagger acquisition | [OpenAPI extraction](architecture/openapi-extraction.md) |
 | Implement safe Postman Collection 2.1 acquisition | [Postman extraction](architecture/postman-collection-extraction.md) |
@@ -23,6 +24,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Review consumer migration starting state | [Shared infrastructure consumer audit](operations/shared-infra-consumer-audit.md) |
 | Review consumer migration validation | [Shared infrastructure consumer validation](operations/shared-infra-consumer-validation.md) |
 | Review Qdrant OPERATIONAL preflight | [Qdrant preflight 2026-10-17](operations/qdrant-operational-preflight-2026-10-17.md) |
+| Review backend reconciliation evidence | [Backend reconciliation 2026-11-09](operations/backend-reconciliation-2026-11-09.md) |
 | Review P0.2 operational acceptance | [P0.2 acceptance](operations/p02-operational-acceptance-2026-10-19.md) |
 | Review the initial P0.2 read-only inventory | [P0.2 preflight](operations/p02-operational-preflight-2026-10-19.md) |
 | Review Qdrant OPERATIONAL acceptance | [Qdrant lifecycle gate 2026-10-18](benchmarks/results/qdrant-operational-acceptance-2026-10-18.md) |
@@ -38,7 +40,9 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Review typed knowledge canonical validation | [Typed knowledge canonical result](benchmarks/results/typed-knowledge-canonical.md) |
 | Review typed knowledge retrieval validation | [Typed knowledge retrieval result](benchmarks/results/typed-knowledge-retrieval.md) |
 | Explore benchmarks, acquisition tests and studies | [Experiment convention](benchmarks/protocol.md), [baseline v1 protocol](benchmarks/baseline-v1.md), [Markdown acceptance test](../tests/acceptance/acquisition/markdown/README.md), [Local-relations acceptance test](../tests/acceptance/acquisition/local-relations/README.md), [SearchIntent v2 experiment](benchmarks/search-intent-v2.md), and [repository-learning consumer study](../studies/repository-learning/STUDY.md) |
+| Review bounded structural lookup cost | [Structural lookup acquisition check](benchmarks/structural-lookup-2026-11-07.md) |
 | Understand a durable decision | [ADR index](adr/README.md) |
+| Understand the official retrieval backend policy | [Solr backend ADR](adr/ADR-0006-solr-official-backend.md) and [adapter architecture](architecture/adapters-and-composition.md) |
 | Follow a migration or inspect extraction provenance | [Namespace migration](migrations/fetchcore-namespace.md) and [historical extraction](history/extraction/README.md) |
 
 ## Vocabulary
@@ -50,3 +54,5 @@ Use this index to find the current contract. Historical extraction notes and ind
 Use lowercase kebab-case filenames (except numbered ADRs), one H1 per page, relative internal links, explicit status labels for historical or proposed behavior, portable text diagrams, and copyable commands. Architecture records boundaries; concepts define vocabulary; guides give tasks; reference states current contracts; benchmarks preserve reproducible evidence; ADRs record durable decisions and alternatives. Keep marketing language out of reference pages and avoid duplicating a canonical explanation.
 
 - [Targeted exact retrieval](concepts/targeted-retrieval.md)
+- [Live structural navigation benchmark protocol](benchmarks/structural-live-2026-11-09.md)
+- [Deterministic get_related one-hop baseline](benchmarks/get-related-1hop-2026-11-16.md)

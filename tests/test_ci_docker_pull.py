@@ -105,9 +105,17 @@ def test_container_inputs_are_immutable_and_match_dockerfile() -> None:
     assert values["FETCHCORE_SOLR_IMAGE"] in (
         ROOT / "infra" / "compose" / "solr.yml"
     ).read_text(encoding="utf-8")
-    assert "/opt/solr/server/solr/configsets/fetchcore:ro" in (
-        ROOT / "infra" / "compose" / "solr.yml"
+    solr_compose = (ROOT / "infra" / "compose" / "solr.yml").read_text(encoding="utf-8")
+    assert "solrcloud-data:/var/solr" in solr_compose
+    standalone_compose = (
+        ROOT / "infra" / "compose" / "solr-standalone.yml"
     ).read_text(encoding="utf-8")
+    assert "solr-data:/var/solr" in standalone_compose
+    assert "solr-precreate" in standalone_compose
+    assert "./infra/compose/solr-standalone.yml" in (
+        ROOT / "compose.yml"
+    ).read_text(encoding="utf-8")
+    assert "../solr/start-cloud.sh:/fetchcore-start-cloud.sh:ro" in solr_compose
     assert values["FETCHCORE_SOLR_IMAGE"] in (
         ROOT / ".github" / "workflows" / "repository-index.yml"
     ).read_text(encoding="utf-8")
@@ -141,6 +149,8 @@ def test_workflows_are_valid_yaml_and_preserve_ci_boundaries() -> None:
     self_inputs = yaml.safe_load(self_dogfood)["jobs"]["self-index"]["with"]
     assert self_inputs["create_if_missing"] is True
     assert self_inputs["solr_provision_mode"] == "provision_if_missing"
+    assert self_inputs["solr_deployment_mode"] == "standalone"
+    assert self_inputs["solr_configset"] == "fetchcore"
     assert self_inputs["index_lifecycle"] == "rebuild"
     assert self_inputs["evaluate"] is True
 
@@ -151,11 +161,15 @@ def test_workflows_are_valid_yaml_and_preserve_ci_boundaries() -> None:
     assert '["self-hosted","Linux","X64","fetchcore"]' in operational_index
     operational_jobs = yaml.safe_load(operational_index)["jobs"]
     operational_inputs = operational_jobs["operational-index"]["with"]
-    assert "FETCHCORE_OPERATIONAL_SOLR_COLLECTION" in operational_inputs["collection"]
-    assert "fc-operational-fetchcore-635ab7352c2850f2" in operational_inputs["collection"]
-    assert "http://127.0.0.1:38983/solr" in operational_inputs["solr_url"]
-    assert operational_inputs["create_if_missing"] is False
+    assert operational_inputs["collection"] == "fc-operational-fetchcore-635ab7352c2850f2-cloud"
+    assert operational_inputs["solr_deployment_mode"] == "solrcloud"
+    assert operational_inputs["solr_configset"] == "fetchcore-projection-v3"
+    assert "FETCHCORE_OPERATIONAL_SOLR_PORT || '38983'" in operational_inputs["solr_url"]
+    assert operational_inputs["create_if_missing"] == (
+        "${{ github.event_name == 'workflow_dispatch' && inputs.index_lifecycle == 'rebuild' }}"
+    )
     assert operational_inputs["solr_provision_mode"] == "reuse_only"
+    assert operational_inputs["start_operational_compose_solr"] is True
     assert "github.event_name == 'workflow_dispatch'" in operational_inputs["index_lifecycle"]
     assert "inputs.index_lifecycle || 'sync'" in operational_inputs["index_lifecycle"]
     assert operational_inputs["evaluate"] is False
@@ -165,62 +179,22 @@ def test_workflows_are_valid_yaml_and_preserve_ci_boundaries() -> None:
     assert operational_inputs["embedding_provider"] == "ollama"
     assert operational_inputs["embedding_model"] == "embeddinggemma"
     assert operational_inputs["embedding_dimensions"] == 768
-    assert "FETCHCORE_OPERATIONAL_RETRIEVAL_MODE" in operational_inputs["evaluation_modes_json"]
     assert "'hybrid'" in operational_inputs["evaluation_modes_json"]
+    assert "FETCHCORE_OPERATIONAL_MCP_RETRIEVAL_MODE" not in operational_inputs["evaluation_modes_json"]
     solr_dispatch = yaml.safe_load(operational_index)[True]["workflow_dispatch"]["inputs"]["retrieval_mode"]
     assert solr_dispatch["default"] == "hybrid"
-    assert solr_dispatch["options"] == ["hybrid", "dense"]
+    assert solr_dispatch["options"] == ["hybrid", "dense", "lexical"]
+    assert "FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY == 'true'" in operational_index
 
     assert list(operational_jobs) == ["operational-index"]  # Solr unchanged
 
+    # Only Solr has an OPERATIONAL workflow (ADR-0006).
     for backend in ("opensearch", "qdrant"):
-        path = workflow_dir / f"operational-{backend}.yml"
-        backend_workflow = path.read_text(encoding="utf-8")
-        assert "workflow_run:" in backend_workflow
-        assert "workflow_dispatch:" in backend_workflow
-        assert "github.event.workflow_run.conclusion == 'success'" in backend_workflow
-        assert "github.event.workflow_run.event == 'push'" in backend_workflow
-        assert "head_repository.full_name == github.repository" in backend_workflow
-        backend_jobs = yaml.safe_load(backend_workflow)["jobs"]
-        vector = backend_jobs[f"operational-{backend}-index"]
-        assert len(backend_jobs) == 1
-        assert vector["env"]["FC_BACKEND"] == backend
-        assert vector["concurrency"]["group"] == f"fetchcore-operational-{backend}"
-        assert vector["concurrency"]["cancel-in-progress"] is False
-        assert "FETCHCORE_OPERATIONAL_OLLAMA_URL" in vector["env"]["FC_OLLAMA_URL"]
-        assert "FETCHCORE_OPERATIONAL_RETRIEVAL_MODE" in vector["env"]["FC_RETRIEVAL_MODE"]
-        assert "'hybrid'" in vector["env"]["FC_RETRIEVAL_MODE"]
-        dispatch = yaml.safe_load(backend_workflow)[True]["workflow_dispatch"]["inputs"]["retrieval_mode"]
-        assert dispatch["default"] == "hybrid"
-        assert dispatch["options"] == ["hybrid", "dense"]
-        assert "github.event.workflow_run.head_sha || github.sha" in vector["env"]["FC_TARGET_SHA"]
-        profile_step = next(
-            step["run"] for step in vector["steps"]
-            if step.get("name") == "Resolve explicit retrieval profile"
-        )
-        assert "hybrid|dense" in profile_step
-        assert '"provider": "ollama"' in profile_step
-        assert '"model": "embeddinggemma"' in profile_step
-        assert '"dimensions": 768' in profile_step
-        assert '"enabled": mode == "hybrid"' in profile_step
-        assert "FETCHCORE_RETRIEVAL=" in profile_step
-        vector_steps = "\n".join(
-            step.get("run", "") for step in vector["steps"] if isinstance(step, dict)
-        )
-        assert "--create-if-missing" not in vector_steps
-        assert f"--backend {backend}" in vector_steps
-        assert "prepare --environment operational" in vector_steps
-        if backend == "qdrant":
-            assert "--vector-dimensions 768" in vector_steps
-        assert "status-before.json" in vector_steps
-        assert "plan oalangomes/fetchcore --json" in vector_steps
-        assert "sync oalangomes/fetchcore --json" in vector_steps
-        assert "status-after.json" in vector_steps
-        assert "readiness --json" in vector_steps
+        assert not (workflow_dir / f"operational-{backend}.yml").exists()
 
     assert "FETCHCORE_DOCS_LOCALIZATION_ENABLED == 'true'" in localization
     assert "Validate localization configuration" in localization
-    assert ci.count("scripts/ci/docker-pull.sh") == 1
+    assert ci.count("scripts/ci/docker-pull.sh") == 2
     assert "dogfood-smoke:" not in ci
     assert explorer.count("scripts/ci/docker-pull.sh") == 3
     assert "fetchcore-lab" not in explorer
@@ -317,3 +291,34 @@ def test_workflow_accepts_explicit_vector_modes_and_rejects_schema_dimension() -
     )
     assert rejected.returncode != 0
     assert "must be 768" in rejected.stderr
+
+
+def test_workflow_expands_evaluation_modes_as_separate_lines() -> None:
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "repository-index.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+    evaluation = next(
+        step["run"]
+        for step in workflow["jobs"]["index"]["steps"]
+        if step.get("name") == "Evaluate configured retrieval modes through MCP"
+    )
+    converter = next(
+        line.strip()[len("done < <(") : -1]
+        for line in evaluation.splitlines()
+        if line.strip().startswith("done < <(")
+    )
+    completed = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'mapfile -t modes < <({converter}); printf "%s\\n" "${{modes[@]}}"',
+        ],
+        env={**os.environ, "EVALUATION_MODES_JSON": '["lexical","dense","hybrid"]'},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.splitlines() == ["lexical", "dense", "hybrid"]

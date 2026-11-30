@@ -1,6 +1,6 @@
 # Self-hosted repository indexing
 
-FetchCore can index a repository from GitHub Actions on a self-hosted runner while keeping indexing semantics inside FetchCore. The path below describes the Solr-specific reusable workflow; the three OPERATIONAL workflows are listed below.
+FetchCore can index a repository from GitHub Actions on a self-hosted runner while keeping indexing semantics inside FetchCore. The path below describes the Solr-specific reusable workflow. Under [ADR-0006](../adr/ADR-0006-solr-official-backend.md), Solr is the only official, automatically maintained operational backend; the OpenSearch and Qdrant OPERATIONAL workflows have been removed, including manual dispatch.
 
 ```text
 GitHub Actions
@@ -16,79 +16,71 @@ Solr snapshot + repository knowledge
 
 The workflow is transport and scheduling only. It does not reimplement Git delta discovery, fingerprint compatibility, canonical indexing, or persistence rules.
 
-## Operational automatic indexing by backend
+## Operational indexing: Solr only
 
-The reusable `.github/workflows/repository-index.yml` remains Solr-specific for existing callers. Each OPERATIONAL backend now has an **independent GitHub Actions workflow**, with separate manual dispatch, status, concurrency and evidence artifacts:
+Under [ADR-0006](../adr/ADR-0006-solr-official-backend.md), the only current OPERATIONAL workflow is [Solr](../../.github/workflows/operational-index.yml). It runs incremental `sync` only after successful CI on `master` or on explicit manual dispatch. `.github/workflows/repository-index.yml` remains the reusable Solr workflow.
 
-- [Solr](../../.github/workflows/operational-index.yml), preserving the existing job and reuse-only policy;
-- [OpenSearch](../../.github/workflows/operational-opensearch.yml);
-- [Qdrant](../../.github/workflows/operational-qdrant.yml).
+**OpenSearch and Qdrant are disabled for OPERATIONAL:** their GitHub Actions workflows were removed, and `scripts/shared_infra.py` rejects `--environment operational --backend opensearch|qdrant` before attempting any service or index action. No manual OPERATIONAL recovery workflow remains for either adapter. Their DEV/BENCH adapter and historical benchmark support are separate from OPERATIONAL. This source-code change does not itself stop previously running containers or delete stored indices; host-level retirement requires a separately authorized operator operation.
 
-All three use the same CI-success-on-`master` trigger, which always selects `sync`.
-Manual dispatch on `master` exposes `index_lifecycle: plan | sync | rebuild`,
-defaulting to `sync`. OpenSearch and Qdrant reuse the existing backend-neutral
-indexing lifecycle through `scripts/shared_infra.py`; each runs only against its
-own OPERATIONAL resource. Running one workflow manually does not start the other two.
+**Solr retrieval mode policy:** `operational-index.yml` defaults to `hybrid`, with `dense` as an explicit alternative. For manual execution select `retrieval_mode`; for automatic post-CI execution the optional repository variable `FETCHCORE_OPERATIONAL_RETRIEVAL_MODE` accepts `hybrid` (default) or `dense`. Invalid values fail explicitly. Embedding identity is `ollama/embeddinggemma` (768 dimensions). Dense/hybrid needs an aligned persisted vector snapshot and compatible provider; this selection does not automatically reconfigure consumers.
 
-**Retrieval mode policy:** all three operational workflows default to `hybrid`, with `dense` as an explicit alternative. For manual execution, choose the `retrieval_mode` input in that backend's **Run workflow** dropdown. For automatic post-CI executions, set the optional repository variable `FETCHCORE_OPERATIONAL_RETRIEVAL_MODE` to `hybrid` (default when unset) or `dense`. Invalid values fail explicitly; do not silently fall back. Embedding identity stays `ollama/embeddinggemma`, 768 dimensions, regardless of the selected retrieval mode. Solr/OpenSearch hybrid uses lexical BM25+dense; Qdrant uses sparse+dense. Targeted fast paths remain capability-dependent.
+Consumers must separately configure their `retrieval.dense.enabled` / `retrieval.hybrid.enabled` policy through `FETCHCORE_CONFIG` or `FETCHCORE_RETRIEVAL`. A lexical-only Solr snapshot cannot be silently promoted by `sync`: perform a separately authorized explicit vector rebuild and inspect the updated fingerprint/readiness. No workflow silently pulls models, repairs schema or recovers a missing snapshot by rebuilding it.
 
-This selection configures the **indexing workflow's** retrieval readiness and embedding requirements, not every long-running CLI/MCP/API consumer automatically. Configure the corresponding consumer runtime with the same `retrieval.dense.enabled` and `retrieval.hybrid.enabled` policy through the existing `FETCHCORE_CONFIG` / `FETCHCORE_RETRIEVAL` contract. Switching from a compatible hybrid vector snapshot to dense should not require re-embedding solely because of the search mode. A Solr/OpenSearch snapshot that is lexical-only cannot be promoted by `sync`; use an authorized, explicit vector `rebuild` if needed and verify fingerprints/readiness before enabling the workflow.
+### SolrCloud OPERATIONAL migration gate
 
-For the OpenSearch/Qdrant workflows, set the repository variable
-`FETCHCORE_OPERATIONAL_OLLAMA_URL` to the verified, credential-free Ollama URL
-**reachable from the self-hosted runner**. The runtime requires `embeddinggemma`
-at 768 dimensions. Only existing services and schema-compatible resources/aliases
-are accepted; `ready` and `prepare` run without creating resources. `sync` requires
-an existing compatible snapshot. Manual `plan` can report absence or incompatibility;
-manual `rebuild` invokes the existing explicit replacement command. No workflow
-pulls a model or repairs a schema. Qdrant lexical/targeted remains unsupported.
-An unavailable provider or incompatible live schema stops the run visibly.
+The Solr OPERATIONAL workflow remains Standalone by default. It selects SolrCloud
+only when an operator explicitly sets the repository variable
+`FETCHCORE_OPERATIONAL_SOLR_MODE=solrcloud` and configures
+`FETCHCORE_OPERATIONAL_SOLRCLOUD_URL` and
+`FETCHCORE_OPERATIONAL_SOLRCLOUD_ALIAS`. The Cloud alias must be dedicated to
+the registered repository and resolve to exactly one collection. Its configset
+defaults to `fetchcore-projection-v3`; override it with
+`FETCHCORE_OPERATIONAL_SOLRCLOUD_CONFIGSET` only when that configset has been
+independently validated. Until the variables are deliberately changed after
+the migration gate, automatic indexing continues against the existing
+Standalone endpoint and volume.
+
+In SolrCloud, `rebuild` writes a new versioned collection, validates its schema,
+repository snapshot, revision, document count and corpus checksum, then changes
+the stable alias. The prior generation is retained. `sync` reuses the active
+alias and the existing Git-aware incremental synchronizer, under a distributed
+collection lock; it refuses an unexpected alias target or an incompatible
+snapshot. A lost alias-update response is resolved by reading the alias and
+validating the generation, not by assuming the update failed.
+
+The lock collection is named `fetchcore-lock-<sha256-prefix>` from the alias and
+repository identity. A crashed process can leave that collection behind; all
+subsequent writers then fail closed with `concurrent_write`. Before manual
+recovery, confirm the indexing run has stopped and inspect the lock record at
+`/solr/<lock-collection>/select?q=id:%22fetchcore-writer-lock%22&wt=json`.
+Verify its repository and alias ownership before deleting that exact lock
+collection through the SolrCloud Collections API. If ownership is uncertain,
+do not delete it. Unpublished generations are retained for inspection; this
+workflow does not automatically delete generations or orphaned staging
+collections.
+
+This gate prepares the code and workflow for an operator-authorized migration;
+it does not itself authorize or perform the operational cutover. Validate a
+disposable SolrCloud full rebuild, subsequent incremental sync, readiness and
+retrieval before changing the variables above.
+Use the [SolrCloud OPERATIONAL cutover runbook](solrcloud-operational-cutover.md)
+for the audited environment state, Cloud validation protocol, activation gates,
+consumer updates, and rollback procedure.
 
 ### Manual operational recovery
 
-Use the backend's OPERATIONAL workflow linked above, then **Run workflow** with
-**Use workflow from: master**. Manual runs from other branches are rejected.
+Use [Solr operational workflow](../../.github/workflows/operational-index.yml) with **Run workflow** from `master`. Manual dispatch from other branches is rejected.
 
-1. Select `index_lifecycle: plan` and the intended `retrieval_mode`. Inspect the
-   uploaded `status-before.json` and `plan.json`: repository, target/indexed
-   revision, reason, schema/projection compatibility, expected/observed
-   fingerprints and any mutation preview. The workflow performs no index or
-   snapshot writes for this action. Existing service/schema/provider preflight
-   still runs, including one embedding probe; document vectors are not generated.
-2. Verify resource ownership and decide whether replacement is authorized using
-   the [snapshot recovery runbook](repository-indexing.md#missing-or-incompatible-snapshot-runbook).
-   A missing resource/alias, schema failure, collision or unknown ownership is a
-   stop condition. This flow does not provision or adopt resources. Correct and
-   validate schema separately before proceeding.
-3. After explicit authorization, dispatch **the same backend workflow** again
-   with `index_lifecycle: rebuild` and the same retrieval profile and resource
-   configuration. The selected `master` revision is recorded in the evidence;
-   if `master` or configuration changed since inspection, inspect a new plan
-   before authorizing replacement. Each run recalculates status/plan before the
-   selected command. Selecting `rebuild` is the explicit replacement instruction;
-   no failed `sync` or automatic CI event selects it.
-4. Inspect `execution.json`, `status-after.json` and `readiness.json`. The workflow
-   requires the persisted revision to match its target SHA, currentness to be
-   `current`, expected/observed indexing and projection fingerprints to match,
-   and requested retrieval readiness to succeed. A mismatch fails the run.
+1. Select `index_lifecycle: plan` and the intended retrieval mode. Inspect the published plan/status evidence: resource identity, target/indexed revisions, fingerprints and proposed operations. This step does not write an index snapshot.
+2. Validate ownership and compatibility against the [snapshot recovery runbook](repository-indexing.md#missing-or-incompatible-snapshot-runbook). Missing or incompatible resources require explicit inspection; a failed `sync` never authorizes automatic replacement.
+3. Only with explicit authorization, dispatch the same Solr workflow using `index_lifecycle: rebuild` and the same retrieval profile. Recheck the target `master` SHA and settings if the environment changed since the plan.
+4. Validate the resulting execution, persisted revision, fingerprints and readiness evidence. Abort and investigate if any invariant is unproven.
 
-Plan runs stop after inspection; readiness after execution is not claimed for a
-plan. Rebuild can still fail closed on corrupt state or adapter ownership checks.
-Subsequent automatic runs continue to use strict `sync` and never recover by
-rebuilding implicitly. Schema migration and serving revision reconciliation
-remain separate operator actions.
-
-A successful embedding preflight tests one short input; it does not prove that
-all corpus batches can be embedded. If execution fails with `embedding_failed`,
-inspect the failure envelope in `execution.json` and the step log. All three
-workflows print that same envelope while retaining the nonzero exit code. Safe
-`error.diagnostics`, when available, distinguishes HTTP status, known provider
-error type, batch/input sizes and retry exhaustion without printing source text.
-Correlate unknown provider failures with its existing logs; do not infer a
-timeout or change batch/model/chunking policy from the generic category alone.
-Inspect persisted status before deciding on another explicit recovery attempt.
+Subsequent Solr runs use strict incremental `sync`; schema migration and serving revision reconciliation remain separate operator actions. An embedding preflight checks only bounded provider reachability, not all future corpus batches. A failed embedding operation must remain visible and nonzero; do not infer a specific timeout or repair by silent fallback.
 
 ### Operational acceptance (2026-10-20)
+
+> Historical evidence only: the three-backend operational workflows described below were active in October 2026. Since ADR-0006, Solr is the **only** current OPERATIONAL backend; historical OpenSearch/Qdrant results are not evidence that those workflows remain enabled.
 
 At the accepted `master` revision
 [`0d7c856a1d6083b6bfb27804e15283a94c448e43`](https://github.com/oalangomes/fetchcore/commit/0d7c856a1d6083b6bfb27804e15283a94c448e43),
@@ -115,7 +107,7 @@ incremental sync → readiness**. OPERATIONAL resources remain isolated from DEV
 and BENCH. These runs establish operational function, not equivalence of
 retrieval quality, recall, latency or cost between backends.
 
-The indexed repository is `oalangomes/fetchcore`; writers are serialized per backend, and each workflow publishes bounded JSON command evidence separately. These OPERATIONAL workflows are not BENCH runs, retrieval relevance certification or an authorization to modify unrelated DEV/BENCH namespaces.
+Historically the indexed repository was `oalangomes/fetchcore`, with backend-specific serialized writers and JSON evidence. These October 2026 runs are historical acceptance evidence, not active OpenSearch/Qdrant OPERATIONAL workflows, BENCH results, retrieval relevance certification or authorization to modify DEV/BENCH namespaces.
 
 ## Operational CLI
 
@@ -258,10 +250,11 @@ fingerprints, repository binding, and currentness.
 
 ### Creating a missing core or collection
 
-Creation requires `create_if_missing: true`. It creates only `collection` and uses
-the named, server-side `solr_configset` (default `fetchcore`). An external Solr
-operator must install that configset first. If it is unavailable, creation fails
-explicitly; the workflow does not upload, repair, or replace a configset.
+Creation requires `create_if_missing: true`. When reusing an existing service, it
+creates only `collection` and uses the named, server-side `solr_configset`
+(default `fetchcore`). An external Solr operator must install that configset
+first. If it is unavailable, creation fails explicitly; reuse-only service
+preparation does not upload, repair, or replace a configset.
 
 For an initial dedicated resource, manually dispatch
 `.github/workflows/repository-index.yml` as a separate initialization run. Set
@@ -290,6 +283,56 @@ The second and later runs preserve `noop` and incremental behavior. `sync` never
 falls back to rebuilding: an absent snapshot fails with `snapshot_missing`, and
 an incompatible snapshot fails with `rebuild_required`.
 
+### Opt-in backend reconciliation
+
+`fetchcore index reconcile REPOSITORY --json` reads the same operator runtime YAML
+as indexing and reports schema differences, persisted fingerprints, source
+currentness, the proposed action, and whether it can run. The default policy is
+`inspect` and makes no writes. For a repository-bound local command, omit the
+positional repository and pass the existing `index --workspace`, `--repository`,
+`--revision`, `--backend`, and `--backend-settings` options.
+
+```yaml
+reconciliation:
+  mode: safe-auto          # inspect | safe-auto | explicit-rebuild
+  managed: true            # explicit opt-in for this dedicated resource
+  solr_configset: fetchcore-structural-v3
+```
+
+Run the command from a clean materialized Git source whose HEAD equals the
+requested revision. Each mutating reconciliation indexes from a private,
+temporary Git clone checked out at that commit; it creates no persistent Git
+worktree. The source is checked again before publication, so a concurrent
+working-tree change blocks the operation. `safe-auto` refuses unowned or shared
+resources and dirty or unverifiable source revisions. `explicit-rebuild` uses
+the same source and snapshot checks. A configured `safe-auto` policy also applies to `index
+bootstrap` in the local command surface; search, structural navigation, source
+reads, and serving never invoke reconciliation.
+
+OpenSearch and Qdrant stage a new repository generation, validate count,
+checksum, fingerprint and snapshot, then switch the alias. Qdrant reuses vectors
+only when provider, model, serializer, dimensions and the serialized embedding
+input match; missing payload indexes can be added in place when every existing
+payload already has the required keys. Existing generations remain available
+for recovery. Every Solr reconstruction, including an additive structural-field
+upgrade, stages a separate core from the named, server-side versioned configset.
+Standalone uses CoreAdmin `SWAP` after validation. A complete interrupted stage
+can be reused after restart; an incomplete stage and a retained prior core are
+never overwritten. A failed post-cutover validation restores the prior core
+when its identity can be proven. SolrCloud has no
+automatic cutover in this command and requires operator action.
+
+For the Docker/WSL Standalone stack, install the current `infra/solr/configset`
+under a **new** name in the Solr server's configset directory before enabling
+`safe-auto`. Keep the existing configset and volume intact. The named configset
+must expose the exact current schema; a staged core fails validation before any
+cutover if it does not. The operator YAML should point at the host-reachable
+backend and embedding endpoints, for example `http://localhost:38983/solr` and
+`http://host.docker.internal:11434` in this environment. Inspect first, then
+set `mode: safe-auto` and run `fetchcore index reconcile` or `index bootstrap`.
+The result lists the changed resource and retained prior generation. Repeat the
+command to verify an idempotent `action: none` result.
+
 ### Optional owned provisioning
 
 If no service exists at a loopback HTTP endpoint, provisioning is available only
@@ -302,6 +345,12 @@ create_if_missing: true
 
 That path selects a free loopback port, creates a uniquely named ephemeral
 container from the digest-pinned Solr image, and records it as owned by the run.
+For SolrCloud, the container starts with `solr -c`, uploads the explicitly named
+versioned configset to its ZooKeeper, then creates the collection through the
+Collections API. This disposable path has no persistent volume and does not
+migrate or modify any existing service. Standalone remains available only when
+selected explicitly. The owned startup probe retries a temporary HTTP 503 while
+the container starts; other server errors still fail the preflight explicitly.
 Cleanup removes only that exact owned container. It never deletes a pre-existing
 container or volume. `managed_solr: true` remains as a deprecated compatibility
 alias for this opt-in policy. Nonempty `solr_port` and `solr_volume` inputs fail
@@ -466,10 +515,12 @@ index_lifecycle: sync
 evaluate: false
 ```
 
-An absent resource, absent snapshot, or incompatible fingerprint is not repaired
-or rebuilt automatically. Initial persistent bootstrap/rebuild is an explicit
-operator action through the reusable indexing workflow. Subsequent master runs
-must resolve to measured incremental work or no-op when compatible.
+The existing CI workflow retains its fail-closed sync gate: it does not enable
+the opt-in reconciliation policy above. An absent resource, absent snapshot, or
+incompatible fingerprint stops that workflow. Operators may run the separate
+reconciliation command after provisioning the versioned configset and verifying
+the exact source revision. Subsequent master runs then resolve to measured
+incremental work or no-op when compatible.
 
 The operational caller checks persisted snapshot presence, indexing fingerprint
 and status (`ready` or `changes_pending`) after resource preflight and before

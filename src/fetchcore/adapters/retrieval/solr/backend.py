@@ -67,6 +67,11 @@ from fetchcore.repository.indexing import (
     RepositoryIndexer,
     RepositoryIndexResult,
 )
+from fetchcore.repository.structure_lookup import structural_lookup_keys
+from fetchcore.application.index_store import (
+    STRUCTURAL_SELECTOR_FIELDS, StructuralDocumentPage, StructuralSelector,
+    structural_candidate_matches,
+)
 from fetchcore.projection import (
     PROJECTION_VERSION,
     ProjectionCompatibilityError,
@@ -230,6 +235,10 @@ _REQUIRED_SCHEMA_FIELDS = frozenset(
         "documentation_text",
         "structural_tokens",
         "canonical_payload",
+        "structural_names",
+        "structural_qualified_names",
+        "structural_identities",
+        "structural_incoming_identities",
         SOLR_VECTOR_FIELD,
         "embedding_provider",
         "embedding_model",
@@ -280,6 +289,14 @@ _CRITICAL_SCHEMA_FIELD_PROPERTIES: dict[str, dict[str, object]] = {
     "documentation_text": {"type": "text_general"},
     "structural_tokens": {"type": "identifier_ci"},
     "canonical_payload": {"type": "string", "indexed": False, "stored": True},
+    "structural_names": {"type": "string", "indexed": True, "stored": True,
+                         "multiValued": True},
+    "structural_qualified_names": {"type": "string", "indexed": True, "stored": True,
+                                   "multiValued": True},
+    "structural_identities": {"type": "string", "indexed": True, "stored": True,
+                              "multiValued": True},
+    "structural_incoming_identities": {"type": "string", "indexed": True,
+                                        "stored": True, "multiValued": True},
     SOLR_VECTOR_FIELD: {"type": SOLR_VECTOR_FIELD_TYPE, "indexed": True, "stored": True},
     "vector_dimensions": {"type": "pint"},
     "projection_fingerprint": {"type": "string"},
@@ -328,6 +345,8 @@ class SolrSettings:
 
     url: str = "http://localhost:8983/solr"
     collection: str = "fetchcore-knowledge"
+    deployment_mode: str = "standalone"
+    configset: str = "fetchcore"
     timeout_seconds: float = 10.0
     projection_version: str = SOLR_PROJECTION_VERSION
     field_boosts: dict[str, float] = field(default_factory=lambda: dict(DEFAULT_SOLR_FIELD_BOOSTS))
@@ -353,6 +372,18 @@ class SolrSettings:
         if not _COLLECTION_PATTERN.fullmatch(collection):
             raise KnowledgeSearchError(
                 "Solr collection contains unsupported characters",
+                category="schema_mismatch",
+            )
+        deployment_mode = str(data.get("deployment_mode", cls.deployment_mode)).strip()
+        if deployment_mode not in {"standalone", "solrcloud"}:
+            raise KnowledgeSearchError(
+                "Solr deployment_mode must be standalone or solrcloud",
+                category="schema_mismatch",
+            )
+        configset = str(data.get("configset", cls.configset)).strip()
+        if not _COLLECTION_PATTERN.fullmatch(configset):
+            raise KnowledgeSearchError(
+                "Solr configset contains unsupported characters",
                 category="schema_mismatch",
             )
         try:
@@ -389,6 +420,8 @@ class SolrSettings:
         return cls(
             url=url,
             collection=collection,
+            deployment_mode=deployment_mode,
+            configset=configset,
             timeout_seconds=timeout,
             projection_version=controls.projection_version,
             field_boosts=controls.field_boosts,
@@ -1113,6 +1146,57 @@ class SolrIndexStore:
                 break
         return tuple(docs)
 
+    def lookup_structural_documents(
+        self, repository: str, revision: str, *,
+        selector: StructuralSelector, value: str, limit: int,
+    ) -> StructuralDocumentPage:
+        """Retrieve only exact structural candidates from stored keyword fields."""
+
+        field = STRUCTURAL_SELECTOR_FIELDS[selector]
+        if self.load_snapshot(repository).revision != revision:
+            raise KnowledgeSearchError("Solr structural snapshot changed", category="snapshot_revision_mismatch")
+        response = self._select({
+            "q": "*:*",
+            "fq": ["record_kind:knowledge", _term_filter("repository", repository),
+                   _term_filter(field, value)],
+            "rows": limit + 1,
+            "fl": ("record_kind,projection_version,projection_fingerprint,"
+                   "canonical_payload,structural_names,structural_qualified_names,"
+                   "structural_identities,structural_incoming_identities,source_ref"),
+            "sort": "id asc",
+        })
+        documents: list[KnowledgeDocument] = []
+        for row in response["docs"][:limit]:
+            document = self.mapper.from_solr(row)
+            if (document.repository != repository
+                    or not structural_candidate_matches(row, document, selector, value)):
+                raise KnowledgeSearchError("Solr structural lookup record is inconsistent",
+                                           category="schema_mismatch")
+            documents.append(document)
+        return StructuralDocumentPage(tuple(documents), response["num_found"] > limit)
+
+    def load_structural_targets(
+        self, repository: str, revision: str, identifiers: tuple[str, ...],
+    ) -> tuple[KnowledgeDocument, ...]:
+        if not identifiers:
+            return ()
+        if self.load_snapshot(repository).revision != revision:
+            raise KnowledgeSearchError("Solr structural snapshot changed", category="snapshot_revision_mismatch")
+        ids_filter = "{!terms f=id}" + ",".join(identifiers)
+        response = self._select({
+            "q": "*:*", "fq": ["record_kind:knowledge",
+                              _term_filter("repository", repository),
+                              ids_filter],
+            "rows": len(identifiers),
+            "fl": "record_kind,projection_version,projection_fingerprint,canonical_payload",
+            "sort": "id asc",
+        })
+        documents = tuple(self.mapper.from_solr(row) for row in response["docs"])
+        if any(doc.id not in identifiers or doc.repository != repository for doc in documents):
+            raise KnowledgeSearchError("Solr structural target identity is inconsistent",
+                                       category="schema_mismatch")
+        return documents
+
     def _load_projection_records(self, repository: str) -> tuple[dict[str, object], ...]:
         records: list[dict[str, object]] = []
         start = 0
@@ -1134,6 +1218,51 @@ class SolrIndexStore:
                 break
         return tuple(records)
 
+    def copy_repository_projection_from(
+        self,
+        source: SolrIndexStore,
+        repository: str,
+    ) -> int:
+        """Copy persisted records, including raw vectors, into an empty Cloud collection."""
+        if (
+            self.settings.deployment_mode != "solrcloud"
+            or source.settings.deployment_mode != "solrcloud"
+        ):
+            raise KnowledgeSearchError(
+                "Solr projection copies require SolrCloud collections",
+                category="deployment_mode_mismatch",
+            )
+        if self._select({"q": "*:*", "rows": 0})["num_found"] != 0:
+            raise KnowledgeSearchError(
+                "SolrCloud staging collection is not empty",
+                category="repository_resource_collision",
+                metadata={"collection": self.settings.collection},
+            )
+        records = source._load_projection_records(repository)
+        if not records:
+            raise KnowledgeSearchError(
+                "Source SolrCloud generation has no persisted projection",
+                category="snapshot_missing",
+                metadata={"repository": repository},
+            )
+        expected_checksum = _projection_records_checksum(records)
+        self._upsert_records(records)
+        self._commit()
+        copied = self._load_projection_records(repository)
+        actual_checksum = _projection_records_checksum(copied)
+        if actual_checksum != expected_checksum:
+            raise KnowledgeSearchError(
+                "SolrCloud staged projection copy differs from its source",
+                category="index_update_failure",
+                metadata={
+                    "expected_projection_checksum": expected_checksum,
+                    "actual_projection_checksum": actual_checksum,
+                    "expected_record_count": len(records),
+                    "actual_record_count": len(copied),
+                },
+            )
+        return len(records)
+
     def full_rebuild(self, result: RepositoryIndexResult) -> SolrIndexSyncResult:
         """Replace the repository projection with a complete rebuild."""
         self._ensure_complete(result)
@@ -1141,9 +1270,10 @@ class SolrIndexStore:
             self.validate_schema(require_vectors=True)
         started = self.timer()
         snapshot = self._snapshot(result)
-        # A prior process may have stopped after commit=false staging. Solr's
-        # update log must be clean before deriving the active replacement set.
-        self._rollback()
+        # A new SolrCloud generation is an empty collection; SolrCloud does not
+        # support the Standalone update-log rollback command.
+        if self.settings.deployment_mode == "standalone":
+            self._rollback()
         previous = self._load_stored_projection(result.repository)
         (
             projected_documents,
@@ -1161,7 +1291,18 @@ class SolrIndexStore:
                 previous_records=previous.records,
                 expected_snapshot=snapshot,
             )
-        except Exception as exc:  # noqa: BLE001 - discard must cover partial staging
+        except Exception as exc:
+            if self.settings.deployment_mode == "solrcloud":
+                raise KnowledgeSearchError(
+                    "SolrCloud generation staging failed; the unpublished collection must be inspected",
+                    category="index_update_failure",
+                    metadata={
+                        "operation": "full_rebuild",
+                        "activation": "not_attempted",
+                        "recovery_required": True,
+                        "cause_category": _error_category(exc),
+                    },
+                ) from exc
             self._discard_staged_after_failure(
                 repository=result.repository,
                 previous=previous,
@@ -1171,7 +1312,18 @@ class SolrIndexStore:
         try:
             self._commit()
             self._validate_projected_state(result.documents, snapshot)
-        except Exception as exc:  # noqa: BLE001 - compensation must cover any failed mutation
+        except Exception as exc:
+            if self.settings.deployment_mode == "solrcloud":
+                raise KnowledgeSearchError(
+                    "SolrCloud generation validation failed before publication",
+                    category="index_update_failure",
+                    metadata={
+                        "operation": "full_rebuild",
+                        "activation": "not_attempted",
+                        "recovery_required": True,
+                        "cause_category": _error_category(exc),
+                    },
+                ) from exc
             self._restore_after_failure(
                 repository=result.repository,
                 previous=previous,
@@ -1307,6 +1459,8 @@ class SolrIndexStore:
             batch = source[offset : offset + self.settings.batch_size]
             records = tuple(self.compiler.compile(document) for document in batch)
             payloads = [record.to_solr() for record in records]
+            for payload, document in zip(payloads, batch, strict=True):
+                payload.update(structural_lookup_keys(document).to_mapping())
             if self.embedding_provider is not None:
                 assert self.embedding_serializer is not None
                 texts = tuple(
