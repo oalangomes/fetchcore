@@ -27,7 +27,7 @@ def test_compose_rebinds_only_serving_file_mounts() -> None:
     )
     assert mount in compose["services"]["mcp"]["volumes"]
     assert mount in compose["services"]["api"]["volumes"]
-    assert "solr" not in compose["services"]
+    assert "solr" in compose["services"]
 
 
 def test_materialized_head_requires_git_root(tmp_path: Path) -> None:

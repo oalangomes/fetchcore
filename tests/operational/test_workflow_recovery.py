@@ -65,7 +65,9 @@ def test_manual_actions_never_change_automatic_sync(backend, event, requested, e
         assert _expression(job["with"]["require_existing_snapshot"], **contexts) is (
             expected == "sync"
         )
-        assert job["with"]["create_if_missing"] is False
+        assert _expression(job["with"]["create_if_missing"], **contexts) is (
+            event == "workflow_dispatch" and requested == "rebuild"
+        )
         assert job["with"]["solr_provision_mode"] == "reuse_only"
     else:
         steps = job["steps"]
@@ -86,7 +88,24 @@ def test_manual_operational_actions_require_master_workflow(backend):
             event_name="workflow_dispatch", ref=ref,
             event=SimpleNamespace(workflow_run=SimpleNamespace(conclusion="")),
         )
-        assert _expression(condition, github=github) is allowed
+        vars = SimpleNamespace(FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY="")
+        assert _expression(condition, github=github, vars=vars) is allowed
+
+
+@pytest.mark.parametrize("ready,expected", [("", False), ("false", False), ("true", True)])
+def test_automatic_operational_sync_waits_for_explicit_cloud_readiness(
+    ready: str, expected: bool,
+) -> None:
+    condition = next(iter(_workflow("solr")["jobs"].values()))["if"]
+    github = SimpleNamespace(
+        event_name="workflow_run", ref="refs/heads/master", repository="oalangomes/fetchcore",
+        event=SimpleNamespace(workflow_run=SimpleNamespace(
+            conclusion="success", event="push",
+            head_repository=SimpleNamespace(full_name="oalangomes/fetchcore"),
+        )),
+    )
+    vars = SimpleNamespace(FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY=ready)
+    assert _expression(condition, github=github, vars=vars) is expected
 
 
 def _status(state):

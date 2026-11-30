@@ -5,21 +5,21 @@ runtime:
   repository: oalangomes/fetchcore
   revision: e0a9a72adb2f8c7e056c5e9993fb5fa34e00e8f1
 retrieval:
-  mode: hybrid
+  mode: lexical
   dense:
-    enabled: true
+    enabled: false
     embedding:
       provider: ollama
       model: embeddinggemma
       dimensions: 768
       timeout_seconds: 60
   hybrid:
-    enabled: true
+    enabled: false
     strategy: rrf
 backends:
   solr:
     url: http://solr:8983/solr
-    collection: fc-operational-fetchcore-635ab7352c2850f2
+    collection: fc-operational-fetchcore-635ab7352c2850f2-cloud
     projection_version: "3"
 embedding:
   ollama:
