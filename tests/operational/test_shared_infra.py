@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 from unittest.mock import Mock
+import xml.etree.ElementTree as ET
 
 import pytest
 import yaml
@@ -27,6 +28,10 @@ def test_routing_isolates_logical_and_physical_resources():
     assert len({c["FETCHCORE_SOLR_URL"] for c in (dev, operational, dedicated)}) == 3
     assert all(c["FETCHCORE_OLLAMA_URL"] == "http://host.docker.internal:11434"
                for c in (dev, bench, operational, dedicated))
+    assert dev["FETCHCORE_SOLR_DEPLOYMENT_MODE"] == "solrcloud"
+    assert bench["FETCHCORE_SOLR_DEPLOYMENT_MODE"] == "solrcloud"
+    assert operational["FETCHCORE_SOLR_DEPLOYMENT_MODE"] == "standalone"
+    assert operational["FETCHCORE_SOLR_CONFIGSET"] == "fetchcore-projection-v3"
     assert json.loads(dev["FETCHCORE_INDEX_BACKEND_SETTINGS"])["projection_version"] == "3"
     assert infra.route("dev", "another/fetchcore")["FETCHCORE_SOLR_COLLECTION"] != dev[
         "FETCHCORE_SOLR_COLLECTION"
@@ -62,6 +67,22 @@ def invoke(monkeypatch, *args):
     infra.main()
 
 
+@pytest.mark.parametrize("backend", ["opensearch", "qdrant"])
+def test_operational_rejects_alternate_backends(backend):
+    with pytest.raises(ValueError, match="OPERATIONAL supports Solr only"):
+        infra.route("operational", "oalangomes/fetchcore", backend)
+
+
+def test_operational_alternate_backend_fails_before_running_command(monkeypatch):
+    run = Mock(side_effect=AssertionError("no command should execute"))
+    monkeypatch.setattr(infra.subprocess, "run", run)
+    with pytest.raises(ValueError, match="OPERATIONAL supports Solr only"):
+        invoke(monkeypatch, "run", "--environment", "operational",
+               "--repository", "oalangomes/fetchcore", "--backend", "qdrant",
+               "--", "fetchcore", "index")
+    run.assert_not_called()
+
+
 def test_env_has_no_side_effects(monkeypatch, capsys):
     run = Mock(side_effect=AssertionError("must not provision"))
     monkeypatch.setattr(infra.subprocess, "run", run)
@@ -88,7 +109,7 @@ def test_run_passes_explicit_host_ollama_url_to_requested_command(monkeypatch):
         monkeypatch,
         "run",
         "--environment",
-        "operational",
+        "bench",
         "--repository",
         "oalangomes/fetchcore",
         "--backend",
@@ -210,9 +231,18 @@ def test_cleanup_checks_all_ownership_before_deleting(monkeypatch):
 def test_compose_has_no_implicit_resource_or_model_creation():
     compose = yaml.safe_load((ROOT / "infra/compose/shared.yml").read_text())
     assert compose["services"]["solr"]["command"] == ["sh", "/fetchcore-start-shared.sh"]
+    assert "profiles" not in compose["services"]["solr"]
+    assert compose["services"]["opensearch"]["profiles"] == ["adapter-tests"]
+    assert compose["services"]["qdrant"]["profiles"] == ["adapter-tests"]
+    assert compose["volumes"]["solrcloud-data"]["labels"]["io.fetchcore.owner"]
     ollama = yaml.safe_load((ROOT / "infra/compose/ollama.yml").read_text())
     assert "command" not in ollama["services"]["ollama"]
     assert "shared.yml" not in (ROOT / "compose.yml").read_text()
+
+
+def test_operational_serving_can_bind_a_pinned_source_checkout():
+    overlay = (ROOT / "infra/compose/operational-mcp.yml").read_text()
+    assert overlay.count("${FETCHCORE_OPERATIONAL_SOURCE_PATH:-../..}:/workspace:ro") == 2
 
 
 def test_app_projects_keep_api_dns_private_and_reuse_external_infra_network():
@@ -302,12 +332,41 @@ def test_up_never_recreates_existing_containers(monkeypatch):
     assert run.call_args.args[0][-4:] == ["up", "-d", "--no-recreate", "solr"]
 
 
+def test_legacy_bench_solr_requires_explicit_container_replacement(monkeypatch):
+    def run_command(command, **kwargs):
+        if command[:2] == ["docker", "inspect"]:
+            detail = [{"Config": {"Labels": {"com.docker.compose.service": "solr"}},
+                       "Mounts": [{"Type": "volume", "Name":
+                                   "fetchcore-bench-dedicated_solr-data"}]}]
+            return subprocess.CompletedProcess(command, 0, json.dumps(detail))
+        return subprocess.CompletedProcess(command, 0, "")
+
+    run = Mock(side_effect=run_command)
+    monkeypatch.setattr(infra.subprocess, "run", run)
+    monkeypatch.setattr(infra, "owned_containers", Mock(return_value=["legacy-solr-id"]))
+    monkeypatch.setattr(infra, "validate_volumes", Mock())
+    monkeypatch.setattr(infra, "wait_ready", Mock(return_value={"status": "ready"}))
+    args = ("up", "--environment", "bench", "--repository", "a/b", "--dedicated")
+    with pytest.raises(RuntimeError, match="legacy BENCH Solr"):
+        invoke(monkeypatch, *args)
+    assert not any(call.args[0][:2] == ["docker", "compose"] for call in run.call_args_list)
+
+    invoke(monkeypatch, *args, "--replace-legacy-bench-solr")
+    assert run.call_args.args[0][-4:] == ["up", "-d", "--force-recreate", "solr"]
+
+
+def test_legacy_bench_replacement_flag_is_scoped(monkeypatch):
+    with pytest.raises(SystemExit):
+        invoke(monkeypatch, "up", "--environment", "dev", "--repository", "a/b",
+               "--replace-legacy-bench-solr")
+
+
 def test_up_starts_selected_backend_and_waits_for_readiness(monkeypatch):
     run = Mock(return_value=subprocess.CompletedProcess([], 0, ""))
     ready = Mock(return_value={"backend": "qdrant", "status": "ready"})
     monkeypatch.setattr(infra.subprocess, "run", run)
     monkeypatch.setattr(infra, "wait_ready", ready)
-    invoke(monkeypatch, "up", "--environment", "operational", "--repository", "a/b",
+    invoke(monkeypatch, "up", "--environment", "bench", "--repository", "a/b",
            "--backend", "qdrant")
     assert run.call_args.args[0][-4:] == ["up", "-d", "--no-recreate", "qdrant"]
     ready.assert_called_once()
@@ -326,12 +385,77 @@ def test_qdrant_prepare_requires_explicit_vector_dimensions(monkeypatch):
     run = Mock()
     monkeypatch.setattr(infra.subprocess, "run", run)
     with pytest.raises(SystemExit):
-        invoke(monkeypatch, "prepare", "--environment", "operational", "--repository", "a/b",
+        invoke(monkeypatch, "prepare", "--environment", "bench", "--repository", "a/b",
                "--backend", "qdrant", "--create-if-missing")
     run.assert_not_called()
 
 
-def test_readiness_checks_solr_without_provisioning(monkeypatch):
+def _solr_schema_payload():
+    schema_file = ROOT / "infra/solr/configset/conf/schema.xml"
+    root = ET.parse(schema_file).getroot()
+
+    def value(item):
+        return {"true": True, "false": False}.get(item, item)
+
+    schema = {
+        "name": root.get("name"),
+        "version": root.get("version"),
+        "uniqueKey": root.findtext("uniqueKey"),
+        "fields": [
+            {key: value(item) for key, item in field.attrib.items()}
+            for field in root.findall("field")
+        ],
+        "fieldTypes": [],
+        "dynamicFields": [
+            {key: value(item) for key, item in field.attrib.items()}
+            for field in root.findall("dynamicField")
+        ],
+        "copyFields": [dict(field.attrib) for field in root.findall("copyField")],
+    }
+    for field_type in root.findall("fieldType"):
+        observed = {
+            key: value(item) for key, item in field_type.attrib.items()
+        }
+        for analyzer in field_type.findall("analyzer"):
+            analyzer_value = {}
+            tokenizer = analyzer.find("tokenizer")
+            if tokenizer is not None:
+                analyzer_value["tokenizer"] = dict(tokenizer.attrib)
+            for tag, key in (("filter", "filters"), ("charFilter", "charFilters")):
+                entries = [dict(element.attrib) for element in analyzer.findall(tag)]
+                if entries:
+                    analyzer_value[key] = entries
+            observed[f"{analyzer.get('type')}Analyzer"] = analyzer_value
+        schema["fieldTypes"].append(observed)
+    similarity = root.find("similarity")
+    assert similarity is not None
+    schema["similarity"] = {"class": similarity.get("class")}
+    schema["similarity"].update({
+        element.get("name"): (element.text or "").strip()
+        for element in similarity
+    })
+    return {"schema": schema}
+
+
+def _ready_responses(mode, *, collection_name=None, collection_config=None, schema=None):
+    def response(url):
+        if url.endswith("/admin/info/system?wt=json"):
+            return {"responseHeader": {"status": 0}, "mode": mode}
+        if "action=CLUSTERSTATUS" in url:
+            collections = {}
+            if collection_config is not None:
+                collections[collection_name] = {"configName": collection_config}
+            return {
+                "responseHeader": {"status": 0},
+                "cluster": {
+                    "live_nodes": ["127.0.0.1:8983_solr"],
+                    "collections": collections,
+                },
+            }
+        if url.endswith("/schema?wt=json"):
+            return schema or _solr_schema_payload()
+        raise AssertionError(f"Unexpected readiness endpoint: {url}")
+
     class Response:
         def __enter__(self):
             return self
@@ -339,20 +463,106 @@ def test_readiness_checks_solr_without_provisioning(monkeypatch):
         def __exit__(self, *_):
             return None
 
-        def read(self):
-            return b"{}"
+        def __init__(self, value):
+            self.value = value
 
-    request = Mock()
-    open_url = Mock(return_value=Response())
-    monkeypatch.setattr(infra, "Request", lambda url, headers: request)
+        def read(self):
+            return json.dumps(self.value).encode()
+
+    requests = []
+
+    def open_url(request, timeout):
+        del timeout
+        url = request.full_url
+        requests.append(url)
+        return Response(response(url))
+
+    return open_url, requests
+
+
+def test_readiness_accepts_operational_solr_standalone(monkeypatch):
+    open_url, requests = _ready_responses("std")
     monkeypatch.setattr(infra, "urlopen", open_url)
-    result = infra.wait_ready("solr", infra.route("operational", "a/b"))
+    config = infra.route("operational", "a/b")
+    result = infra.wait_ready("solr", config)
     assert result["status"] == "ready"
     assert result["endpoint"] == "http://127.0.0.1:38983/solr/admin/info/system?wt=json"
-    open_url.assert_called_once()
+    assert config["FETCHCORE_SOLR_DEPLOYMENT_MODE"] == "standalone"
+    assert requests == [result["endpoint"]]
 
 
-@pytest.mark.parametrize("environment", ["dev", "bench", "operational"])
+@pytest.mark.parametrize("environment", ["dev", "bench"])
+def test_readiness_accepts_dev_bench_solrcloud(monkeypatch, environment):
+    open_url, requests = _ready_responses("solrcloud")
+    monkeypatch.setattr(infra, "urlopen", open_url)
+    config = infra.route(environment, "a/b")
+    result = infra.wait_ready("solr", config)
+    assert result["status"] == "ready"
+    assert config["FETCHCORE_SOLR_DEPLOYMENT_MODE"] == "solrcloud"
+    assert len(requests) == 2
+    assert requests[0].endswith("/admin/info/system?wt=json")
+    assert "action=CLUSTERSTATUS" in requests[1]
+
+
+@pytest.mark.parametrize(
+    ("environment", "observed_mode"),
+    [("operational", "solrcloud"), ("dev", "std"), ("bench", "std")],
+)
+def test_readiness_rejects_incompatible_solr_deployment_mode(
+    monkeypatch, environment, observed_mode,
+):
+    open_url, requests = _ready_responses(observed_mode)
+    monkeypatch.setattr(infra, "urlopen", open_url)
+    with pytest.raises(infra.SolrDeploymentModeError, match="mode mismatch"):
+        infra.wait_ready("solr", infra.route(environment, "a/b"), timeout=0.01)
+    assert len(requests) == 1
+
+
+def test_readiness_rejects_existing_cloud_collection_with_other_configset(monkeypatch):
+    config = infra.route("dev", "a/b")
+    open_url, requests = _ready_responses(
+        "solrcloud",
+        collection_name=config["FETCHCORE_SOLR_COLLECTION"],
+        collection_config="different-configset",
+    )
+    monkeypatch.setattr(infra, "urlopen", open_url)
+    with pytest.raises(infra.SolrConfigurationError, match="configset"):
+        infra.wait_ready("solr", config)
+    assert not any(url.endswith("/schema?wt=json") for url in requests)
+
+
+def test_readiness_compares_full_existing_cloud_schema(monkeypatch):
+    config = infra.route("dev", "a/b")
+    schema = _solr_schema_payload()
+    schema["schema"]["fields"] = [
+        {**field, "stored": False} if field["name"] == "canonical_payload" else field
+        for field in schema["schema"]["fields"]
+    ]
+    open_url, requests = _ready_responses(
+        "solrcloud",
+        collection_name=config["FETCHCORE_SOLR_COLLECTION"],
+        collection_config=infra.SOLR_CONFIGSET,
+        schema=schema,
+    )
+    monkeypatch.setattr(infra, "urlopen", open_url)
+    with pytest.raises(infra.SolrConfigurationError, match="fields definition"):
+        infra.wait_ready("solr", config)
+    assert any(url.endswith("/schema?wt=json") for url in requests)
+
+
+def test_readiness_checks_existing_cloud_collection_schema(monkeypatch):
+    config = infra.route("bench", "a/b")
+    open_url, requests = _ready_responses(
+        "solrcloud",
+        collection_name=config["FETCHCORE_SOLR_COLLECTION"],
+        collection_config=infra.SOLR_CONFIGSET,
+    )
+    monkeypatch.setattr(infra, "urlopen", open_url)
+    result = infra.wait_ready("solr", config)
+    assert result["status"] == "ready"
+    assert any(url.endswith("/schema?wt=json") for url in requests)
+
+@pytest.mark.parametrize("environment", ["dev", "bench"])
 @pytest.mark.parametrize("backend", ["solr", "opensearch", "qdrant"])
 def test_indexing_never_routes_to_another_backend(tmp_path, environment, backend):
     config = infra.route(environment, "a/b", backend)
@@ -374,7 +584,7 @@ def test_routed_qdrant_requires_vector_dimensions_before_backend_access(monkeypa
     from fetchcore.cli import main
     from fetchcore.application import indexing
 
-    config = infra.route("operational", "a/b", backend)
+    config = infra.route("bench", "a/b", backend)
     build_solr = Mock(side_effect=AssertionError("must never compose a Solr writer"))
     monkeypatch.setattr(indexing, "SolrIndexStore", build_solr)
     result = CliRunner().invoke(
@@ -392,7 +602,7 @@ def test_qdrant_readiness_does_not_accept_liveness(monkeypatch):
     opened = Mock(side_effect=HTTPError("http://localhost/readyz", 503, "not ready", {}, None))
     monkeypatch.setattr(infra, "urlopen", opened)
     with pytest.raises(RuntimeError, match="readiness timed out"):
-        infra.wait_ready("qdrant", infra.route("operational", "a/b", "qdrant"), timeout=0.01)
+        infra.wait_ready("qdrant", infra.route("bench", "a/b", "qdrant"), timeout=0.01)
     assert opened.call_args.args[0].full_url.endswith("/readyz")
 
 
@@ -400,7 +610,7 @@ def test_qdrant_readiness_does_not_accept_liveness(monkeypatch):
 def test_qdrant_prepare_rejects_incompatible_vector_schema(monkeypatch, distance, modifier):
     from fetchcore.adapters.retrieval.qdrant import backend
 
-    config = infra.route("operational", "a/b", "qdrant")
+    config = infra.route("bench", "a/b", "qdrant")
     alias = backend._repository_alias(backend.QdrantVectorSettings.from_mapping({
         "collection": config["FETCHCORE_QDRANT_COLLECTION"],
     }), "a/b")
@@ -428,5 +638,5 @@ def test_qdrant_prepare_rejects_malformed_inventory_before_creation(monkeypatch)
     ])
     monkeypatch.setattr(backend.UrllibQdrantTransport, "request", request)
     with pytest.raises(ValueError, match="invalid collection inventory"):
-        infra._qdrant_resource(infra.route("operational", "a/b", "qdrant"), "a/b", True, 768)
+        infra._qdrant_resource(infra.route("bench", "a/b", "qdrant"), "a/b", True, 768)
     assert all(call.args[0] == "GET" for call in request.call_args_list)

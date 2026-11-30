@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from fetchcore.application.runtime_config import embedding_provider_settings
-
 import json
 from pathlib import Path
 from collections.abc import Callable
-from typing import TypeVar
+from typing import TypeVar, cast
 
 import click
 import yaml
@@ -18,6 +16,7 @@ from fetchcore.application import (
     SearchRequest,
     SourceReadRequest,
     SourceReadResult,
+    NavigateGraphRequest,
     load_runtime_config,
 )
 from fetchcore.application.indexing import (
@@ -33,7 +32,10 @@ from fetchcore.application.repositories import RepositoryApplicationService
 from fetchcore.application.runtime_inspection import (
     RuntimeInspectionService,
 )
+from fetchcore.application.runtime_config import embedding_provider_settings
 from fetchcore.repository.registry import RepositoryRegistryError
+from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest, NavigationResult
+from fetchcore.application.graph_navigation import GraphDirection, GraphNavigationResult
 
 _RetrievalResult = TypeVar("_RetrievalResult")
 
@@ -202,6 +204,7 @@ def search(
 @click.argument("source_ref")
 @click.option("--repo", "repository", help="Canonical identity or unique repository name.")
 @click.option("--revision", help="Require the materialized source to match this revision.")
+@click.option("--checksum", help="Require source bytes to match this evidence checksum.")
 @click.option("--line-start", type=int)
 @click.option("--line-end", type=int)
 @click.option("--context-lines", type=int, default=0, show_default=True)
@@ -213,6 +216,7 @@ def source(
     source_ref: str,
     repository: str | None,
     revision: str | None,
+    checksum: str | None,
     line_start: int | None,
     line_end: int | None,
     context_lines: int,
@@ -234,6 +238,7 @@ def source(
                 source_ref=source_ref,
                 repository=repository,
                 revision=revision,
+                checksum=checksum,
                 line_start=line_start,
                 line_end=line_end,
                 context_lines=context_lines,
@@ -242,6 +247,134 @@ def source(
         lambda result: result.to_mapping(),
         _render_source,
     )
+
+
+def _navigation_options(function: Callable[..., None]) -> Callable[..., None]:
+    for option in (
+        click.option("--repo", "repository", required=True),
+        click.option("--revision"),
+        click.option("--limit", type=int, default=20, show_default=True),
+        click.option("--config", "config_path", type=click.Path(path_type=Path, dir_okay=False)),
+        click.option("--cache-root", type=click.Path(path_type=Path, file_okay=False)),
+        click.option("--allowed-root", multiple=True, type=click.Path(path_type=Path, file_okay=False)),
+        click.option("--json", "as_json", is_flag=True, help="Emit deterministic JSON."),
+    ):
+        function = option(function)
+    return function
+
+
+@main.command("find-symbol")
+@click.argument("name")
+@click.option("--language")
+@click.option("--kind")
+@click.option("--path")
+@_navigation_options
+def find_symbol(
+    name: str, language: str | None, kind: str | None, path: str | None,
+    repository: str, revision: str | None, limit: int, config_path: Path | None,
+    cache_root: Path | None, allowed_root: tuple[Path, ...], as_json: bool,
+) -> None:
+    """Find exact declarations, preserving homonyms and extraction coverage."""
+    _run_repository_retrieval(
+        "find_symbol", as_json,
+        lambda: RepositoryRetrievalApplicationService.from_sources(
+            config_path=config_path, cache_root=cache_root, allowed_roots=allowed_root or None,
+        ).find_symbol(FindSymbolRequest(
+            name, repository, revision, language, kind, path, limit,
+        )),
+        lambda result: result.to_mapping(), _render_navigation,
+    )
+
+
+@main.command("get-related")
+@click.argument("source")
+@click.option("--relation-type", "relation_types", multiple=True)
+@click.option("--direction", default="outgoing", show_default=True)
+@click.option("--depth", type=int, default=1, show_default=True)
+@click.option("--require-resolution", is_flag=True)
+@_navigation_options
+def get_related(
+    source: str, relation_types: tuple[str, ...], direction: str, depth: int,
+    require_resolution: bool, repository: str, revision: str | None, limit: int,
+    config_path: Path | None, cache_root: Path | None,
+    allowed_root: tuple[Path, ...], as_json: bool,
+) -> None:
+    """Read directed observations by canonical symbol identity or source reference."""
+    _run_repository_retrieval(
+        "get_related", as_json,
+        lambda: RepositoryRetrievalApplicationService.from_sources(
+            config_path=config_path, cache_root=cache_root, allowed_roots=allowed_root or None,
+        ).get_related(GetRelatedRequest(
+            source, repository, revision, relation_types, direction, limit, depth, require_resolution,
+        )),
+        lambda result: result.to_mapping(), _render_navigation,
+    )
+
+
+@main.command("navigate-graph")
+@click.argument("seed")
+@click.option("--repo", "repository", required=True)
+@click.option("--target")
+@click.option("--revision")
+@click.option("--relation-type", "relation_types", multiple=True)
+@click.option("--direction", type=click.Choice(("outgoing", "incoming")), default="outgoing")
+@click.option("--depth", type=int, default=3)
+@click.option("--max-nodes", type=int, default=50)
+@click.option("--max-edges", type=int, default=100)
+@click.option("--max-paths", type=int, default=100)
+@click.option("--expansion-budget", type=int, default=100)
+@click.option("--timeout-seconds", type=float, default=30.0)
+@click.option("--max-output-bytes", type=int, default=100_000)
+@click.option("--config", "config_path", type=click.Path(path_type=Path, dir_okay=False))
+@click.option("--cache-root", type=click.Path(path_type=Path, file_okay=False))
+@click.option("--allowed-root", multiple=True, type=click.Path(path_type=Path, file_okay=False))
+@click.option("--json", "as_json", is_flag=True)
+def navigate_graph(
+    seed: str, repository: str, target: str | None, revision: str | None,
+    relation_types: tuple[str, ...],
+    direction: str, depth: int, max_nodes: int, max_edges: int, max_paths: int,
+    expansion_budget: int, timeout_seconds: float, max_output_bytes: int,
+    config_path: Path | None, cache_root: Path | None,
+    allowed_root: tuple[Path, ...], as_json: bool,
+) -> None:
+    """Compose a bounded structural knowledge map from one exact symbol."""
+
+    _run_repository_retrieval(
+        "navigate_graph", as_json,
+        lambda: RepositoryRetrievalApplicationService.from_sources(
+            config_path=config_path, cache_root=cache_root,
+            allowed_roots=allowed_root or None,
+        ).navigate_graph(NavigateGraphRequest(
+            seed=seed, target=target, repository=repository, revision=revision,
+            relation_types=relation_types, direction=cast(GraphDirection, direction), depth=depth,
+            max_nodes=max_nodes, max_edges=max_edges, max_paths=max_paths,
+            expansion_budget=expansion_budget, timeout_seconds=timeout_seconds,
+            max_output_bytes=max_output_bytes,
+        )),
+        lambda result: result.to_mapping(), _render_graph_navigation,
+    )
+
+
+def _render_graph_navigation(result: GraphNavigationResult) -> None:
+    click.echo(f"graph: status={result.status} repository={result.repository}")
+    click.echo(f"revision={result.revision} generation={result.generation}")
+    click.echo(f"entities={len(result.entities)} edges={len(result.edges)} paths={len(result.paths)}")
+    for diagnostic in result.diagnostics:
+        click.echo(f"diagnostic={diagnostic}")
+    for edge in result.edges:
+        click.echo(json.dumps(edge.to_mapping(), sort_keys=True))
+
+
+def _render_navigation(result: NavigationResult) -> None:
+    click.echo(f"navigation: status={result.status} repository={result.repository}")
+    click.echo(f"revision={result.revision} limit_reached={str(result.limit_reached).lower()}")
+    click.echo(f"scan_complete={str(result.scan_complete).lower()}")
+    for coverage in result.coverage:
+        click.echo(f"capability={coverage.capability} coverage={coverage.status}")
+    for diagnostic in result.scan_diagnostics:
+        click.echo(f"scan_diagnostic={diagnostic}")
+    for item in result.results:
+        click.echo(json.dumps(item.to_mapping(), sort_keys=True))
 
 
 def _run_repo_operation(
@@ -602,6 +735,7 @@ def _dispatch_index(ctx: click.Context, operation: str, reference: str | None,
                     backend_settings=runtime.backend_settings,
                     retrieval=runtime.retrieval,
                     providers=providers,
+                    reconciliation=runtime.reconciliation,
                 )
                 return service.run(operation, reference)
             except RepositoryRegistryError:
@@ -615,7 +749,7 @@ def _dispatch_index(ctx: click.Context, operation: str, reference: str | None,
                 raise RepositoryRegistryError(category, message) from exc
         _run_repo_operation(operation, as_json, execute)
         return
-    if operation in {"plan", "rebuild"}:
+    if operation in {"plan", "rebuild", "graph-rebuild", "graph-status"}:
         raise click.UsageError("A registered repository reference is required")
     if not options["repository"]:
         raise click.UsageError("Provide a registered repository or legacy --repository")
@@ -640,14 +774,31 @@ def _dispatch_index(ctx: click.Context, operation: str, reference: str | None,
         )
     except (KnowledgeSearchError, RepositoryIndexPolicyError, OSError, ValueError) as exc:
         raise click.ClickException(_error_message(exc)) from exc
-    _run_operation(operation, context, lambda: context.legacy(operation))
+    if operation == "reconcile" or (
+        operation == "bootstrap" and runtime.reconciliation.mode != "inspect"
+    ):
+        from fetchcore.application.reconciliation import reconcile_index_context
+        _run_operation(operation, context, lambda: reconcile_index_context(
+            context, runtime.reconciliation,
+        ))
+    else:
+        _run_operation(operation, context, lambda: context.legacy(operation))
 
 
 @index_group.command("bootstrap")
 @click.pass_context
 def index_bootstrap(ctx: click.Context) -> None:
-    """Validate the explicit backend schema contract (legacy CI surface)."""
+    """Validate schema; reconcile when the operator configuration authorizes it."""
     _dispatch_index(ctx, "bootstrap", None, True)
+
+
+@index_group.command("reconcile")
+@click.argument("repository", required=False)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def index_reconcile(ctx: click.Context, repository: str | None, as_json: bool) -> None:
+    """Inspect or execute the configured backend reconciliation policy."""
+    _dispatch_index(ctx, "reconcile", repository, as_json)
 
 
 @index_group.command("status")
@@ -691,6 +842,24 @@ def index_plan(ctx: click.Context, repository: str, as_json: bool) -> None:
 def index_rebuild(ctx: click.Context, repository: str, as_json: bool) -> None:
     """Explicitly rebuild a registered repository through canonical indexing."""
     _dispatch_index(ctx, "rebuild", repository, as_json)
+
+
+@index_group.command("graph-rebuild")
+@click.argument("repository")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def index_graph_rebuild(ctx: click.Context, repository: str, as_json: bool) -> None:
+    """Explicitly rebuild the optional graph for the active knowledge snapshot."""
+    _dispatch_index(ctx, "graph-rebuild", repository, as_json)
+
+
+@index_group.command("graph-status")
+@click.argument("repository")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def index_graph_status(ctx: click.Context, repository: str, as_json: bool) -> None:
+    """Inspect graph compatibility without mutating any collection."""
+    _dispatch_index(ctx, "graph-status", repository, as_json)
 
 
 def _run_operation(

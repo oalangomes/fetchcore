@@ -69,6 +69,13 @@ from fetchcore.repository.indexing import (
     RepositoryIndexer,
 )
 from fetchcore.repository.index_fingerprint import indexing_contract_fingerprint
+from fetchcore.repository.structure_lookup import (
+    structural_coverage_summary, structural_lookup_keys,
+)
+from fetchcore.application.index_store import (
+    STRUCTURAL_SELECTOR_FIELDS, StructuralDocumentPage, StructuralSelector,
+    structural_candidate_matches,
+)
 from fetchcore.retrieval import RetrievalBackendCapabilities
 from fetchcore.telemetry import (
     IndexSyncTelemetry,
@@ -286,6 +293,7 @@ class QdrantVectorSnapshot:
     sparse_modifier: str | None = None
     status: str = "ready"
     indexing_fingerprint: str | None = None
+    structural_coverage: str | None = None
     active_collection: str | None = field(default=None, compare=False, repr=False)
 
     @property
@@ -318,6 +326,7 @@ class QdrantVectorSnapshot:
             "sparse_modifier": self.sparse_modifier,
             "snapshot_status": self.status,
             "indexing_fingerprint": self.indexing_fingerprint,
+            "structural_coverage": self.structural_coverage,
         }
 
     @classmethod
@@ -349,6 +358,7 @@ class QdrantVectorSnapshot:
                 sparse_modifier=_optional_str(value.get("sparse_modifier")),
                 status=str(value["snapshot_status"]),
                 indexing_fingerprint=_optional_str(value.get("indexing_fingerprint")),
+                structural_coverage=_optional_str(value.get("structural_coverage")),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise KnowledgeSearchError(
@@ -604,6 +614,77 @@ class QdrantVectorIndexStore:
             collection,
             expected_dimensions=self.settings.vector_dimensions,
         )
+        missing, incompatible = self.payload_index_differences(collection)
+        if missing or incompatible:
+            raise KnowledgeSearchError(
+                "Qdrant structural payload indexes are incompatible",
+                category="schema_mismatch",
+                metadata={"missing_payload_indexes": missing,
+                          "incompatible_payload_indexes": incompatible,
+                          "rebuild_required": bool(incompatible)},
+            )
+
+    def payload_index_differences(
+        self, collection: str,
+    ) -> tuple[list[str], list[dict[str, object]]]:
+        """Compare live payload indexes with bounded exact lookup requirements."""
+        response = self.transport.request(
+            "GET", f"collections/{quote(collection, safe='')}",
+        )
+        result = response.get("result")
+        schema = result.get("payload_schema") if isinstance(result, Mapping) else None
+        if not isinstance(schema, Mapping):
+            raise KnowledgeSearchError("Qdrant payload schema is unavailable",
+                                       category="response_parsing_failure")
+        required = set(STRUCTURAL_SELECTOR_FIELDS.values()) | {"repository", "document_revision"}
+        missing = sorted(required - schema.keys())
+        incompatible = [
+            {"field": field, "expected": "keyword", "actual": (
+                schema[field].get("data_type") if isinstance(schema[field], Mapping) else None
+            )}
+            for field in sorted(required & schema.keys())
+            if not isinstance(schema[field], Mapping) or schema[field].get("data_type") != "keyword"
+        ]
+        return missing, incompatible
+
+    def add_missing_payload_indexes(self, repository: str) -> list[str]:
+        """Add indexes only when every active payload already has canonical keys."""
+        alias = _repository_alias(self.settings, repository)
+        collection = self._active_collection(alias)
+        if collection is None:
+            raise KnowledgeSearchError("Qdrant active collection is absent",
+                                       category="index_missing")
+        self._validate_rebuild_target(repository, alias, collection)
+        missing, incompatible = self.payload_index_differences(collection)
+        if incompatible:
+            raise KnowledgeSearchError("Qdrant payload index type is incompatible",
+                                       category="schema_mismatch",
+                                       metadata={"incompatible_payload_indexes": incompatible})
+        snapshot = self.load_snapshot(repository)
+        documents = self.load_documents(repository, collection=collection)
+        if len(documents) != snapshot.document_count or corpus_checksum(documents) != snapshot.corpus_checksum:
+            raise KnowledgeSearchError("Qdrant payload corpus differs from snapshot",
+                                       category="index_stale")
+        for point in self._scroll_points(collection, repository, with_vector=False):
+            payload = cast(dict[str, object], point["payload"])
+            document = self.reader.read(payload)
+            expected = structural_lookup_keys(document).to_mapping()
+            if any(payload.get(field) != expected.get(field) for field in missing if field in expected):
+                raise KnowledgeSearchError("Qdrant payload keys require reprojection",
+                                           category="rebuild_required")
+        with self._writer_lock(repository):
+            if self._active_collection(alias) != collection or self.load_snapshot(repository) != snapshot:
+                raise KnowledgeSearchError("Qdrant collection changed before payload repair",
+                                           category="concurrent_write")
+            for field in missing:
+                self.transport.request(
+                    "PUT", f"collections/{quote(collection, safe='')}/index?wait=true",
+                    {"field_name": field, "field_schema": "keyword"},
+                )
+            if self.payload_index_differences(collection) != ([], []):
+                raise KnowledgeSearchError("Qdrant payload index repair is incomplete",
+                                           category="schema_mismatch")
+        return missing
 
     def _validate_collection_schema(
         self,
@@ -722,6 +803,87 @@ class QdrantVectorIndexStore:
             seen_ids.add(document.id)
             documents.append(document)
         return tuple(sorted(documents, key=lambda item: item.id))
+
+    def lookup_structural_documents(
+        self, repository: str, revision: str, *,
+        selector: StructuralSelector, value: str, limit: int,
+    ) -> StructuralDocumentPage:
+        """Use indexed Qdrant payload keywords to scroll bounded exact candidates."""
+
+        collection = self._active_collection(_repository_alias(self.settings, repository))
+        if collection is None:
+            raise KnowledgeSearchError("Qdrant structural snapshot is absent",
+                                       category="snapshot_missing")
+        if self.load_snapshot(repository).revision != revision:
+            raise KnowledgeSearchError("Qdrant structural snapshot changed", category="snapshot_revision_mismatch")
+        field = STRUCTURAL_SELECTOR_FIELDS[selector]
+        info = self.transport.request("GET", f"collections/{quote(collection, safe='')}")
+        details = info.get("result")
+        indexes = details.get("payload_schema") if isinstance(details, Mapping) else None
+        if not isinstance(indexes, Mapping) or any(
+            not isinstance(indexes.get(key), Mapping)
+            or indexes[key].get("data_type") != "keyword"
+            for key in (field, "repository", "document_revision")
+        ):
+            raise KnowledgeSearchError("Qdrant structural payload index is incompatible",
+                                       category="schema_mismatch",
+                                       metadata={"rebuild_required": True})
+        body = {
+            "filter": {"must": [
+                {"key": "record_kind", "match": {"value": "knowledge"}},
+                {"key": "repository", "match": {"value": repository}},
+                {"key": field, "match": {"value": value}},
+            ]},
+            "limit": limit + 1, "with_payload": True, "with_vector": False,
+        }
+        response = self.transport.request(
+            "POST", f"collections/{quote(collection, safe='')}/points/scroll", body,
+        )
+        result = response.get("result")
+        rows = result.get("points") if isinstance(result, Mapping) else None
+        if not isinstance(rows, list):
+            raise KnowledgeSearchError("Qdrant structural lookup response is invalid",
+                                       category="response_parsing_failure")
+        documents: list[KnowledgeDocument] = []
+        for row in rows[:limit]:
+            raw = row.get("payload") if isinstance(row, Mapping) else None
+            if not isinstance(raw, Mapping):
+                raise KnowledgeSearchError("Qdrant structural candidate is invalid",
+                                           category="response_parsing_failure")
+            document = self.reader.read(raw)
+            if (document.repository != repository
+                    or row.get("id") != _knowledge_point_id(document.id)
+                    or not structural_candidate_matches(raw, document, selector, value)):
+                raise KnowledgeSearchError("Qdrant structural candidate is inconsistent",
+                                           category="schema_mismatch")
+            documents.append(document)
+        return StructuralDocumentPage(tuple(documents), len(rows) > limit)
+
+    def load_structural_targets(
+        self, repository: str, revision: str, identifiers: tuple[str, ...],
+    ) -> tuple[KnowledgeDocument, ...]:
+        if not identifiers:
+            return ()
+        collection = self._active_collection(_repository_alias(self.settings, repository))
+        if collection is None:
+            raise KnowledgeSearchError("Qdrant structural target collection is absent",
+                                       category="snapshot_missing")
+        if self.load_snapshot(repository).revision != revision:
+            raise KnowledgeSearchError("Qdrant structural snapshot changed", category="snapshot_revision_mismatch")
+        response = self.transport.request(
+            "POST", f"collections/{quote(collection, safe='')}/points",
+            {"ids": [_knowledge_point_id(item) for item in identifiers],
+             "with_payload": True, "with_vector": False},
+        )
+        rows = response.get("result")
+        if not isinstance(rows, list):
+            raise KnowledgeSearchError("Qdrant structural targets are invalid",
+                                       category="response_parsing_failure")
+        documents = tuple(self.reader.read(row["payload"]) for row in rows)
+        if any(doc.id not in identifiers or doc.repository != repository for doc in documents):
+            raise KnowledgeSearchError("Qdrant structural target identity is inconsistent",
+                                       category="schema_mismatch")
+        return documents
 
     def _scroll_points(
         self,
@@ -1105,10 +1267,18 @@ class QdrantVectorIndexStore:
                 points = [
                     {
                         "id": _knowledge_point_id(str(record.fields["id"])),
-                        "vector": _qdrant_point_vectors(vector, record.to_mapping()),
-                        "payload": record.to_mapping(),
+                        "vector": _qdrant_point_vectors(vector, {
+                            **record.to_mapping(),
+                            **structural_lookup_keys(document).to_mapping(),
+                        }),
+                        "payload": {
+                            **record.to_mapping(),
+                            **structural_lookup_keys(document).to_mapping(),
+                        },
                     }
-                    for record, vector in zip(records, vectors, strict=True)
+                    for record, vector, document in zip(
+                        records, vectors, document_batch, strict=True,
+                    )
                 ]
                 write_started = self.timer()
                 self.transport.request(
@@ -1235,11 +1405,25 @@ class QdrantVectorIndexStore:
         """Stage a repository delta and publish it under the server writer lock."""
         return self._incremental_sync(result, expected_snapshot=expected_snapshot)
 
+    def reconcile_projection(
+        self, result: RepositoryIndexResult, *, expected_snapshot: QdrantVectorSnapshot,
+    ) -> QdrantVectorIndexSyncResult:
+        """Republish a changed indexing contract while retaining proven vector identities.
+
+        The ordinary incremental gate remains strict. This operation reprojects every
+        payload, verifies each old vector against its canonical document and embedding
+        input, and uses the same staged generation and atomic alias promotion.
+        """
+        return self._incremental_sync(
+            result, expected_snapshot=expected_snapshot, allow_indexing_upgrade=True,
+        )
+
     def _incremental_sync(
         self,
         result: RepositoryIndexResult,
         *,
         expected_snapshot: QdrantVectorSnapshot | None,
+        allow_indexing_upgrade: bool = False,
     ) -> QdrantVectorIndexSyncResult:
         self._ensure_complete(result)
         self._validate_result(result)
@@ -1255,7 +1439,7 @@ class QdrantVectorIndexStore:
                 category="concurrent_write",
                 metadata={"repository": result.repository},
             )
-        if snapshot.indexing_fingerprint != self.indexing_fingerprint:
+        if snapshot.indexing_fingerprint != self.indexing_fingerprint and not allow_indexing_upgrade:
             raise KnowledgeSearchError(
                 "Qdrant indexing contract changed; explicit rebuild required",
                 category="rebuild_required",
@@ -1310,6 +1494,7 @@ class QdrantVectorIndexStore:
             snapshot.revision == result.revision
             and snapshot.branch == result.branch
             and snapshot.corpus_checksum == current_checksum
+            and not allow_indexing_upgrade
         ):
             if not _same_snapshot_generation(
                 snapshot,
@@ -1370,11 +1555,15 @@ class QdrantVectorIndexStore:
                 != current_by_id[document_id].branch
             )
         }
+        if allow_indexing_upgrade:
+            # Old structural lookup keys may be absent even when canonical content
+            # and its embedding input are identical. Rebuild every derived payload.
+            updated_ids.update(set(previous_by_id) & set(current_by_id))
         unchanged_ids = (
             set(previous_by_id) & set(current_by_id)
         ) - updated_ids
         changed_ids = added_ids | updated_ids
-        if not changed_ids and snapshot.branch == result.branch:
+        if not changed_ids and snapshot.branch == result.branch and current_checksum != previous_checksum:
             raise KnowledgeSearchError(
                 "Qdrant content checksum changed without a document-level delta",
                 category="unsafe_snapshot",
@@ -1414,7 +1603,13 @@ class QdrantVectorIndexStore:
             expected = previous_records.get(document.id)
             if (
                 expected is None
-                or expected.to_mapping() != payload
+                or (
+                    expected.to_mapping() != {key: payload.get(key) for key in expected.to_mapping()}
+                    if allow_indexing_upgrade else {
+                        **expected.to_mapping(),
+                        **structural_lookup_keys(document).to_mapping(),
+                    } != payload
+                )
                 or point_id != _knowledge_point_id(document.id)
             ):
                 raise KnowledgeSearchError(
@@ -1488,6 +1683,7 @@ class QdrantVectorIndexStore:
                     category="embedding_failed",
                 )
             payload = record.to_mapping()
+            payload.update(structural_lookup_keys(current_by_id[document_id]).to_mapping())
             updates.append(
                 {
                     "id": _knowledge_point_id(document_id),
@@ -1551,7 +1747,15 @@ class QdrantVectorIndexStore:
                     prior_record = previous_records.get(document.id)
                     if (
                         prior_record is None
-                        or prior_record.to_mapping() != payload
+                        or (
+                            prior_record.to_mapping() != {
+                                key: payload.get(key) for key in prior_record.to_mapping()
+                            }
+                            if allow_indexing_upgrade else {
+                                **prior_record.to_mapping(),
+                                **structural_lookup_keys(document).to_mapping(),
+                            } != payload
+                        )
                         or point["id"] != _knowledge_point_id(document.id)
                         or document.id in copied_ids
                     ):
@@ -1750,6 +1954,7 @@ class QdrantVectorIndexStore:
             sparse_analyzer_fingerprint=SPARSE_ANALYZER_FINGERPRINT,
             sparse_modifier=SPARSE_MODIFIER,
             indexing_fingerprint=self.indexing_fingerprint,
+            structural_coverage=structural_coverage_summary(result.documents),
         )
 
     def _write_snapshot(
@@ -1896,6 +2101,11 @@ class QdrantVectorIndexStore:
                 },
             },
         )
+        for field_name in (*STRUCTURAL_SELECTOR_FIELDS.values(), "repository", "document_revision"):
+            self.transport.request(
+                "PUT", f"collections/{quote(collection, safe='')}/index?wait=true",
+                {"field_name": field_name, "field_schema": "keyword"},
+            )
 
     def _validate_staged(
         self,

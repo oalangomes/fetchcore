@@ -18,8 +18,14 @@ LIFECYCLE = "${{ github.event_name == 'workflow_dispatch' && inputs.index_lifecy
 
 
 def _workflow(backend):
-    name = "operational-index.yml" if backend == "solr" else f"operational-{backend}.yml"
+    assert backend == "solr"
+    name = "operational-index.yml"
     return yaml.safe_load((WORKFLOWS / name).read_text())
+
+
+def test_alternate_operational_workflows_are_absent():
+    for backend in ("opensearch", "qdrant"):
+        assert not (WORKFLOWS / f"operational-{backend}.yml").exists()
 
 
 def _expression(value, **contexts):
@@ -31,7 +37,7 @@ def _expression(value, **contexts):
                 {"__builtins__": {}}, contexts)
 
 
-@pytest.mark.parametrize("backend", ["solr", "opensearch", "qdrant"])
+@pytest.mark.parametrize("backend", ["solr"])
 @pytest.mark.parametrize("event,requested,expected", [
     ("workflow_run", "", "sync"),
     ("workflow_run", "rebuild", "sync"),
@@ -59,7 +65,9 @@ def test_manual_actions_never_change_automatic_sync(backend, event, requested, e
         assert _expression(job["with"]["require_existing_snapshot"], **contexts) is (
             expected == "sync"
         )
-        assert job["with"]["create_if_missing"] is False
+        assert _expression(job["with"]["create_if_missing"], **contexts) is (
+            event == "workflow_dispatch" and requested == "rebuild"
+        )
         assert job["with"]["solr_provision_mode"] == "reuse_only"
     else:
         steps = job["steps"]
@@ -72,7 +80,7 @@ def test_manual_actions_never_change_automatic_sync(backend, event, requested, e
         )
 
 
-@pytest.mark.parametrize("backend", ["solr", "opensearch", "qdrant"])
+@pytest.mark.parametrize("backend", ["solr"])
 def test_manual_operational_actions_require_master_workflow(backend):
     condition = next(iter(_workflow(backend)["jobs"].values()))["if"]
     for ref, allowed in (("refs/heads/master", True), ("refs/heads/untrusted", False)):
@@ -80,7 +88,24 @@ def test_manual_operational_actions_require_master_workflow(backend):
             event_name="workflow_dispatch", ref=ref,
             event=SimpleNamespace(workflow_run=SimpleNamespace(conclusion="")),
         )
-        assert _expression(condition, github=github) is allowed
+        vars = SimpleNamespace(FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY="")
+        assert _expression(condition, github=github, vars=vars) is allowed
+
+
+@pytest.mark.parametrize("ready,expected", [("", False), ("false", False), ("true", True)])
+def test_automatic_operational_sync_waits_for_explicit_cloud_readiness(
+    ready: str, expected: bool,
+) -> None:
+    condition = next(iter(_workflow("solr")["jobs"].values()))["if"]
+    github = SimpleNamespace(
+        event_name="workflow_run", ref="refs/heads/master", repository="oalangomes/fetchcore",
+        event=SimpleNamespace(workflow_run=SimpleNamespace(
+            conclusion="success", event="push",
+            head_repository=SimpleNamespace(full_name="oalangomes/fetchcore"),
+        )),
+    )
+    vars = SimpleNamespace(FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY=ready)
+    assert _expression(condition, github=github, vars=vars) is expected
 
 
 def _status(state):
@@ -206,7 +231,7 @@ os.execv(sys.executable, [sys.executable, *args])
     return result, commands, evidence
 
 
-@pytest.mark.parametrize("backend", ["solr", "opensearch", "qdrant"])
+@pytest.mark.parametrize("backend", ["solr"])
 @pytest.mark.parametrize("state", ["absent", "incompatible", "current"])
 @pytest.mark.parametrize("lifecycle", ["plan", "sync", "rebuild"])
 def test_workflow_recovery_executes_only_selected_action(tmp_path, backend, state, lifecycle):
@@ -228,7 +253,7 @@ def test_workflow_recovery_executes_only_selected_action(tmp_path, backend, stat
             assert commands[-1] == "readiness"
 
 
-@pytest.mark.parametrize("backend", ["solr", "opensearch", "qdrant"])
+@pytest.mark.parametrize("backend", ["solr"])
 @pytest.mark.parametrize("state", ["schema", "collision"])
 def test_manual_rebuild_never_bypasses_schema_or_collision(tmp_path, backend, state):
     result, commands, _ = _run_steps(tmp_path, backend, "rebuild", state)
@@ -238,7 +263,7 @@ def test_manual_rebuild_never_bypasses_schema_or_collision(tmp_path, backend, st
         assert "rebuild" not in commands
 
 
-@pytest.mark.parametrize("backend", ["solr", "opensearch", "qdrant"])
+@pytest.mark.parametrize("backend", ["solr"])
 @pytest.mark.parametrize("invalid", [
     {"indexed_revision": "wrong"}, {"currentness": "unknown"},
     {"snapshot_indexing_fingerprint": "wrong"},
@@ -251,7 +276,7 @@ def test_rebuild_verification_checks_persisted_identity(tmp_path, backend, inval
     assert result.returncode != 0
 
 
-@pytest.mark.parametrize("backend", ["solr", "opensearch", "qdrant"])
+@pytest.mark.parametrize("backend", ["solr"])
 def test_embedding_failure_is_visible_in_log_and_artifact_without_retry(tmp_path, backend):
     result, commands, evidence = _run_steps(tmp_path, backend, "rebuild", "embedding")
     assert result.returncode != 0

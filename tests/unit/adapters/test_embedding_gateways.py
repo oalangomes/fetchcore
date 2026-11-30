@@ -221,3 +221,27 @@ def test_gateway_config_rejects_unrecognized_settings() -> None:
         load_runtime_config(environ={}, overrides={
             "embedding": {"bifrost": {"allow_source_upload": "true"}}
         })
+
+
+def test_gateway_and_reconciliation_settings_coexist() -> None:
+    config = load_runtime_config(environ={}, overrides={
+        "embedding": {"litellm": {
+            "base_url": "http://localhost:4000/v1",
+            "allow_source_upload": True,
+        }},
+        "reconciliation": {
+            "mode": "safe-auto", "managed": True,
+            "solr_configset": "fetchcore-projection-v3",
+        },
+    })
+
+    assert embedding_provider_settings(config)["litellm"]["allow_source_upload"] is True
+    assert config.reconciliation.mode == "safe-auto"
+    assert config.reconciliation.managed is True
+    assert config.reconciliation.solr_configset == "fetchcore-projection-v3"
+
+    with pytest.raises(ValueError, match="reconciliation.mode"):
+        load_runtime_config(environ={}, overrides={
+            "embedding": {"litellm": {"allow_source_upload": True}},
+            "reconciliation": {"mode": "unknown"},
+        })

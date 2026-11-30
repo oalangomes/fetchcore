@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, cast
 from datetime import UTC, datetime
@@ -16,6 +16,7 @@ import time
 
 from fetchcore.application.composition import EmbeddingProviderRegistry
 from fetchcore.application.index_store import OperationalIndexDriver, OperationalIndexStore
+from fetchcore.application.runtime_config import ReconciliationSettings
 from fetchcore.application.index_operations import (
     RepositoryIndexRuntime, dry_run_repository_index, prepare_repository_index_runtime,
     repository_index_status,
@@ -34,6 +35,8 @@ from fetchcore.adapters.retrieval.solr.index_contract import (
 from fetchcore.adapters.retrieval.solr.incremental_persistence import (
     TargetedGitAwareSolrSynchronizer,
 )
+from fetchcore.adapters.retrieval.solr.incremental import RepositorySyncOutcome
+from fetchcore.adapters.retrieval.solr.cloud_lifecycle import SolrCloudGenerationManager
 from fetchcore.adapters.retrieval.opensearch.backend import (
     OPENSEARCH_VECTOR_DIMENSIONS, OpenSearchIndexStore, OpenSearchSettings,
     UrllibOpenSearchTransport,
@@ -144,6 +147,8 @@ class IndexContext:
                 return os_result
             return driver.run("plan" if operation == "dry-run" else operation)
         solr = cast(SolrIndexStore, self.store)
+        if self.driver is not None:
+            return self.driver.run("plan" if operation == "dry-run" else operation)
         if operation == "bootstrap":
             solr.validate_schema(require_vectors=self.require_vectors)
             result: dict[str, object] = {
@@ -293,6 +298,16 @@ def build_index_context(
         settings,
         embedding_provider=embedding_provider,
     )
+    if settings.deployment_mode == "solrcloud":
+        store = bind_indexing_contract_store(store, runtime.indexer)
+        return IndexContext(
+            root,
+            backend,
+            runtime,
+            store,
+            retrieval,
+            SolrCloudOperationalIndex(store, runtime),
+        )
     return IndexContext(root, backend, runtime, store, retrieval)
 
 
@@ -402,20 +417,226 @@ def _observe(context: IndexContext) -> IndexObservation:
     )
 
 
+class SolrCloudOperationalIndex:
+    """Run SolrCloud indexing through versioned collections and one stable alias."""
+
+    def __init__(self, store: SolrIndexStore, runtime: RepositoryIndexRuntime) -> None:
+        self.store = store
+        self.runtime = runtime
+        self.manager = SolrCloudGenerationManager(
+            store.settings,
+            store_factory=self._store_for_collection,
+        )
+
+    def run(self, operation: str) -> dict[str, object]:
+        if operation not in {
+            "bootstrap", "status", "plan", "dry-run", "sync", "rebuild", "reconcile",
+            "graph-rebuild", "graph-status",
+        }:
+            raise ValueError("Unsupported SolrCloud indexing operation")
+        if operation in {"graph-rebuild", "graph-status"}:
+            from dataclasses import replace
+            from uuid import uuid4
+
+            from fetchcore.application.graph_publication import GraphPublicationService
+            from fetchcore.knowledge.graph_projection import project_graph
+
+            graph_settings = replace(
+                self.store.settings,
+                collection=self.store.settings.collection + "_graph",
+                configset="fetchcore-graph-v1",
+            )
+            publisher = GraphPublicationService(self.manager, graph_settings)
+            if operation == "graph-status":
+                return publisher.inspect(self.runtime.repository)
+            indexed = self.runtime.indexer.index(self.runtime.workspace)
+            projection = project_graph(
+                indexed.documents, generation="graph-" + uuid4().hex,
+                indexing_fingerprint=self.runtime.fingerprint,
+            )
+            published = publisher.publish(projection)
+            return {
+                "repository": indexed.repository,
+                "revision": indexed.revision,
+                "generation": projection.generation,
+                "graph_collection": published.active_collection,
+                "previous_graph_collection": published.previous_collection,
+                "edge_count": len(projection.edges),
+                "corpus_checksum": projection.corpus_checksum,
+                "graph_projection_fingerprint": projection.fingerprint,
+            }
+        if operation == "reconcile":
+            return self.manager.reconciliation_report(self.runtime.repository)
+        if operation == "bootstrap":
+            self.store.validate_schema(require_vectors=self.store.embedding_provider is not None)
+            self.manager.require_active_generation(self.runtime.repository)
+            result: dict[str, object] = {
+                "schema": "fetchcore.solr.projection-v3",
+                "projection_version": self.store.settings.projection_version,
+                "validated": True,
+                "deployment_mode": "solrcloud",
+            }
+            if self.store.embedding_provider is not None:
+                result["embedding_probe"] = _probe_embedding_provider(self.store)
+            return result
+
+        self.manager.require_active_generation(self.runtime.repository)
+        context = IndexContext(
+            self.runtime.workspace,
+            "solr",
+            self.runtime,
+            self.store,
+            driver=None,
+        )
+        observation = _observe(context)
+        result = {
+            "indexed_revision": observation.indexed_revision,
+            "mode": observation.mode,
+            "currentness": observation.currentness,
+            "reason": observation.reason,
+            "schema_compatible": observation.schema_compatible,
+            "projection_compatible": observation.projection_compatible,
+            "incremental_possible": observation.mode in {"incremental", "noop"},
+            "indexing_fingerprint": self.runtime.fingerprint,
+            "projection_fingerprint": self.store.projection_fingerprint,
+            "snapshot_indexing_fingerprint": observation.snapshot_indexing_fingerprint,
+            "snapshot_projection_fingerprint": observation.snapshot_projection_fingerprint,
+            "deployment_mode": "solrcloud",
+        }
+        if operation == "status":
+            if observation.discovery is not None:
+                result["discovery"] = observation.discovery
+            return result
+        if operation in {"plan", "dry-run"}:
+            if observation.mode != "rebuild_required":
+                preview = dry_run_repository_index(self.store, self.runtime)
+                result["reason"] = preview["reason"]
+                result["mode"] = preview["mode"]
+                result["noop"] = preview["noop"]
+                for key in ("planned_mutations", "discovery", "indexing_telemetry",
+                            "stage_timings_ms", "snapshot_error"):
+                    if key in preview:
+                        result[key] = preview[key]
+            return result
+        if operation == "sync":
+            if observation.mode == "initial":
+                raise KnowledgeSearchError(
+                    "Index absent; call index rebuild explicitly",
+                    category="snapshot_missing",
+                )
+            if observation.mode == "rebuild_required":
+                raise KnowledgeSearchError(
+                    "Explicit rebuild required: " + observation.reason,
+                    category="rebuild_required",
+                )
+            noop_outcome: RepositorySyncOutcome | None = None
+            synced_outcome: RepositorySyncOutcome | None = None
+
+            def no_op(active_store: SolrIndexStore) -> SolrIndexSyncResult | None:
+                nonlocal noop_outcome
+                noop_outcome = TargetedGitAwareSolrSynchronizer(
+                    active_store,
+                    self.runtime.indexer,
+                    allow_rebuild=False,
+                ).noop_if_current(self.runtime.workspace)
+                return None if noop_outcome is None else noop_outcome.storage
+
+            def synchronize(staged_store: SolrIndexStore) -> SolrIndexSyncResult | None:
+                nonlocal noop_outcome, synced_outcome
+                candidate = TargetedGitAwareSolrSynchronizer(
+                    staged_store,
+                    self.runtime.indexer,
+                    allow_rebuild=False,
+                ).sync(self.runtime.workspace)
+                if candidate.noop:
+                    noop_outcome = candidate
+                    return None
+                synced_outcome = candidate
+                return candidate.storage
+
+            publication = self.manager.incremental_sync(
+                self.runtime.repository,
+                no_op=no_op,
+                synchronize=synchronize,
+            )
+            synced = noop_outcome if publication.noop else synced_outcome
+            if synced is None or synced.storage.snapshot != publication.storage.snapshot:
+                raise KnowledgeSearchError(
+                    "SolrCloud incremental publication has no matching sync outcome",
+                    category="index_update_failure",
+                    metadata={
+                        "active_collection": publication.active_collection,
+                        "noop": publication.noop,
+                    },
+                )
+            execution = _execution_result(publication.storage)
+            execution["noop"] = synced.noop
+            execution["discovery"] = synced.discovery.to_mapping()
+            result["execution"] = execution
+            result["mode"] = "noop" if publication.noop else "incremental"
+            if not publication.noop:
+                result["publication"] = {
+                    "alias": self.store.settings.collection,
+                    "previous_collection": publication.previous_collection,
+                    "active_collection": publication.active_collection,
+                    "retained_previous_generation": True,
+                    "copied_records": publication.copied_records,
+                    "copy_duration_ms": publication.copy_duration_ms,
+                }
+            result["previous_indexed_revision"] = result.pop("indexed_revision")
+            result["previous_currentness"] = result.pop("currentness")
+            return result
+
+        self.store.validate_schema(require_vectors=self.store.embedding_provider is not None)
+        previous_revision = observation.indexed_revision
+        previous_currentness = observation.currentness
+        indexed = self.runtime.indexer.index(self.runtime.workspace)
+        publication = self.manager.rebuild(indexed)
+        result["execution"] = _execution_result(publication.storage)
+        result["publication"] = {
+            "alias": self.store.settings.collection,
+            "previous_collection": publication.previous_collection,
+            "active_collection": publication.active_collection,
+            "retained_previous_generation": True,
+        }
+        result["mode"] = "rebuild"
+        result["previous_indexed_revision"] = previous_revision
+        result["previous_currentness"] = previous_currentness
+        result["reason"] = "explicit_rebuild"
+        return result
+
+    def _store_for_collection(self, collection: str) -> SolrIndexStore:
+        settings = replace(self.store.settings, collection=collection)
+        store = SolrIndexStore(
+            UrllibSolrTransport(settings),
+            settings,
+            embedding_provider=self.store.embedding_provider,
+            clock=self.store.clock,
+            timer=self.store.timer,
+        )
+        return bind_indexing_contract_store(store, self.runtime.indexer)
+
+
 class RepositoryIndexApplicationService:
     def __init__(self, repositories: RepositoryApplicationService, *, backend: str = "solr",
                  backend_settings: Mapping[str, object] | None = None,
                  retrieval: RetrievalConfig | None = None,
-                 providers: EmbeddingProviderRegistry | None = None) -> None:
+                 providers: EmbeddingProviderRegistry | None = None,
+                 reconciliation: ReconciliationSettings | None = None) -> None:
         self.repositories = repositories
         self.backend = backend
         self.backend_settings = dict(backend_settings or {})
         self.retrieval = retrieval
         self.providers = providers
+        self.reconciliation = reconciliation or ReconciliationSettings()
 
     def run(self, operation: str, reference: str) -> dict[str, object]:
-        if operation not in {"plan", "status", "sync", "rebuild"}:
+        if operation not in {"plan", "status", "sync", "rebuild", "reconcile",
+                             "graph-rebuild", "graph-status"}:
             raise ValueError("Unsupported indexing operation")
+        if operation in {"graph-rebuild", "graph-status"} and self.backend != "solr":
+            raise KnowledgeSearchError("graph capability requires SolrCloud",
+                                       category="unsupported_capability")
         capabilities = indexing_capabilities(self.backend)
         if operation == "sync" and not capabilities.incremental:
             raise KnowledgeSearchError("Incremental indexing unavailable",
@@ -441,6 +662,13 @@ class RepositoryIndexApplicationService:
                 revision=source.revision, backend=self.backend, backend_settings=self.backend_settings,
                 retrieval=self.retrieval, providers=self.providers,
             )
+            if operation == "reconcile":
+                from fetchcore.application.reconciliation import reconcile_index_context
+                return {
+                    "repository": source.repository, "provider": source.provider,
+                    "source_ref": source.source_ref, "target_revision": source.revision,
+                    **reconcile_index_context(context, self.reconciliation),
+                }
             if context.driver is not None:
                 return {
                     "repository": source.repository, "provider": source.provider,

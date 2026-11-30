@@ -17,6 +17,15 @@ from fetchcore.adapters.retrieval.opensearch.backend import (
 )
 from fetchcore.adapters.retrieval.opensearch.backend import _prepare_dense_query
 from fetchcore.application import indexing
+from fetchcore.application.indexing import IndexContext
+from fetchcore.application.reconciliation import reconcile_index_context
+from fetchcore.application.runtime_config import ReconciliationSettings
+from fetchcore.adapters.retrieval.opensearch.operational import OpenSearchOperationalIndex
+from fetchcore.application import (
+    FindSymbolRequest, GetRelatedRequest, RepositoryBinding,
+    RetrievalApplicationService, SourceReadRequest,
+)
+from fetchcore.application.index_operations import prepare_repository_index_runtime
 from fetchcore.application.repositories import RepositoryApplicationService
 from fetchcore.repository.indexing import RepositoryIndexConfig, RepositoryIndexer
 from fetchcore.retrieval.contracts import KnowledgeSearchError
@@ -33,6 +42,8 @@ class MemoryOpenSearch:
         self.writes: list[tuple[str, str]] = []
         self.fail_bulk_once = False
         self.fail_alias_after_once = False
+        self.fail_alias_call_before: int | None = None
+        self.alias_calls = 0
         self.fail_bulk_call: int | None = None
         self.bulk_calls = 0
         self.last_reindex: dict[str, object] = {}
@@ -116,6 +127,9 @@ class MemoryOpenSearch:
             return {"completed": True, "response": self.last_reindex}
         if method == "POST" and path == "_aliases":
             assert isinstance(payload, dict)
+            self.alias_calls += 1
+            if self.fail_alias_call_before == self.alias_calls:
+                raise KnowledgeSearchError("alias update rejected", category="unavailable")
             for action in payload["actions"]:
                 if "remove" in action:
                     self.aliases.pop(action["remove"]["alias"])
@@ -150,11 +164,16 @@ class MemoryOpenSearch:
             if index not in self.indices:
                 raise KnowledgeSearchError("missing index", category="index_missing")
             filters = payload["query"]["bool"]["filter"]
-            terms = {key: value for item in filters for key, value in item["term"].items()}
+            terms = {key: value for item in filters for key, value in item.get("term", {}).items()}
+            allowed = {key: value for item in filters for key, value in item.get("terms", {}).items()}
             rows = [
                 copy.deepcopy(item)
                 for item in self.indices[index].values()
-                if all(item.get(key) == value for key, value in terms.items())
+                if all(
+                    value in item.get(key, []) if isinstance(item.get(key), list)
+                    else item.get(key) == value
+                    for key, value in terms.items()
+                ) and all(item.get(key) in values for key, values in allowed.items())
             ]
             rows.sort(key=lambda item: str(item["id"]))
             after = payload.get("search_after")
@@ -185,6 +204,41 @@ def store(transport: MemoryOpenSearch) -> OpenSearchIndexStore:
     result.repository = "acme/widgets"
     result.indexing_fingerprint = "test-indexing-contract"
     return result
+
+
+def test_safe_auto_rebuilds_old_mapping_and_keeps_previous_index(tmp_path: Path) -> None:
+    (tmp_path / "service.py").write_text("def exact_name():\n    return 1\n")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=Test",
+                    "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture"],
+                   check=True)
+    revision = subprocess.check_output(["git", "-C", str(tmp_path), "rev-parse", "HEAD"],
+                                       text=True).strip()
+    runtime = prepare_repository_index_runtime(
+        tmp_path, repository="acme/widgets", branch=None, revision=revision,
+    )
+    transport = MemoryOpenSearch()
+    persistence = store(transport)
+    driver = OpenSearchOperationalIndex(persistence, runtime)
+    persistence.full_rebuild(runtime.indexer.index(tmp_path))
+    alias = next(iter(transport.aliases))
+    previous = transport.aliases[alias]
+    cast_mapping = transport.mappings[previous]["properties"]
+    assert isinstance(cast_mapping, dict)
+    cast_mapping.pop("structural_names")
+    context = IndexContext(tmp_path, "opensearch", runtime, persistence, driver=driver)
+    policy = ReconciliationSettings(mode="safe-auto", managed=True)
+    report = reconcile_index_context(context, policy)
+    assert report["action"] == "rebuild"
+    assert report["ready"] is True
+    assert report["schema_differences"]["missing_fields"] == ["structural_names"]
+    assert transport.aliases[alias] != previous
+    assert previous in transport.indices
+    writes = len(transport.writes)
+    repeated = reconcile_index_context(context, policy)
+    assert repeated["action"] == "none"
+    assert len(transport.writes) == writes
 
 
 def test_initial_incremental_delete_noop_and_provenance(tmp_path: Path) -> None:
@@ -224,6 +278,62 @@ def test_initial_incremental_delete_noop_and_provenance(tmp_path: Path) -> None:
     assert all(item.provenance.repository == "acme/widgets" for item in after)
 
 
+def test_structural_lookup_reads_bounded_candidates_without_corpus_load(tmp_path: Path) -> None:
+    transport = MemoryOpenSearch()
+    persistence = store(transport)
+    (tmp_path / "first.py").write_text("def exact_name():\n    return 1\n")
+    (tmp_path / "other.py").write_text("def other_name():\n    return 2\n")
+    persistence.full_rebuild(indexer("rev-1").index(tmp_path))
+    persistence.load_documents = lambda _repository: pytest.fail("full corpus read")  # type: ignore[method-assign]
+    first = persistence.lookup_structural_documents(
+        "acme/widgets", "rev-1", selector="name", value="exact_name", limit=2,
+    )
+    assert {item.path for item in first.documents} == {"first.py"}
+    assert not first.has_more
+    found = persistence.load_structural_targets(
+        "acme/widgets", "rev-1", tuple(item.id for item in first.documents),
+    )
+    assert found == first.documents
+    assert persistence.lookup_structural_documents(
+        "acme/widgets", "rev-1", selector="source_ref",
+        value="repository://acme/widgets/first.py", limit=2,
+    ).documents == first.documents
+
+
+def test_persisted_navigation_and_source_use_targeted_opensearch_reads(tmp_path: Path) -> None:
+    (tmp_path / "module.py").write_text("import os\ndef exact_name():\n    return os.getcwd()\n")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=Test",
+                    "-c", "user.email=test@example.test", "commit", "-qm", "fixture"], check=True)
+    runtime = prepare_repository_index_runtime(
+        tmp_path, repository="acme/widgets", branch=None, revision=None,
+    )
+    transport = MemoryOpenSearch()
+    persistence = store(transport)
+    persistence.indexing_fingerprint = runtime.fingerprint
+    persistence.full_rebuild(runtime.indexer.index(tmp_path))
+    persistence.load_documents = lambda _repository: pytest.fail("full corpus read")  # type: ignore[method-assign]
+    binding = RepositoryBinding(
+        "acme/widgets", tmp_path, "opensearch", knowledge_types=("code",),
+    )
+    application = RetrievalApplicationService(
+        {binding.repository: binding}, navigation_store=lambda _binding: persistence,
+    )
+    found = application.find_symbol(FindSymbolRequest("exact_name"))
+    assert found.results and found.results[0].path == "module.py"
+    related = application.get_related(GetRelatedRequest(
+        "repository://acme/widgets/module.py", relation_types=("imports",),
+    ))
+    assert related.results
+    source = application.get_source(SourceReadRequest(
+        "repository://acme/widgets/module.py",
+        checksum=found.results[0].checksum,
+    ))
+    assert "def exact_name" in source.content
+    assert application.find_symbol(FindSymbolRequest("exact_name")).results == found.results
+
+
 def test_bulk_failure_keeps_alias_and_retry_is_deterministic(tmp_path: Path) -> None:
     transport = MemoryOpenSearch()
     persistence = store(transport)
@@ -240,6 +350,9 @@ def test_bulk_failure_keeps_alias_and_retry_is_deterministic(tmp_path: Path) -> 
     assert persistence.load_snapshot("acme/widgets").revision == "rev-1"
     persistence.incremental_sync(changed)
     assert persistence.load_snapshot("acme/widgets").revision == "rev-2"
+    assert {item.content for item in persistence.load_documents("acme/widgets")} == {
+        item.content for item in changed.documents
+    }
 
 
 def test_writer_lock_rejects_competing_writer(tmp_path: Path) -> None:
@@ -280,10 +393,108 @@ def test_ambiguous_alias_response_can_be_recovered_by_read(tmp_path: Path) -> No
     transport.fail_alias_after_once = True
     with pytest.raises(KnowledgeSearchError):
         persistence.incremental_sync(changed)
+    assert persistence.load_snapshot("acme/widgets").revision == "rev-1"
+    assert transport.aliases[next(iter(transport.aliases))] in transport.indices
+    persistence.incremental_sync(changed)
     assert persistence.load_snapshot("acme/widgets").revision == "rev-2"
-    assert {item.content for item in persistence.load_documents("acme/widgets")} == {
-        item.content for item in changed.documents
-    }
+
+
+def test_post_promotion_validation_failure_restores_prior_alias(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    transport = MemoryOpenSearch()
+    persistence = store(transport)
+    (tmp_path / "file.py").write_text("value = 1\n")
+    persistence.full_rebuild(indexer("rev-1").index(tmp_path))
+    alias, prior = next(iter(transport.aliases.items()))
+    (tmp_path / "file.py").write_text("value = 2\n")
+    original = persistence.load_snapshot
+
+    def fail_new(repository: str):
+        if transport.aliases[alias] != prior:
+            raise KnowledgeSearchError("post-promotion validation failed",
+                                       category="index_update_failure")
+        return original(repository)
+
+    monkeypatch.setattr(persistence, "load_snapshot", fail_new)
+    with pytest.raises(KnowledgeSearchError, match="post-promotion"):
+        persistence.full_rebuild(indexer("rev-2").index(tmp_path))
+    monkeypatch.setattr(persistence, "load_snapshot", original)
+    assert transport.aliases[alias] == prior
+    assert persistence.load_snapshot("acme/widgets").revision == "rev-1"
+    assert len(transport.indices) >= 2  # prior and failed stage are retained
+
+
+def test_failed_alias_rollback_is_explicitly_indeterminate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    transport = MemoryOpenSearch()
+    persistence = store(transport)
+    (tmp_path / "file.py").write_text("value = 1\n")
+    persistence.full_rebuild(indexer("rev-1").index(tmp_path))
+    alias, prior = next(iter(transport.aliases.items()))
+    (tmp_path / "file.py").write_text("value = 2\n")
+    original = persistence.load_snapshot
+
+    def fail_new(repository: str):
+        if transport.aliases[alias] != prior:
+            raise KnowledgeSearchError("post-promotion validation failed",
+                                       category="index_update_failure")
+        return original(repository)
+
+    monkeypatch.setattr(persistence, "load_snapshot", fail_new)
+    transport.fail_alias_call_before = transport.alias_calls + 2
+    with pytest.raises(KnowledgeSearchError) as failed:
+        persistence.full_rebuild(indexer("rev-2").index(tmp_path))
+    monkeypatch.setattr(persistence, "load_snapshot", original)
+    assert failed.value.category == "publication_indeterminate"
+    assert transport.aliases[alias] != prior
+    assert prior in transport.indices
+    assert persistence.load_snapshot("acme/widgets").revision == "rev-2"
+
+
+def test_competing_alias_change_blocks_rollback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    transport = MemoryOpenSearch()
+    persistence = store(transport)
+    (tmp_path / "file.py").write_text("value = 1\n")
+    persistence.full_rebuild(indexer("rev-1").index(tmp_path))
+    alias, prior = next(iter(transport.aliases.items()))
+    (tmp_path / "file.py").write_text("value = 2\n")
+    foreign = "external-concurrent-generation"
+    original = persistence.load_snapshot
+
+    def change_alias(repository: str):
+        if transport.aliases[alias] != prior:
+            transport.aliases[alias] = foreign
+            raise KnowledgeSearchError("concurrent alias change", category="concurrent_write")
+        return original(repository)
+
+    monkeypatch.setattr(persistence, "load_snapshot", change_alias)
+    with pytest.raises(KnowledgeSearchError) as failed:
+        persistence.full_rebuild(indexer("rev-2").index(tmp_path))
+    assert failed.value.category == "publication_indeterminate"
+    assert transport.aliases[alias] == foreign
+    assert prior in transport.indices
+
+
+def test_retrieval_rejects_incompatible_published_snapshot(tmp_path: Path) -> None:
+    transport = MemoryOpenSearch()
+    persistence = store(transport)
+    (tmp_path / "file.py").write_text("def exact_name():\n    return 1\n")
+    persistence.full_rebuild(indexer("rev-1").index(tmp_path))
+    active = next(iter(transport.aliases.values()))
+    snapshot = next(record for record in transport.indices[active].values()
+                    if record.get("record_kind") == "snapshot")
+    snapshot["projection_fingerprint"] = "sha256:" + "0" * 64
+    application = RetrievalApplicationService(
+        {"acme/widgets": RepositoryBinding("acme/widgets", tmp_path, "opensearch")},
+        navigation_store=lambda _binding: persistence,
+    )
+    with pytest.raises(KnowledgeSearchError) as failed:
+        application.find_symbol(FindSymbolRequest("exact_name", "acme/widgets"))
+    assert failed.value.category == "schema_mismatch"
 
 
 def test_mapping_and_indexing_identity_fail_closed(tmp_path: Path) -> None:

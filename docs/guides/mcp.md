@@ -32,7 +32,7 @@ python -m pip install -e ".[mcp]"
 
 FetchCore targets the current MCP Python SDK v2 line.
 
-## P0 tools
+## Tools
 
 ### `search`
 
@@ -62,6 +62,35 @@ The application service resolves the source only inside an authorized
 source output is bounded. When supplied, `revision` is a precondition on the
 authorized materialization, not an instruction to fetch or check out another
 revision; the returned `SourceReadResult.revision` remains the observed revision.
+
+### `find_symbol` and `get_related`
+
+`find_symbol` accepts `name`, optional `repository`, `revision`, `language`,
+`kind`, exact `path`, and `limit` (1..100). Names, qualified names and returned
+canonical identity keys are exact lookups, not BM25/dense queries.
+
+`get_related` accepts `source` (a returned symbol `identity` or a file
+`source_ref`), optional `repository`, `revision`, `relation_types`, `direction`
+(`outgoing` or `incoming`), `depth` (only `1`), `limit` (1..100), and
+`require_resolution`. Symbol identities select symbol-owned observations;
+file source references select imports, dependencies and semantic file relations.
+Incoming navigation requires a returned symbol identity and follows only
+resolved target identities from the active canonical snapshot.
+Use `get_source` with the returned source reference, revision and span to hydrate
+the definition safely. An unpinned binding observes the current Git revision
+for this source precondition; for non-Git trees it verifies the canonical tree
+revision when requested.
+
+Both tools delegate to the same application methods as the SDK and CLI.
+They extract a bounded canonical view of the authorized workspace in memory,
+respecting repository indexing policy, without contacting search/vector/graph
+backends or embedding providers. They preserve homonyms, overloads, producer
+capabilities and provenance. Results include explicit extraction coverage,
+scan diagnostics and a `limit_reached` indicator; an empty partial/unsupported
+result is not proof that the repository has no matching symbol or relation.
+Unavailable capabilities never cause an implicit textual/dense fallback.
+See the [structural navigation reference](../reference/cli-mcp.md#exact-structural-navigation)
+for response statuses, filters and bounds.
 
 ## Local stdio server
 
@@ -95,22 +124,45 @@ delegates loading and composition to the application runtime boundary.
 ## OPERATIONAL loopback Streamable HTTP
 
 The repository includes a single-binding OPERATIONAL MCP and Search Lab
-overlay for the existing OPERATIONAL Solr collection. The Lab API and MCP
+overlay with its own SolrCloud volume and stable index alias. The Lab API and MCP
 service load the same runtime file, so they share the repository, pinned
-revision, collection and hybrid retrieval configuration (BM25 + dense with
-RRF). Both use the configured Ollama embedding model. The Lab web UI
+revision, collection and retrieval configuration. The versioned OPERATIONAL
+profile is hybrid: lexical BM25 and dense acquisition fuse through RRF using
+the configured Ollama embedding model. The Lab web UI
 reaches its API through the existing application boundary; MCP clients use the
-separate MCP endpoint. The overlay attaches to the existing
-`fetchcore-operational_default` network and does not start or recreate a
-backend. Workspace and runtime configuration mounts are read-only.
+separate MCP endpoint. The overlay starts its own SolrCloud instance for the
+OPERATIONAL projection on loopback port 38983 by default. It does not create
+an index collection at startup: the SolrCloud indexer requires an alias, which
+is created only by an explicit manual `rebuild` of the operational workflow.
+Automatic `sync` requires an already compatible snapshot and fails closed until
+that initialization has completed. Once the manual rebuild and serving
+reconciliation pass, set the repository Actions variable
+`FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY=true` to enable automatic sync after
+successful `master` CI. Automatic runs use hybrid mode and do not silently
+degrade to lexical if Ollama is unavailable. Until readiness is enabled, the
+automatic job is skipped. The operational Compose project contains no Qdrant
+or OpenSearch service.
+Workspace and runtime configuration mounts are read-only.
 
 The default Ollama endpoint is `http://host.docker.internal:11434`; override it
 with `FETCHCORE_OPERATIONAL_OLLAMA_URL` when the embedding service uses another
-host-reachable URL. Ollama must already be running with `embeddinggemma` and
-768-dimensional vectors available. The overlay does not start Ollama or pull a
-model.
+host-reachable URL. For dense or hybrid mode, Ollama must already be running
+with `embeddinggemma` and 768-dimensional vectors available. The overlay does
+not start Ollama or pull a model.
 
-From the repository root, build and start the MCP service and Lab:
+Initialize the volume and alias deliberately. The workflow starts only the
+overlay's SolrCloud service
+and uses the same port, `fetchcore-projection-v3` configset, and
+`fc-operational-fetchcore-635ab7352c2850f2-cloud` alias as the serving
+config. Dispatch `FetchCore operational Solr index` on `master` with
+`index_lifecycle=rebuild` and `retrieval_mode=hybrid` for the first snapshot or
+to replace an existing lexical snapshot. A lexical-to-hybrid change requires
+an explicit rebuild; `sync` cannot silently add embeddings.
+The `plan` action is read-only and requires an existing alias; it cannot
+initialize a fresh volume. Verify Ollama model and dimensions before rebuilding.
+Index publication does not update the
+serving binding. Reconcile the pinned source workspace and runtime file before
+starting the MCP service and Lab:
 
 ```bash
 docker compose -f infra/compose/operational-mcp.yml up -d --build mcp api lab
@@ -118,8 +170,19 @@ docker compose -f infra/compose/operational-mcp.yml up -d --build mcp api lab
 
 The Lab is available at `http://127.0.0.1:38767`; its API and MCP process use
 the same configured application runtime. The MCP endpoint is
-`http://127.0.0.1:38766/mcp`. It exposes only `search` and `get_source` through
+`http://127.0.0.1:38766/mcp`. It exposes `search`, `get_source`, `find_symbol`
+and `get_related` through
 the native `fetchcore.serving.mcp` adapter.
+For this overlay's OPERATIONAL Cloud service on port 38983, pin
+`FETCHCORE_OPERATIONAL_SOURCE_PATH` to a durable, clean repository clone at
+the published snapshot revision. The API and MCP mount it read-only at
+`/workspace`; the active development checkout can advance independently.
+Set `FETCHCORE_OPERATIONAL_RUNTIME_CONFIG` to the operator-owned serving YAML.
+If the embedding provider is unavailable, an explicitly configured lexical
+mode can serve the existing Solr snapshot after the reconciliation readiness
+checks pass. Dense and hybrid capability are then unavailable; the index and
+original hybrid configuration remain intact. See the [local transition report](../operations/local-solrcloud-only-2026-11-21.md)
+for the verified binding, smoke results and rollback.
 Use `docker compose -f infra/compose/operational-mcp.yml logs mcp` to inspect
 MCP startup failures and `docker compose -f infra/compose/operational-mcp.yml logs api lab`
 for Lab startup failures. Stop the stack with
@@ -141,7 +204,7 @@ export FETCHCORE_OPERATIONAL_RUNTIME_CONFIG="$HOME/.config/fetchcore/operational
 mkdir -p "$(dirname "$FETCHCORE_OPERATIONAL_RUNTIME_CONFIG")"
 PYTHONPATH=src python -m fetchcore.operational.reconcile \
   --config infra/compose/operational-mcp.runtime.yml \
-  --workspace "$PWD" \
+  --workspace "$FETCHCORE_OPERATIONAL_SOURCE_PATH" \
   --solr-url http://127.0.0.1:38983/solr \
   --ollama-url http://127.0.0.1:11434 \
   --output "$FETCHCORE_OPERATIONAL_RUNTIME_CONFIG" \
@@ -195,7 +258,6 @@ than being improvised in this serving slice.
 
 ## Deferred
 
-- `find_symbol`
 - graph-backed `get_related`
 - multi-repository result fusion
 - standalone authenticated Streamable HTTP deployment (distinct from the local Explorer's loopback HTTP transport)
