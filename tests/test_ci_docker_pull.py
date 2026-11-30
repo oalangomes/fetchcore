@@ -179,11 +179,11 @@ def test_workflows_are_valid_yaml_and_preserve_ci_boundaries() -> None:
     assert operational_inputs["embedding_provider"] == "ollama"
     assert operational_inputs["embedding_model"] == "embeddinggemma"
     assert operational_inputs["embedding_dimensions"] == 768
-    assert "FETCHCORE_OPERATIONAL_MCP_RETRIEVAL_MODE" in operational_inputs["evaluation_modes_json"]
-    assert "'lexical'" in operational_inputs["evaluation_modes_json"]
+    assert "'hybrid'" in operational_inputs["evaluation_modes_json"]
+    assert "FETCHCORE_OPERATIONAL_MCP_RETRIEVAL_MODE" not in operational_inputs["evaluation_modes_json"]
     solr_dispatch = yaml.safe_load(operational_index)[True]["workflow_dispatch"]["inputs"]["retrieval_mode"]
-    assert solr_dispatch["default"] == "lexical"
-    assert solr_dispatch["options"] == ["lexical", "hybrid", "dense"]
+    assert solr_dispatch["default"] == "hybrid"
+    assert solr_dispatch["options"] == ["hybrid", "dense", "lexical"]
     assert "FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY == 'true'" in operational_index
 
     assert list(operational_jobs) == ["operational-index"]  # Solr unchanged

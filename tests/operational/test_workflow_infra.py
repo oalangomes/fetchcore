@@ -60,6 +60,9 @@ def test_operational_overlay_uses_alias_and_keeps_other_backends_disabled() -> N
     )
     runtime = yaml.safe_load((ROOT / "infra/compose/operational-mcp.runtime.yml").read_text())
     assert runtime["backends"]["solr"]["collection"] == caller["collection"]
+    assert runtime["retrieval"]["mode"] == "hybrid"
+    assert runtime["retrieval"]["dense"]["enabled"] is True
+    assert runtime["retrieval"]["hybrid"]["enabled"] is True
 
 
 def test_operational_compose_start_rejects_mismatched_binding() -> None:
