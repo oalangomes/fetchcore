@@ -32,6 +32,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Register or inspect a repository source | [Repository registry](guides/repository-registry.md) |
 | Plan, sync or rebuild a registered repository | [Repository indexing lifecycle](guides/repository-indexing.md) |
 | Search or run MCP | [Searching](guides/searching.md) and [MCP](guides/mcp.md) |
+| Guide a consumer's evidence retrieval | [Consumer retrieval skill](guides/consumer-retrieval-skill.md) |
 | Configure or add a backend | [Runtime configuration](guides/runtime-configuration.md), [configuration reference](reference/configuration.md), and [adding a backend](guides/adding-a-backend.md) |
 | Maintain PT-BR documentation | [Documentation localization](guides/documentation-localization.md) |
 | Understand release gates, labels and the initial version | [Release policy](release-policy.md) and [v0.0.1 technical overview](releases/initial-release.md) |

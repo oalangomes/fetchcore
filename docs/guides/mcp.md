@@ -56,6 +56,7 @@ Inputs:
 - optional `revision` (expected materialized revision; mismatch fails without checkout or refresh)
 - optional `line_start` / `line_end`
 - optional `context_lines`
+- optional `checksum` (exact source-byte precondition when known)
 
 The application service resolves the source only inside an authorized
 `RepositoryBinding`. Path traversal and resolved-path escape are rejected and
@@ -170,9 +171,10 @@ docker compose -f infra/compose/operational-mcp.yml up -d --build mcp api lab
 
 The Lab is available at `http://127.0.0.1:38767`; its API and MCP process use
 the same configured application runtime. The MCP endpoint is
-`http://127.0.0.1:38766/mcp`. It exposes `search`, `get_source`, `find_symbol`
-and `get_related` through
-the native `fetchcore.serving.mcp` adapter.
+`http://127.0.0.1:38766/mcp`. The native `fetchcore.serving.mcp` adapter
+registers `search`, `get_source`, `find_symbol`, `get_related` and
+`navigate_graph`. Graph navigation requires a compatible active graph generation;
+tool registration alone does not make that capability available.
 For this overlay's OPERATIONAL Cloud service on port 38983, pin
 `FETCHCORE_OPERATIONAL_SOURCE_PATH` to a durable, clean repository clone at
 the published snapshot revision. The API and MCP mount it read-only at
