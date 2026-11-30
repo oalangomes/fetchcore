@@ -186,7 +186,7 @@ def test_workflows_are_valid_yaml_and_preserve_ci_boundaries() -> None:
     assert solr_dispatch["options"] == ["hybrid", "dense", "lexical"]
     assert "FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY == 'true'" in operational_index
 
-    assert list(operational_jobs) == ["operational-index"]  # Solr unchanged
+    assert list(operational_jobs) == ["operational-index", "reconcile-serving"]
 
     # Only Solr has an OPERATIONAL workflow (ADR-0006).
     for backend in ("opensearch", "qdrant"):
