@@ -136,6 +136,7 @@ Backend indexes are rebuildable projections, not semantic authorities. **retriev
 - [Architecture](docs/architecture/overview.md) — canonical knowledge, projections and component boundaries.
 - [Contracts and capabilities](docs/reference/contracts.md) — the typed API surface and backend negotiation model.
 - [MCP integration](docs/guides/mcp.md) — connect a consumer and retrieve bounded source evidence.
+- [Consumer retrieval skill](docs/guides/consumer-retrieval-skill.md) — versioned guidance and a shared installation source for MCP clients.
 - [Benchmarks](docs/benchmarks/baseline-v1.md) — reproduce the existing baseline instead of relying on unverified performance claims.
 - [Release policy](docs/release-policy.md) — technical preview, initial bootstrap and versioning rules.
 - [Documentation index](docs/README.md) — guides, references, ADRs, migrations and historical extraction records.
