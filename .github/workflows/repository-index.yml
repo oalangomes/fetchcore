@@ -53,6 +53,11 @@ on:
         required: false
         type: string
         default: reuse_only
+      start_operational_compose_solr:
+        description: Start only the repository-owned OPERATIONAL SolrCloud Compose service.
+        required: false
+        type: boolean
+        default: false
       managed_solr:
         description: Deprecated compatibility alias for solr_provision_mode=provision_if_missing.
         required: false
@@ -321,11 +326,25 @@ jobs:
           TARGET_REPOSITORY: ${{ inputs.target_repository || github.repository }}
           SOLR_PORT: ${{ inputs.solr_port }}
           SOLR_VOLUME: ${{ inputs.solr_volume }}
+          START_OPERATIONAL_COMPOSE_SOLR: ${{ inputs.start_operational_compose_solr }}
+          OPERATIONAL_COMPOSE_PORT: ${{ vars.FETCHCORE_OPERATIONAL_SOLR_PORT || '38983' }}
+          SOLR_URL: ${{ inputs.solr_url }}
+          COLLECTION: ${{ inputs.collection }}
+          CONFIGSET: ${{ inputs.solr_configset }}
         run: |
           set -euo pipefail
           case "$DEPLOYMENT_MODE" in auto|standalone|solrcloud) ;; *) echo "invalid solr_deployment_mode" >&2; exit 2;; esac
           case "$PROVISION_MODE" in reuse_only|provision_if_missing) ;; *) echo "invalid solr_provision_mode" >&2; exit 2;; esac
           case "$INDEX_LIFECYCLE" in plan|sync|rebuild) ;; *) echo "invalid index_lifecycle" >&2; exit 2;; esac
+          if [ "${START_OPERATIONAL_COMPOSE_SOLR:-false}" = "true" ]; then
+            if [ "$DEPLOYMENT_MODE" != "solrcloud" ] || [ "$PROVISION_MODE" != "reuse_only" ] || \
+               [ "$SOLR_URL" != "http://127.0.0.1:$OPERATIONAL_COMPOSE_PORT/solr" ] || \
+               [ "$COLLECTION" != "fc-operational-fetchcore-635ab7352c2850f2-cloud" ] || \
+               [ "$CONFIGSET" != "fetchcore-projection-v3" ]; then
+              echo "OPERATIONAL Compose SolrCloud binding mismatch" >&2
+              exit 2
+            fi
+          fi
           if [ -n "$SOLR_PORT" ]; then
             echo "solr_port is deprecated and no longer controls owned provisioning; configure solr_url for a persistent/external service" >&2
             exit 2
@@ -360,6 +379,15 @@ jobs:
                   raise SystemExit("ollama_url is required for dense/hybrid")
           PY
 
+      - name: Start OPERATIONAL Compose SolrCloud
+        if: ${{ inputs.start_operational_compose_solr && inputs.index_lifecycle != 'plan' }}
+        env:
+          FETCHCORE_OPERATIONAL_SOLR_PORT: ${{ vars.FETCHCORE_OPERATIONAL_SOLR_PORT || '38983' }}
+        run: |
+          set -euo pipefail
+          docker compose -f .fetchcore-runtime/infra/compose/operational-mcp.yml \
+            up -d --no-recreate solr
+
       - name: Resolve indexing identity
         id: identity
         env:
@@ -370,13 +398,17 @@ jobs:
           revision="$(git -C target rev-parse HEAD)"
           git check-ref-format --branch "$TARGET_BRANCH" >/dev/null
           git -C target switch --force-create "$TARGET_BRANCH" "$revision" >/dev/null
-          printf 'repository=%s\n' "$TARGET_REPOSITORY" >> "$GITHUB_OUTPUT"
-          printf 'branch=%s\n' "$TARGET_BRANCH" >> "$GITHUB_OUTPUT"
-          printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
+          {
+            printf 'repository=%s\n' "$TARGET_REPOSITORY"
+            printf 'branch=%s\n' "$TARGET_BRANCH"
+            printf 'revision=%s\n' "$revision"
+          } >> "$GITHUB_OUTPUT"
           run_root="$RUNNER_TEMP/fetchcore-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          printf 'FETCHCORE_RUN_ROOT=%s\n' "$run_root" >> "$GITHUB_ENV"
-          printf 'FETCHCORE_DOGFOOD_OUTPUT=%s/evidence\n' "$run_root" >> "$GITHUB_ENV"
-          printf 'FETCHCORE_REPOSITORY_CACHE=%s/repository-cache\n' "$run_root" >> "$GITHUB_ENV"
+          {
+            printf 'FETCHCORE_RUN_ROOT=%s\n' "$run_root"
+            printf 'FETCHCORE_DOGFOOD_OUTPUT=%s/evidence\n' "$run_root"
+            printf 'FETCHCORE_REPOSITORY_CACHE=%s/repository-cache\n' "$run_root"
+          } >> "$GITHUB_ENV"
           mkdir -p "$run_root/evidence"
 
       - name: Discover and prepare Solr resource
