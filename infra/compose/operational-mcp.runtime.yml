@@ -5,16 +5,16 @@ runtime:
   repository: oalangomes/fetchcore
   revision: e0a9a72adb2f8c7e056c5e9993fb5fa34e00e8f1
 retrieval:
-  mode: lexical
+  mode: hybrid
   dense:
-    enabled: false
+    enabled: true
     embedding:
       provider: ollama
       model: embeddinggemma
       dimensions: 768
       timeout_seconds: 60
   hybrid:
-    enabled: false
+    enabled: true
     strategy: rrf
 backends:
   solr:

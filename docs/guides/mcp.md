@@ -126,9 +126,9 @@ delegates loading and composition to the application runtime boundary.
 The repository includes a single-binding OPERATIONAL MCP and Search Lab
 overlay with its own SolrCloud volume and stable index alias. The Lab API and MCP
 service load the same runtime file, so they share the repository, pinned
-revision, collection and retrieval configuration. The versioned example uses
-lexical retrieval; hybrid uses BM25, dense acquisition and RRF when explicitly
-configured with an available Ollama embedding model. The Lab web UI
+revision, collection and retrieval configuration. The versioned OPERATIONAL
+profile is hybrid: lexical BM25 and dense acquisition fuse through RRF using
+the configured Ollama embedding model. The Lab web UI
 reaches its API through the existing application boundary; MCP clients use the
 separate MCP endpoint. The overlay starts its own SolrCloud instance for the
 OPERATIONAL projection on loopback port 38983 by default. It does not create
@@ -138,12 +138,10 @@ Automatic `sync` requires an already compatible snapshot and fails closed until
 that initialization has completed. Once the manual rebuild and serving
 reconciliation pass, set the repository Actions variable
 `FETCHCORE_OPERATIONAL_MCP_SOLRCLOUD_READY=true` to enable automatic sync after
-successful `master` CI. Automatic runs use lexical mode unless
-`FETCHCORE_OPERATIONAL_MCP_RETRIEVAL_MODE` explicitly selects the same profile
-used for the manual rebuild. Until readiness is enabled, the automatic job is
-skipped. The
-operational Compose project contains
-no Qdrant or OpenSearch service.
+successful `master` CI. Automatic runs use hybrid mode and do not silently
+degrade to lexical if Ollama is unavailable. Until readiness is enabled, the
+automatic job is skipped. The operational Compose project contains no Qdrant
+or OpenSearch service.
 Workspace and runtime configuration mounts are read-only.
 
 The default Ollama endpoint is `http://host.docker.internal:11434`; override it
@@ -152,16 +150,17 @@ host-reachable URL. For dense or hybrid mode, Ollama must already be running
 with `embeddinggemma` and 768-dimensional vectors available. The overlay does
 not start Ollama or pull a model.
 
-After the workflow change reaches `master`, initialize the new volume and
-alias deliberately. The workflow starts only the overlay's SolrCloud service
+Initialize the volume and alias deliberately. The workflow starts only the
+overlay's SolrCloud service
 and uses the same port, `fetchcore-projection-v3` configset, and
 `fc-operational-fetchcore-635ab7352c2850f2-cloud` alias as the serving
 config. Dispatch `FetchCore operational Solr index` on `master` with
-`index_lifecycle=rebuild` and `retrieval_mode=lexical` for the first snapshot.
+`index_lifecycle=rebuild` and `retrieval_mode=hybrid` for the first snapshot or
+to replace an existing lexical snapshot. A lexical-to-hybrid change requires
+an explicit rebuild; `sync` cannot silently add embeddings.
 The `plan` action is read-only and requires an existing alias; it cannot
-initialize this fresh volume.
-The default lexical profile does not require Ollama; choose hybrid or dense
-explicitly when the provider is ready. Index publication does not update the
+initialize a fresh volume. Verify Ollama model and dimensions before rebuilding.
+Index publication does not update the
 serving binding. Reconcile the pinned source workspace and runtime file before
 starting the MCP service and Lab:
 
