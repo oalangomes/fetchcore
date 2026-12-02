@@ -145,6 +145,20 @@ automatic job is skipped. The operational Compose project contains no Qdrant
 or OpenSearch service.
 Workspace and runtime configuration mounts are read-only.
 
+To also advance MCP and Search Lab after each successful automatic sync, set
+`FETCHCORE_OPERATIONAL_SERVING_AUTO_RECONCILE=true` and provide the repository
+Actions variables `FETCHCORE_OPERATIONAL_SOURCE_PATH` and
+`FETCHCORE_OPERATIONAL_RUNTIME_CONFIG` as absolute paths on the same persistent
+runner host. Keep `FETCHCORE_OPERATIONAL_OLLAMA_URL` configured with a
+host-reachable endpoint. The source path must be a clean, durable Git root;
+the runtime path must be an operator-owned file outside it. This separate gate
+does not apply to manual `plan`, `sync`, or `rebuild` dispatches.
+The automatic job checks out the exact current `master` revision, validates the
+published hybrid snapshot, builds the API and MCP images from that revision,
+then writes the binding and recreates only those two services. It requires API
+hybrid readiness at the same revision and the expected MCP tools. If any check
+fails, the job fails visibly; index publication is not rolled back.
+
 The default Ollama endpoint is `http://host.docker.internal:11434`; override it
 with `FETCHCORE_OPERATIONAL_OLLAMA_URL` when the embedding service uses another
 host-reachable URL. For dense or hybrid mode, Ollama must already be running
@@ -161,9 +175,8 @@ to replace an existing lexical snapshot. A lexical-to-hybrid change requires
 an explicit rebuild; `sync` cannot silently add embeddings.
 The `plan` action is read-only and requires an existing alias; it cannot
 initialize a fresh volume. Verify Ollama model and dimensions before rebuilding.
-Index publication does not update the
-serving binding. Reconcile the pinned source workspace and runtime file before
-starting the MCP service and Lab:
+After manual index publication, reconcile the pinned source workspace and
+runtime file before starting the MCP service and Lab:
 
 ```bash
 docker compose -f infra/compose/operational-mcp.yml up -d --build mcp api lab
@@ -194,8 +207,9 @@ the configured collection snapshot is ready at the same revision.
 
 ### Reconcile after an OPERATIONAL index update
 
-After the index workflow succeeds, run explicit operator reconciliation on the
-host that owns the materialized workspace and Compose deployment. It reads the
+After a manual index update, or when automatic serving reconciliation is not
+enabled, run explicit operator reconciliation on the host that owns the
+materialized workspace and Compose deployment. It reads the
 active Solr snapshot and verifies the workspace HEAD, schema, projection,
 indexing and embedding identities, and worktree currentness. A failed check
 leaves the serving binding unchanged. Host URLs below are used for validation;
@@ -237,7 +251,19 @@ without a restart. Existing Lab images must be rebuilt once to adopt this
 proxy configuration. Schema, snapshot and connectivity failures retain their
 observed error categories; an unknown indexed revision is not evidence of a
 revision mismatch. A dirty worktree or unknown
-change coverage blocks activation. No fetch, checkout or reindex is performed.
+change coverage blocks activation. This manual command does not fetch, checkout
+or reindex.
+
+For an automatic post-CI sync, the separate `reconcile-serving` job first
+requires the index job to succeed. It fetches the current `master` into the
+clean, persistent operator source clone and checks out exactly the indexed
+commit. It then runs the same reconciliation checks, builds the API/MCP images
+from that commit, validates the Compose mounts, recreates only API and MCP, and
+probes live API readiness and the MCP tools. Both jobs are serialized for this
+workflow.
+If the checkout, snapshot, Ollama, mounts, or live serving check fails, the
+workflow fails explicitly. Index publication is not rolled back; an operator
+must investigate and reconcile the serving binding before relying on MCP/Lab.
 
 ## Historical environment contract
 
