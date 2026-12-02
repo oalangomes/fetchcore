@@ -16,6 +16,32 @@ make check
 
 The default checks cover lint, types, tests/coverage, packaging and documentation. Backend-dependent integration tests and the self-dogfood workflow are separate gates. Do not mistake passing service health for a successfully indexed repository. See the [getting-started guide](docs/guides/getting-started.md) and [documentation index](docs/README.md).
 
+For an existing Linux virtual environment, direct Make at that interpreter:
+
+```bash
+make lint typecheck test docs-check PYTHON=.venv/bin/python
+```
+
+The optional Search Lab uses its own Node dependencies and tests. From
+`tools/explorer/web`, run `npm test` and `npm run build`. Its browser tests
+start a local Python API; put the repository's `.venv/bin` on `PATH` before
+running Playwright. For the offline cases, run
+`PATH="$(realpath ../../../.venv/bin):$PATH" npm run test:e2e -- tests/indexing.spec.ts`.
+These cases need no search backend; `tests/smoke.spec.ts` requires an explicitly
+prepared Solr index. In WSL, confirm that Docker works in the distribution
+before attempting container checks; a Windows Docker executable on `PATH`
+alone is insufficient.
+
+ShellCheck on the three tracked shell scripts and actionlint on `.github/workflows`
+are useful advisory checks. Review their diagnostics before treating either as a
+gate. Run secret scans with redacted output and store reports outside the
+checkout; review findings before publishing them. Dependency vulnerability
+services may send package names and versions over the network, so use them
+only after choosing that disclosure explicitly. Agent evaluation frameworks
+are not part of FetchCore's required checks: the project already tests its
+MCP retrieval behavior with pinned scenarios in `tests/operational/dogfood`
+and `scripts/dogfood_mcp_eval.py`.
+
 CI runs tests and clean wheel/sdist installation smoke on each supported Python
 minor version. The sole coverage threshold is `tool.coverage.report.fail_under`
 in `pyproject.toml` (48%); neither CI nor Make overrides it. See the
