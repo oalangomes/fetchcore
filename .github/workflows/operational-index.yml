@@ -24,6 +24,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: fetchcore-operational-lifecycle-${{ github.repository }}
+  cancel-in-progress: false
+
 jobs:
   operational-index:
     concurrency:
@@ -59,3 +63,42 @@ jobs:
       embedding_dimensions: 768
       ollama_url: ${{ vars.FETCHCORE_OPERATIONAL_OLLAMA_URL }}
       artifact_retention_days: 30
+
+  reconcile-serving:
+    needs: operational-index
+    if: >-
+      github.event_name == 'workflow_run' &&
+      needs.operational-index.result == 'success' &&
+      vars.FETCHCORE_OPERATIONAL_SERVING_AUTO_RECONCILE == 'true'
+    runs-on: ${{ fromJSON(vars.FETCHCORE_INDEX_RUNNER_LABELS_JSON || '["self-hosted","Linux","X64","fetchcore"]') }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout the indexed FetchCore revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install the exact FetchCore runtime
+        run: python -m pip install -e ".[mcp,structure]"
+      - name: Reconcile OPERATIONAL hybrid serving
+        env:
+          TARGET_REVISION: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_PATH: ${{ vars.FETCHCORE_OPERATIONAL_SOURCE_PATH }}
+          RUNTIME_CONFIG: ${{ vars.FETCHCORE_OPERATIONAL_RUNTIME_CONFIG }}
+          OLLAMA_URL: ${{ vars.FETCHCORE_OPERATIONAL_OLLAMA_URL }}
+          SOLR_PORT: ${{ vars.FETCHCORE_OPERATIONAL_SOLR_PORT || '38983' }}
+        run: |
+          set -euo pipefail
+          python scripts/ci/operational_serving_reconcile.py \
+            --workspace "$SOURCE_PATH" \
+            --output "$RUNTIME_CONFIG" \
+            --config infra/compose/operational-mcp.runtime.yml \
+            --compose-file infra/compose/operational-mcp.yml \
+            --revision "$TARGET_REVISION" \
+            --solr-url "http://127.0.0.1:${SOLR_PORT}/solr" \
+            --ollama-url "$OLLAMA_URL"
