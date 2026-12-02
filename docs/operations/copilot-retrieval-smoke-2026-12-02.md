@@ -1,6 +1,6 @@
 # GitHub Copilot retrieval smoke on 2026-12-02
 
-This report records independent [#120](https://github.com/oalangomes/fetchcore/issues/120) sessions using the [Copilot setup and smoke guide](../guides/copilot-retrieval-skill.md). Local stdio passed on both clients. The operational investigation reached the Solr-backed MCP and reproduced a serving revision mismatch.
+This report records independent [#120](https://github.com/oalangomes/fetchcore/issues/120) sessions using the [Copilot setup and smoke guide](../guides/copilot-retrieval-skill.md). Both clients passed the operational SolrCloud hybrid smoke after automatic index synchronization and serving reconciliation. The earlier local stdio results are retained below.
 
 ## Baseline
 
@@ -29,8 +29,30 @@ The isolated stdio probe rejected a runtime file with `version: 0` at initializa
 
 After the smoke, unlinking the CLI workspace entry removed it from a fresh skill inventory. The session-scoped MCP was absent from the CLI inventory without its flag. The VS Code workspace MCP file and isolated skill link were removed. The canonical manifest still verified after both removals.
 
-## Operational result
+## Initial operational observation
 
 The Docker Desktop Linux engine and operational loopback endpoints were initially down. After the engine returned, the existing Streamable HTTP MCP initialized and listed all five tools. Its `search` call failed with `snapshot_revision_mismatch`. The serving YAML and its clean, read-only source mount were pinned to `d7a68ee7642b42a1f038434af905f9a197739ec8`. A read-only Solr alias query returned one active snapshot for `oalangomes/fetchcore` at `06a7a5460025ef600ee47a82b1a9e95c134cc147`. The positive local smoke used the existing local backend as a separate test profile.
 
-Operational acceptance remains pending for both clients. After authorized serving reconciliation, verify that the live mount, configured revision and active snapshot match before repeating the independent stdio smokes with that binding.
+## Operational SolrCloud acceptance
+
+The successful [master CI run](https://github.com/oalangomes/fetchcore/actions/runs/46986507616) triggered [operational run 46986738011](https://github.com/oalangomes/fetchcore/actions/runs/46986738011) for `db99e44dae22234e15ecdd76fd7280ef80333f0a`.
+
+- Attempt 1 failed in **Bootstrap FetchCore Solr schema** with `embedding request timeout after 3 attempt(s)`. The Ollama host log shows the provider listening again at 19:47:43 Brasília time, after the first attempt's timeout at 19:44:37 and before attempt 2. The retry used the same configured endpoint and passed bootstrap. [Attempt 1 index job](https://github.com/oalangomes/fetchcore/actions/runs/46986738011/job/143842419325)
+- Attempt 2 passed both **operational-index / index** and **reconcile-serving**. The delivered manifest records incremental synchronization from `06a7a54`, with 19 documents added, 28 updated and 5,939 unchanged. The workflow skipped the explicit rebuild step. Reconciliation reported `status=activated`, `mode=hybrid` and `readiness=ready`. [Index job](https://github.com/oalangomes/fetchcore/actions/runs/46986738011/job/143848919177) · [Reconciliation job](https://github.com/oalangomes/fetchcore/actions/runs/46986738011/job/143855993348) · [Index and readiness artifact](https://github.com/oalangomes/fetchcore/actions/runs/46986738011/artifacts/15665250678)
+- The live SolrCloud alias `fc-operational-fetchcore-635ab7352c2850f2-cloud` resolved to generation `fcg-0226c0ce8a-1e535262fcce`. Its 5,986-document snapshot, the serving runtime and the clean operational Git workspace all matched the indexed SHA. The API and MCP used the same read-only workspace and runtime mounts. API readiness was `ready` in `hybrid` mode.
+- The Search Lab proxy returned 502 because its existing container was attached to the former Compose network while the API used the current project network. Recreating only the stateless Lab service with its existing image restored HTTP access to `/api/readiness`. Container IDs confirmed that this repair did not recreate Solr, API or MCP. Readiness through the repaired proxy reported the same SHA and hybrid mode.
+
+### Independent consumer evidence
+
+Both clients used the deployed Streamable HTTP MCP at the loopback endpoint in the guide. The CLI added it for one session and VS Code used a temporary Remote WSL workspace MCP configuration. Each client discovered the policy link and recorded a `skill.invoked` event whose path and body matched the canonical policy 1.0.0 and manifest above.
+
+| Check | Copilot CLI 1.0.114 | VS Code Agent Mode 1.148.0, Copilot Chat 0.76.0 |
+| --- | --- | --- |
+| Activation | `agent-invoked` | `user-invoked` |
+| MCP connection | Independent HTTP session, `fetchcore-solr-operational` | Independent HTTP session, `fetchcore-solr-operational` |
+| `search` | Three Solr candidates, hybrid mode | Three Solr candidates, hybrid mode |
+| Retrieval execution | Embedding, lexical, dense and RRF fusion stages observed | Embedding, lexical, dense and RRF fusion stages observed |
+| `get_source` | Lines 1–20 returned after retry with the full-file checksum | Lines 1–20 returned on the first call |
+| Operational result | **PASS** | **PASS** |
+
+Both clients sent query `FetchCore MCP stdio RetrievalApplicationService serving boundary` with limit 3. The first candidate covered lines 1–24 of `repository://oalangomes/fetchcore/docs/guides/mcp.md`. The successful source calls preserved repository `oalangomes/fetchcore`, revision `db99e44dae22234e15ecdd76fd7280ef80333f0a`, the source reference and the full-file checksum `sha256:a1709152b34646a56890a3ca67aa34da00ad6415045934b57d07a426abcb993e`. The returned lines and checksum matched the Git blob independently for each trace. The embedding stage used Ollama `embeddinggemma` with 768 dimensions. The CLI's large result was saved to a temporary file. Its first source read reused the evidence checksum and was rejected with `source_revision_mismatch`; re-reading the candidate's `metadata.source_checksum` fixed the call in the same session.
