@@ -61,9 +61,31 @@ Use this native Copilot schema for a session file in the CLI or for the VS Code 
 
 Starting the executable does not provision or index a backend. Verify the selected backend separately. A successful handshake and the tool list establish transport availability. Graph navigation still needs an eligible backend and matching GraphProjection.
 
+## Use an existing operational MCP endpoint
+
+When the [operational Streamable HTTP MCP](mcp.md#operational-loopback-streamable-http) is already running, both Copilot clients can connect directly to it. Use the same session and workspace config locations described above, with this server definition. In Remote WSL, check that the endpoint is reachable from the WSL session host.
+
+```json
+{
+  "mcpServers": {
+    "fetchcore-solr-operational": {
+      "type": "http",
+      "url": "http://127.0.0.1:38766/mcp",
+      "tools": ["search", "get_source"]
+    }
+  }
+}
+```
+
+Before the smoke, verify the active Solr alias, the serving runtime and the materialized Git workspace agree on repository and revision. Confirm hybrid readiness via the API. In each fresh Copilot session, invoke the skill and ask the following.
+
+> What boundary does FetchCore place between MCP and its retrieval application service? Search the operational MCP for `FetchCore MCP stdio RetrievalApplicationService serving boundary` in `oalangomes/fetchcore` with limit 3. For the first result, read up to 20 lines of the returned span using its repository, revision, `source_ref` and `metadata.source_checksum`. If the client saves the large search result to a file, read that candidate's metadata before constructing the source request. Report provenance and backend.
+
+For Solr, `metadata.source_checksum` identifies the full file. The top-level `checksum` identifies the indexed evidence, and using it for a source read can produce `source_revision_mismatch`. Keep the original tool error in the trace and re-read the candidate's metadata before retrying. Verify the returned lines against the Git blob at the returned revision. The search trace should show `backend=solr`, `mode=hybrid`, and `embedding`, `lexical`, `dense`, and `fusion` stages with RRF. Use the consumer session evidence checks below and expect HTTP transport for this configuration.
+
 ## Run the smokes independently
 
-For a deliberately local compatibility smoke, the versioned config below bounds the existing `local-semantic` runtime to one public file from an authorized FetchCore checkout. Substitute its absolute path and full `git rev-parse HEAD` value. Compare the file with the Git blob at that revision before the run. Use this explicit local profile to exercise stdio and provenance when testing the clients independently of a deployment. For operational acceptance, repeat against the actual authorized Solr binding.
+For a deliberately local compatibility smoke, the versioned config below bounds the existing `local-semantic` runtime to one public file from an authorized FetchCore checkout. Substitute its absolute path and full `git rev-parse HEAD` value. Compare the file with the Git blob at that revision before the run. Use this explicit local profile to exercise stdio and provenance when testing the clients independently of a deployment. Operational acceptance requires the actual authorized Solr binding.
 
 ```yaml
 version: 1
@@ -99,7 +121,7 @@ The local-semantic result's top-level checksum identifies the returned slice. `g
      --usage-output-file "$evidence/cli-usage.json" -p "$prompt"
    ```
 
-3. Check the session stdout and the matching `session-state/<id>/events.jsonl` under `COPILOT_HOME`. Require a `skill.invoked` event with the project path and canonical policy body. Match each MCP call to its completion via `toolCallId`. Require the stdio `search` result and a successful `get_source` read of that returned evidence.
+3. Check the session stdout and the matching `session-state/<id>/events.jsonl` under `COPILOT_HOME`. Require a `skill.invoked` event with the project path and canonical policy body. Match each MCP call to its completion via `toolCallId`. Verify the recorded transport, the `search` result, and the successful `get_source` read of that returned evidence.
 
 ### VS Code Agent Mode
 
