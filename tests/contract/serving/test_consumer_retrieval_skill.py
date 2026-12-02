@@ -71,6 +71,9 @@ def test_policy_version_fingerprint_and_single_source() -> None:
     assert hashlib.sha256(manifest).hexdigest() == (
         "7f8c825201b06af23abb443f6cab9969ea8ccb6fbda3ed9b6c1277f9c1be3db5"
     )
+    copilot = ROOT / ".github/skills/fetchcore-retrieval"
+    assert copilot.is_symlink()
+    assert copilot.readlink() == Path("../../skills/fetchcore-retrieval")
     for root in (".agents/skills", ".github/skills", ".claude/skills"):
         installed = ROOT / root / "fetchcore-retrieval"
         if installed.exists() or installed.is_symlink():
