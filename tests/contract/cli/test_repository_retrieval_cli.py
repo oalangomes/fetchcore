@@ -3,7 +3,11 @@ from __future__ import annotations
 import ast
 import asyncio
 import json
+import os
+import shlex
 import subprocess
+import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -273,6 +277,16 @@ def test_cli_search_source_json_and_human_outputs_share_application_facts(
     assert first.exit_code == repeat.exit_code == 0, first.output
     assert first.output == repeat.output
     payload = json.loads(first.output)
+    sdk_response = application.search(
+        SearchRequest(
+            query=search_args[1], repository="acme/fetchcore", limit=5, knowledge_types=("code",),
+        )
+    )
+    assert payload == {
+        "operation": "search",
+        "status": "succeeded",
+        "result": {"repository": "acme/fetchcore", **sdk_response.to_mapping()},
+    }
     hit = payload["result"]["results"][0]
     assert payload["result"]["repository"] == "acme/fetchcore"
     assert hit["source_ref"] == (
@@ -321,6 +335,151 @@ def test_cli_search_source_json_and_human_outputs_share_application_facts(
         "two\nthree\nfour",
     ):
         assert value in source_human.output
+
+
+def test_search_only_prints_bound_commands_for_usable_source_references(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    application, backend, _ = _application(tmp_path)
+    response = application.search(SearchRequest(query="needle", repository="fetchcore"))
+    hit = response.results[0]
+    revision = hit.revision
+    assert revision is not None
+    variants = (
+        (hit.source_ref, 2, 4, revision, ["--revision", revision, "--line-start", "2", "--line-end", "4"]),
+        ("-relative.py", 2, None, None, ["--line-start", "2"]),
+        ("src/runtime_config.py", 2, 1, None, ["--line-start", "2"]),
+        (hit.source_ref, None, 4, None, []),
+        (hit.source_ref, 0, 4, None, []),
+        (hit.source_ref, None, None, None, []),
+        ("", 2, 4, None, None),
+        ("https://example.test/runtime_config.py", 2, 4, None, None),
+        ("repository://other/fetchcore/src/runtime_config.py", 2, 4, None, None),
+        ("repository://acme/fetchcore/", 2, 4, None, None),
+        ("repository://acme/fetchcore/%2e%2e/outside.py", 2, 4, None, None),
+        ("repository://acme/fetchcore/src/file%23name.py", 2, 4, None, None),
+        ("repository://acme/fetchcore/src/file%FF.py", 2, 4, None, None),
+        ("/etc/passwd", 2, 4, None, None),
+        ("src/file.py\n", 2, 4, None, None),
+    )
+    hits = tuple(
+        replace(hit, source=f"result-{rank}", source_ref=ref, line_start=start, line_end=end, revision=revision)
+        for rank, (ref, start, end, revision, _) in enumerate(variants, start=1)
+    )
+    monkeypatch.setattr(backend, "search", lambda *args: replace(response, results=hits))
+    monkeypatch.setattr(application, "get_source", lambda *args: pytest.fail("search read source"))
+    _use_application(monkeypatch, application)
+
+    result = CliRunner().invoke(cli.main, ["search", "needle", "--repo", "fetchcore"])
+    assert result.exit_code == 0, result.output
+    assert [line.split(":")[0] for line in result.output.splitlines() if ". result-" in line] == [
+        f"{rank}. result-{rank}" for rank in range(1, len(variants) + 1)
+    ]
+    assert [shlex.split(line.strip()) for line in result.output.splitlines()
+            if line.startswith("   fetchcore source ")] == [
+        ["fetchcore", "source", "--repo", "acme/fetchcore", "--allowed-root", str(Path.cwd()),
+         *flags, "--", ref]
+        for ref, _, _, _, flags in variants if flags is not None
+    ]
+    assert result.output.count("Open source: no copyable source command available.") == sum(
+        flags is None for *_, flags in variants
+    )
+
+
+def test_copy_search_command_in_bash_reads_exact_lines_with_original_runtime_and_scope(tmp_path: Path) -> None:
+    workspace = _workspace(tmp_path / "workspace")
+    relative_path = "src/runtime $status 'config'!.py"
+    path = workspace / relative_path
+    path.write_text(
+        "# padding\n" * 25 + "def unique_source_lookup():\n    return 'navigation'\n" + "# tail\n" * 25,
+        encoding="utf-8",
+    )
+    _git("add", ".", cwd=workspace)
+    _git("commit", "-m", "add special source path", cwd=workspace)
+    revision = _git("rev-parse", "HEAD", cwd=workspace)
+
+    cache = Path("cache $name 'test'")
+    config = Path("runtime $name 'test'.yml")
+    (tmp_path / config).write_text(
+        json.dumps({
+            "version": 1,
+            "runtime": {"backend": "local-semantic", "repository_paths": [relative_path]},
+        }),
+        encoding="utf-8",
+    )
+    (tmp_path / "other-root").mkdir()
+    env = {name: value for name, value in os.environ.items()
+           if not name.startswith("FETCHCORE_") and name != "BASH_ENV"}
+    env["PATH"] = os.pathsep.join((str(Path(sys.executable).parent), env.get("PATH", os.defpath)))
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["fetchcore", *args], check=False, cwd=tmp_path, env=env, capture_output=True, text=True,
+        )
+
+    options = ["--cache-root", str(cache), "--allowed-root", "other-root", "--allowed-root", "workspace"]
+    registered = run("repo", *options, "add", str(workspace))
+    assert registered.returncode == 0, registered.stdout + registered.stderr
+    search = run("search", "unique_source_lookup", "--repo", "fetchcore", "--config", str(config), *options)
+    assert search.returncode == 0, search.stdout + search.stderr
+    commands = [line.strip() for line in search.stdout.splitlines() if line.startswith("   fetchcore source ")]
+    assert len(commands) == 1, search.stdout
+    command = commands[0]
+    args = shlex.split(command)
+    assert args[args.index("--config") + 1] == str(tmp_path / config)
+    assert args[args.index("--cache-root") + 1] == str(tmp_path / cache)
+    assert [args[i + 1] for i, arg in enumerate(args) if arg == "--allowed-root"] == [
+        str(tmp_path / "other-root"), str(workspace),
+    ]
+    assert args[args.index("--revision") + 1] == revision
+    assert "--checksum" not in args
+
+    def replay(source_command: str = command) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", "-c", source_command], check=False, cwd=tmp_path / "other-root", env=env,
+            capture_output=True, text=True,
+        )
+
+    source = replay()
+    assert source.returncode == 0, source.stdout + source.stderr
+    assert f"path={relative_path}\n" in source.stdout
+    assert f"revision={revision}\n" in source.stdout
+    start = int(args[args.index("--line-start") + 1])
+    end = int(args[args.index("--line-end") + 1])
+    assert start <= 26 and 27 <= end < 52
+    assert f"lines={start}-{end}/52\n" in source.stdout
+    assert source.stdout.splitlines()[6:] == path.read_text(encoding="utf-8").splitlines()[start - 1:end]
+
+    other_config = tmp_path / "different.yml"
+    other_config.write_text("version: 1\nruntime:\n  repository_paths: [docs]\n", encoding="utf-8")
+    other_command = args.copy()
+    other_command[args.index("--config") + 1] = str(other_config)
+    rejected = replay(shlex.join(other_command))
+    assert rejected.returncode == 1
+    assert "category=unauthorized_source" in rejected.stdout
+
+    restricted_command = args.copy()
+    restricted_command[restricted_command.index(str(workspace))] = str(tmp_path / "other-root")
+    rejected = replay(shlex.join(restricted_command))
+    assert rejected.returncode == 1
+    assert "category=unsafe_source" in rejected.stdout
+
+    path.write_bytes(b"x" * 1_000_001)
+    oversized = replay()
+    assert oversized.returncode == 1
+    assert "category=source_too_large" in oversized.stdout
+
+    path.unlink()
+    missing = replay()
+    assert missing.returncode == 1
+    assert "category=source_missing" in missing.stdout
+
+    _git("add", "-u", cwd=workspace)
+    _git("commit", "-m", "remove source", cwd=workspace)
+    stale = replay()
+    assert stale.returncode == 1
+    assert "category=source_revision_mismatch" in stale.stdout
 
 
 def test_repository_resolution_supports_canonical_unique_and_rejects_ambiguous_or_missing(
