@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from fetchcore.application.index_store import can_skip_publication
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.repository.indexing import (
     KnowledgeDocument, RepositoryIndexResult, RepositoryIndexer,
@@ -18,7 +19,7 @@ from fetchcore.repository.index_fingerprint import indexing_contract_fingerprint
 from fetchcore.adapters.retrieval.solr.index_contract import (
     bind_indexing_contract_store, snapshot_indexing_fingerprint,
 )
-from fetchcore.adapters.retrieval.solr.backend import SolrIndexSnapshot, SolrIndexStore, SolrIndexSyncResult
+from fetchcore.adapters.retrieval.solr.backend import SolrIndexStore, SolrIndexSyncResult
 from fetchcore.telemetry import IndexStageTelemetry
 
 
@@ -186,20 +187,6 @@ class GitAwareSolrSynchronizer:
         plan: GitDeltaPlan,
     ) -> RepositoryIndexResult | None:
         return index_repository_delta(self.indexer, workspace, previous, plan)
-
-def can_skip_publication(snapshot: SolrIndexSnapshot, result: RepositoryIndexResult) -> bool:
-    """Check the corpus as well as Git identity, which can label dirty observations."""
-    changes = result.changes
-    return (
-        snapshot.repository == result.repository
-        and snapshot.revision == result.revision
-        and (result.branch is None or snapshot.branch == result.branch)
-        and snapshot.document_count == len(result.documents)
-        and changes.removal_detection_complete
-        and result.telemetry.scan_traversal_complete
-        and not (changes.added or changes.updated or changes.removed)
-    )
-
 
 # Stable historical import identities for callers that serialize Python classes.
 RepositorySyncOutcome.__module__ = "fetchcore.repository.incremental"

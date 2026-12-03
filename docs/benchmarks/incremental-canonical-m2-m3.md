@@ -26,7 +26,7 @@ The digest covers the ordered pairs of canonical document ID and content checksu
 
 Solr, OpenSearch and Qdrant use this value alongside document counts and snapshot identity during validation or reconciliation. Run manifests carry it as publication evidence. GraphProjection uses it as one binding field alongside repository, revision, indexing/projection fingerprint and active physical generation. Graph publication validates the graph edges separately. SolrCloud raw generation copy also validates projected records independently of this digest.
 
-Solr full-state validation and standalone staged-core reuse compare the corpus digest with other snapshot fields. Consequently, a validly shaped evidence-only change within the same revision and fingerprint can pass those checks. SolrCloud's active knowledge generation binding invalidates an older graph after alias promotion, including promotion with identical content. The digest itself still cannot establish semantic parity for an in-place rewrite or a graph input assembled from evidence with the same document pairs.
+Solr full-state validation compares the corpus digest with other snapshot fields. This metadata alone can miss an evidence-only change within the same revision and fingerprint. The final parity patch adds canonical comparison for standalone staged-core reuse and checks graph input against the active knowledge evidence. SolrCloud invalidates the graph after knowledge alias promotion, including promotion with identical content. [Integrity scope and follow-up](../architecture/semantic-corpus-integrity.md)
 
 A follow-up should introduce a versioned semantic digest alongside the existing content digest if stage reuse or graph publication requires this stronger guarantee. Its contract should cover canonical identities, typed evidence, stable provenance and relationships. It should sort records deterministically and define observation fields that may vary under sync. Acceptance requires collision fixtures that differ only in evidence, round trips with old/new readers, explicit readiness behavior for missing digests, and a migration and rebuild plan for consumers. M2 preserves the persisted digest contract.
 
@@ -75,16 +75,22 @@ M1 retains eight reads in both paths, reduces extraction from eight sources to t
 
 The [SolrCloud lifecycle smoke](../../tests/integration/test_solrcloud_operational_lifecycle.py) compares a real incremental generation with an isolated rebuild and exercises rollback, lexical search, structural lookups and source reads. The [graph publication smoke](../../tests/integration/test_graph_publication_live.py) checks that switching the physical knowledge generation invalidates the graph binding while lexical retrieval continues through the knowledge alias.
 
-## Remaining issue #41 criteria
+## Final reconciliation of issue #41
 
 | Criterion | Status | Evidence or condition |
 | --- | --- | --- |
 | Safe file-level delta and explicit fallback | DELIVERED | Full canonical and persisted Projection v3 equivalence with bounded acquisition and fallback. |
+| Same-HEAD no-op parity | DELIVERED | Solr, OpenSearch and Qdrant base the decision on compatible snapshot identity, complete acquisition and the canonical diff. Restoring a source after a dirty sync is a mutation even when Git reports a clean workspace at the same HEAD. |
 | Dependent relations without stale incoming edges | ALREADY IMPLEMENTED | Global import-bound recomposition. M3 extends the proof for Python and TypeScript and keeps the existing algorithm. |
-| Region/chunk-level re-extraction | DEFERRED WITH JUSTIFICATION | A source-local edit still extracts the entire changed file. Revisit when a language or format can provide stable region mapping with measurable savings. |
-| Projection diff | PARTIAL | Canonical upserts/deletes include derived structural fields for changed records. Structural recomposition and managed generation copies still observe the wider corpus. Compatible cross-rebuild embedding reuse remains tracked by #37. |
+| Selective cross-file recomposition | KEEP_EXISTING | Dependency completeness and the measured end-to-end share of the existing resolver favor keeping the global pass. |
+| Region/chunk-level re-extraction | DEFERRED WITH JUSTIFICATION | The measured local extraction cost is material for a large file. Safe partial extraction and narrower provenance invalidation are still unproven. Chunk identity is preserved where its existing discriminator is stable. |
+| Projection diff | DELIVERED | Updates/deletions propagate to derived lookup fields. Solr standalone targets changed records. SolrCloud and OpenSearch copy generations and apply the delta. Qdrant carries forward compatible vectors, including updates that only refresh revision metadata. Physical copy and write counts differ from canonical mutation counts. |
 | Incremental GraphProjection | DEFERRED WITH JUSTIFICATION | Graph publication is bound to a validated knowledge generation. Evidence is needed to justify independent graph invalidation and publication. |
 | Scanning reduction | DEFERRED WITH JUSTIFICATION | An exact admission and budget proof that covers unchanged and quarantined files would be needed to skip reads safely. |
-| Semantic integrity digest | DEFERRED WITH JUSTIFICATION | Persisted compatibility and rollout require the separate contract described above. |
+| Semantic integrity digest | DEFERRED WITH JUSTIFICATION | Scoped publication checks compare the evidence directly. Persisted digest compatibility and rollout have separate acceptance criteria. [Versioned semantic digest proposal](../architecture/semantic-corpus-integrity.md) |
 
-The issue remains open for the partial projection and region/chunk criteria. The tests establish the correctness slice and measurable avoided extraction and materialization.
+The file-level delta, no-op parity and projection consistency meet the proportional acceptance for #41. The issue can remain open for review without making region parsing, graph republishing or #37 prerequisites.
+
+### Focused region cost
+
+The probe extracted the Qdrant, Solr and OpenSearch adapter source files from the original PR head `f5df495ac41c8d49a970525fb79f2efc5a0a6494` into a temporary Git fixture. It added a comment to the Qdrant backend's `import hashlib` line. Across seven local Python 3.11 iterations, the 147,617-byte file took a median of 279.96 ms to extract. The full-sync canonical scan and comparison took 957.86 ms, with 389.24 ms for the file-level Git delta. The clean rebuild and delta each produced 146 chunks, with 62 updates in the edited file because those chunks share its raw source checksum. This measures canonical indexing, with no backend or embedding calls. The example shows material extraction cost without proving safe region boundaries or savings after provenance and publication work.

@@ -672,10 +672,12 @@ def test_registered_application_lifecycle(tmp_path: Path, monkeypatch: pytest.Mo
     assert "canonical_delta_index_ms" in noop_plan["stage_timings_ms"]
     noop_sync = service.run("sync", registered.repository)["execution"]
     assert noop_sync["noop"] is True
-    assert set(noop_sync["stage_timings_ms"]) == {"snapshot_load_ms"}
+    assert set(noop_sync["stage_timings_ms"]) == {
+        "snapshot_load_ms", "previous_documents_load_ms", "canonical_delta_index_ms",
+    }
     assert len(transport.writes) == writes
     (workspace / "file.py").write_text("value = 2\n")
-    assert service.run("status", registered.repository)["currentness"] == "unknown"
+    assert service.run("status", registered.repository)["currentness"] == "stale"
     changed_plan = service.run("plan", registered.repository)
     assert changed_plan["mode"] == "incremental"
     assert set(changed_plan["stage_timings_ms"]) == {
@@ -687,6 +689,15 @@ def test_registered_application_lifecycle(tmp_path: Path, monkeypatch: pytest.Mo
         "canonical_delta_index_ms", "persistence_call_ms",
     }
     assert dirty["mode"] == "incremental"
+    (workspace / "file.py").write_text("value = 1\n")
+    assert service.run("plan", registered.repository)["mode"] == "incremental"
+    assert service.run("status", registered.repository)["currentness"] == "stale"
+    restored = service.run("sync", registered.repository)
+    assert restored["mode"] == "incremental"
+    assert restored["execution"]["snapshot"]["corpus_checksum"] == rebuilt["execution"]["snapshot"]["corpus_checksum"]
+    assert service.run("status", registered.repository)["currentness"] == "current"
+    (workspace / "file.py").write_text("value = 2\n")
+    assert service.run("sync", registered.repository)["mode"] == "incremental"
     writes = len(transport.writes)
     assert service.run("plan", registered.repository)["mode"] == "noop"
     assert service.run("sync", registered.repository)["execution"]["noop"] is True

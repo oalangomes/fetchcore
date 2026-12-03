@@ -23,7 +23,7 @@ from fetchcore.adapters.retrieval.solr.index_contract import (
 from fetchcore.operational.solr_runtime import (
     DeploymentMode, UrllibJsonClient, probe_solr_service,
 )
-from fetchcore.repository.indexing import RepositoryIndexResult
+from fetchcore.repository.indexing import RepositoryIndexResult, _diff_documents
 from fetchcore.projection import corpus_checksum
 from fetchcore.adapters.retrieval.solr.index_contract import snapshot_indexing_fingerprint
 from fetchcore.retrieval.contracts import KnowledgeSearchError
@@ -159,6 +159,7 @@ def rebuild_with_swap(
     """Stage a complete projection and swap only on standalone Solr."""
     if not configset or not configset.replace("-", "").replace("_", "").isalnum():
         raise ValueError("A safe server-side Solr configset name is required")
+    store._ensure_complete(result)
     service = probe_solr_service(
         store.settings.url, expected_mode=DeploymentMode.STANDALONE,
         timeout=store.settings.timeout_seconds, client=UrllibJsonClient(),
@@ -201,13 +202,21 @@ def rebuild_with_swap(
             candidate.validate_schema(require_vectors=store.embedding_provider is not None)
             inspect_ownership(candidate, result.repository)
             snapshot = candidate.load_snapshot(result.repository)
-        except KnowledgeSearchError:
-            return False
-        return (snapshot.revision == result.revision
+            if not (
+                snapshot.revision == result.revision
+                and snapshot.branch == result.branch
                 and snapshot.document_count == len(result.documents)
                 and snapshot.corpus_checksum == checksum
                 and snapshot_indexing_fingerprint(snapshot)
-                == getattr(store, "indexing_fingerprint", None))
+                == getattr(store, "indexing_fingerprint", None)
+                and candidate.embedding_snapshot_matches(snapshot)
+            ):
+                return False
+            prior = candidate.load_documents(result.repository)
+        except KnowledgeSearchError:
+            return False
+        changes = _diff_documents(result.documents, prior, removal_detection_complete=True)
+        return len(prior) == len(result.documents) and not (changes.added or changes.updated or changes.removed)
 
     reuse = core_exists(stage) and reusable(bound_stage(stage))
     if not reuse and not unique_stage:

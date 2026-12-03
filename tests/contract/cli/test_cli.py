@@ -116,7 +116,7 @@ def test_index_status_emits_machine_readable_json(
     monkeypatch.setattr(  # type: ignore[attr-defined]
         indexing,
         "repository_index_status",
-        lambda *_: {"state": "ready", "reason": "up_to_date"},
+        lambda *_, **__: {"state": "ready", "reason": "up_to_date"},
     )
 
     result = CliRunner().invoke(

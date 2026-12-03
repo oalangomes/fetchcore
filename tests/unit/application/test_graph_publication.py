@@ -13,7 +13,8 @@ from fetchcore.adapters.retrieval.solr.backend import SolrSettings
 from fetchcore.application.graph_publication import (
     GraphPublicationManifest, GraphPublicationService,
 )
-from fetchcore.knowledge.graph_projection import GraphProjection
+from fetchcore.application.index_operations import prepare_repository_index_runtime
+from fetchcore.knowledge.graph_projection import project_graph
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 
 
@@ -113,11 +114,14 @@ class FakeManager:
         return self.api.aliases["knowledge"]
 
     def store_factory(self, collection):
-        return SimpleNamespace(load_snapshot=lambda repository: self.snapshot)
+        return SimpleNamespace(
+            load_snapshot=lambda repository: self.snapshot,
+            load_documents=lambda repository: self.documents,
+        )
 
 
 @pytest.fixture
-def setup():
+def setup(tmp_path):
     api = FakeApi()
     manager = FakeManager(api)
     graph_settings = replace(manager.settings, collection="knowledge_graph",
@@ -130,8 +134,32 @@ def setup():
     publisher = GraphPublicationService(
         manager, graph_settings, api=api, store_factory=store_factory,  # type: ignore[arg-type]
     )
-    projection = GraphProjection("owner/repo", "revision-1", "graph-1", "corpus", "indexing", ())
+    (tmp_path / "target.py").write_text("def run():\n    return 1\n")
+    (tmp_path / "caller.py").write_text("from target import run\n\ndef caller():\n    return run()\n")
+    runtime = prepare_repository_index_runtime(
+        tmp_path, repository="owner/repo", branch=None, revision="revision-1",
+    )
+    manager.documents = runtime.indexer.index(tmp_path).documents
+    projection = project_graph(manager.documents, generation="graph-1", indexing_fingerprint="indexing")
+    manager.snapshot.corpus_checksum = projection.corpus_checksum
     return api, manager, stores, publisher, projection
+
+
+def test_same_checksum_cannot_publish_graph_for_different_source_observations(setup, tmp_path):
+    api, _, _, publisher, old_projection = setup
+    with (tmp_path / "target.py").open("a", encoding="utf-8") as source:
+        source.write("\n")
+    runtime = prepare_repository_index_runtime(
+        tmp_path, repository="owner/repo", branch=None, revision="revision-1",
+    )
+    changed = project_graph(runtime.indexer.index(tmp_path).documents,
+                            generation="graph-2", indexing_fingerprint="indexing")
+    assert changed.corpus_checksum == old_projection.corpus_checksum
+    assert changed.edges != old_projection.edges
+    with pytest.raises(KnowledgeSearchError, match="active canonical evidence") as error:
+        publisher.publish(changed)
+    assert error.value.category == "snapshot_revision_mismatch"
+    assert "knowledge_graph" not in api.aliases
 
 
 def test_publication_retains_old_generation_and_rejects_stale_knowledge(setup) -> None:

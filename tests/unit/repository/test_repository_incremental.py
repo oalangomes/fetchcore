@@ -254,7 +254,7 @@ def test_git_aware_sync_is_true_noop_for_clean_same_revision(tmp_path: Path) -> 
         repository="acme/widgets",
         branch="main",
         revision=head,
-        corpus_checksum="same",
+        corpus_checksum=corpus_checksum(previous),
         document_count=len(previous),
         projection_version="2",
         indexed_at="before",

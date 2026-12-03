@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from collections.abc import Iterator
+from copy import copy
 from dataclasses import replace
 from hashlib import sha256
 import fcntl
@@ -93,7 +94,15 @@ def _frozen_context(context: IndexContext) -> Iterator[IndexContext]:
         except (OSError, subprocess.SubprocessError) as exc:
             raise KnowledgeSearchError("Pinned source materialization failed",
                                        category="source_revision_unverifiable") from exc
-        frozen_runtime = replace(context.runtime, workspace=root)
+        branch = context.runtime.branch
+        if branch is None:
+            branch = subprocess.run(
+                ["git", "branch", "--show-current"], cwd=context.workspace,
+                check=True, capture_output=True, text=True, timeout=10,
+            ).stdout.strip() or None
+        indexer = copy(context.runtime.indexer)
+        indexer.config = replace(indexer.config, branch=branch)
+        frozen_runtime = replace(context.runtime, workspace=root, branch=branch, indexer=indexer)
         frozen = replace(context, workspace=root, runtime=frozen_runtime)
         if context.backend == "opensearch" and context.driver is not None:
             frozen = replace(frozen, driver=OpenSearchOperationalIndex(
@@ -184,7 +193,7 @@ def _status(context: IndexContext) -> dict[str, object]:
             cast(SolrIndexStore, context.store), context.runtime.indexer,
         )
         bound = replace(context, store=store)
-        observed = _observe(bound)
+        observed = _observe(bound, verify_workspace=True)
         result = {"mode": observed.mode, "currentness": observed.currentness,
                   "reason": observed.reason, "indexed_revision": observed.indexed_revision,
                   "schema_compatible": observed.schema_compatible,
