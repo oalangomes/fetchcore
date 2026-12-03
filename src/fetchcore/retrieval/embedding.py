@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from enum import StrEnum
 from typing import Protocol
@@ -17,6 +18,46 @@ from fetchcore.retrieval.contracts import KnowledgeSearchError, SearchIntent
 
 
 VECTOR_EMBEDDING_SERIALIZATION_VERSION = "2"
+
+
+def read_vector_deployment(value: object) -> str | None:
+    """Decode an optional immutable vector deployment from a snapshot."""
+    if value is None:
+        return None
+    if isinstance(value, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", value):
+        return value
+    raise KnowledgeSearchError(
+        "vector snapshot deployment identity is invalid", category="index_stale",
+        metadata={"reason": "embedding_deployment_invalid", "rebuild_required": True},
+    )
+
+
+def vector_snapshot_payload(value: object) -> dict[str, object]:
+    """Decode snapshot metadata carried by an existing stored payload field."""
+    if value is None:
+        return {}
+    if isinstance(value, str):
+        try:
+            decoded = json.loads(value)
+            if isinstance(decoded, dict):
+                return decoded
+        except json.JSONDecodeError:
+            pass
+    raise KnowledgeSearchError(
+        "vector snapshot payload is invalid", category="response_parsing_failure",
+    )
+
+
+def require_vector_deployment(
+    expected: str | None, actual: str | None, *, category: str = "index_stale",
+) -> None:
+    """Reject use of a published vector space with a different deployment."""
+    if expected != actual:
+        raise KnowledgeSearchError(
+            "active snapshot has a different embedding deployment",
+            category=category,
+            metadata={"reason": "embedding_deployment_changed", "rebuild_required": True},
+        )
 
 
 class ProjectionEmbeddingMode(StrEnum):

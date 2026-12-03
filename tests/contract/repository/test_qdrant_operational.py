@@ -504,8 +504,9 @@ def test_full_rebuild_is_explicit_and_keeps_prior_generation_on_failure(
 ) -> None:
     transport = MemoryQdrant()
     index, embedder = store(transport)
+    index.embedding_deployment = "sha256:" + "a" * 64
     index.document_embedding_cache = DocumentEmbeddingCache(
-        tmp_path / "cache", source_scope="test-qdrant", deployment_identity="fixture-v1",
+        tmp_path / "cache", source_scope="test-qdrant", deployment_identity=index.embedding_deployment,
     )
     source = tmp_path / "service.py"
     source.write_text("value = 1\n")
@@ -543,8 +544,9 @@ def test_full_rebuild_is_explicit_and_keeps_prior_generation_on_failure(
 def test_reconcile_structural_payload_reuses_proven_vectors(tmp_path: Path) -> None:
     transport = MemoryQdrant()
     index, embedder = store(transport)
+    index.embedding_deployment = "sha256:" + "a" * 64
     index.document_embedding_cache = DocumentEmbeddingCache(
-        tmp_path / "cache", source_scope="test-qdrant", deployment_identity="fixture-v1",
+        tmp_path / "cache", source_scope="test-qdrant", deployment_identity=index.embedding_deployment,
     )
     (tmp_path / "service.py").write_text("def service():\n    return 1\n")
     first = index.full_rebuild(index_result(tmp_path))

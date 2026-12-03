@@ -82,3 +82,60 @@ compatible 768-dimensional model using
 `FETCHCORE_DOCUMENT_CACHE_SMOKE_MODEL`. A live provider can yield natural
 floating-point differences across runs. The exact vector equivalence gate is
 the deterministic fixture.
+
+## Deployment rotation and capacity review
+
+On baseline `5b110d92f0307b1a9c79d4c9a721fe2346db4f63`, an instrumented
+provider used the same model name and serializer for two deployments with
+orthogonal vectors. Solr and live Qdrant both reported `incremental` for
+plan, status and sync after the switch. The resulting generations contained
+vectors from both deployments. The original Solr dense query also called the
+new provider against the older snapshot.
+
+The corrected contract stores the deployment digest on the snapshot. The
+Solr and OpenSearch tests validate the plan, write and query gates with
+different digests. In real Qdrant, the compatible incremental path retained
+vectors from its active generation. After the deployment change, plan and
+status required a rebuild, sync and projection reconciliation refused to
+publish, and dense serving rejected the snapshot before calling the provider.
+Explicit rebuild published only the new deployment's vectors. The test uses
+an instrumented, in-process provider and Qdrant's real HTTP API.
+
+The repeated SolrCloud smoke used Ollama and embeddinggemma. Its provider
+received one method call on cold rebuild and one on edit sync, matching two
+observed HTTP requests to `/api/embed`. Warm rebuild and the rollback exercise
+made zero provider calls. The subsequent hybrid query produced the third HTTP
+request. The smoke used disposable collections and verified the published
+vectors after rebuilding.
+
+The materialization fixture below feeds 6,144 distinct projected texts into
+the same batching, key lookup, validation and SQLite write path used by
+rebuild and sync. It runs an initial rebuild workload, the same inputs in
+the same and reverse orders, and a one-input edit. It compares every output
+vector with a deterministic reference. The run isolates vector
+materialization from canonical extraction, backend writes, and alias
+publication, which are exercised by the lifecycle tests.
+
+```bash
+.venv/bin/python scripts/bench/document_embedding_cache_capacity.py
+.venv/bin/python scripts/bench/document_embedding_cache_capacity.py --max-entries 8192
+```
+
+| Entry limit | Workload | Hits | Misses | Evictions | Generated | Provider calls | Lookup / write ms | Wall ms | Main file bytes |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,048 | Initial | 0 | 6,144 | 4,096 | 6,144 | 62 | 99 / 1,469 | 2,049.51 | 16,990,208 |
+| 2,048 | Same order | 0 | 6,144 | 6,144 | 6,144 | 62 | 83 / 886 | 1,391.65 | 16,990,208 |
+| 2,048 | Reverse order | 2,048 | 4,096 | 4,096 | 4,096 | 42 | 437 / 633 | 1,368.84 | 16,990,208 |
+| 2,048 | Edit sync | 0 | 1 | 1 | 1 | 1 | 0 / 5 | 6.01 | 16,990,208 |
+| 8,192 | Initial | 0 | 6,144 | 0 | 6,144 | 62 | 95 / 839 | 1,372.29 | 50,900,992 |
+| 8,192 | Same order | 6,144 | 0 | 0 | 0 | 0 | 1,170 / 0 | 1,209.30 | 50,900,992 |
+| 8,192 | Reverse order | 6,144 | 0 | 0 | 0 | 0 | 719 / 0 | 755.74 | 50,900,992 |
+| 8,192 | Edit sync | 0 | 1 | 0 | 1 | 1 | 0 / 4 | 4.94 | 50,909,184 |
+
+FIFO is order-sensitive above capacity. With 2,048 entries, same-order
+replay regenerated the entire corpus. At 8,192 entries, both orders reused
+all 6,144 vectors within the default 128 MiB main-file limit. These are
+single-run observations with a deterministic local provider. Provider calls
+are method invocations and the fixture makes zero provider HTTP requests.
+The wall times measure the fixture workload and do not establish operational
+rebuild latency.

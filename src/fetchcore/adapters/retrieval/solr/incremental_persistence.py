@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from fetchcore.retrieval.contracts import KnowledgeSearchError
+from fetchcore.retrieval.embedding import require_vector_deployment
 from fetchcore.adapters.retrieval.solr.document_incremental import (
     DocumentAwareGitSolrSynchronizer,
 )
@@ -47,6 +48,10 @@ class TargetedGitAwareSolrSynchronizer(DocumentAwareGitSolrSynchronizer):
                 raise
             return super().sync(workspace)
 
+        require_vector_deployment(
+            getattr(self.store, "embedding_deployment", None), snapshot.embedding_deployment,
+            category="rebuild_required",
+        )
         if snapshot_indexing_fingerprint(snapshot) != self.indexing_fingerprint:
             return self._full_rebuild_outcome(
                 workspace,

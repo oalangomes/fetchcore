@@ -298,6 +298,26 @@ def reconcile_index_context(
         host = urlparse(cast(SolrIndexStore, context.store).settings.url).hostname
         if host not in {"localhost", "127.0.0.1", "::1"}:
             blocked = "remote_solr_ownership_lock_unavailable"
+    if settings.mode == "safe-auto" and action in {"rebuild", "staged_rebuild"}:
+        store_for_deployment = cast(
+            SolrIndexStore | OpenSearchIndexStore | QdrantVectorIndexStore, context.store,
+        )
+        if observation.get("reason") == "embedding_deployment_changed":
+            blocked = "explicit_embedding_deployment_rebuild_required"
+        else:
+            try:
+                active_snapshot = store_for_deployment.load_snapshot(context.runtime.repository)
+            except KnowledgeSearchError as exc:
+                if exc.category not in {"schema_mismatch", "index_stale", "snapshot_missing",
+                                        "response_parsing_failure"}:
+                    raise
+                if exc.metadata.get("reason") == "embedding_deployment_invalid" or (
+                    store_for_deployment.embedding_deployment is not None and prior_mode != "initial"
+                ):
+                    blocked = "explicit_embedding_deployment_rebuild_required"
+            else:
+                if store_for_deployment.embedding_deployment != active_snapshot.embedding_deployment:
+                    blocked = "explicit_embedding_deployment_rebuild_required"
     plan: dict[str, object] = {
         "operation": "reconcile", "backend": context.backend,
         "repository": context.runtime.repository,

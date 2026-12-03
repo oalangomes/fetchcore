@@ -209,3 +209,24 @@ def test_eviction_precedes_new_writes_under_page_limit(
     assert (report.cache_misses, report.cache_unavailable) == (4, 0)
     assert _run(provider, cache, new)[1].cache_hits == 4
     assert _run(provider, cache, old)[1].cache_hits == 0
+
+
+def test_entry_capacity_and_byte_budget_each_evict(tmp_path: Path) -> None:
+    tight = DocumentEmbeddingCache(
+        tmp_path / "small", source_scope="fixture", deployment_identity="fixture",
+        max_entries=200, max_mib=1,
+    )
+    inputs = tuple(f"document {i}" for i in range(48))
+    _, constrained = _run(RecordingProvider(4096), tight, inputs)
+    assert constrained.cache_evictions > 0
+    assert constrained.cache_unavailable == 0
+    assert (tight.directory / "document-embeddings-v1.sqlite3").stat().st_size <= 1024**2
+
+    sufficient = DocumentEmbeddingCache(
+        tmp_path / "large", source_scope="fixture", deployment_identity="fixture",
+        max_entries=len(inputs) + 1,
+    )
+    _, cold = _run(RecordingProvider(), sufficient, inputs)
+    assert cold.generated == len(inputs) and cold.cache_evictions == 0
+    _, warm = _run(RecordingProvider(), sufficient, inputs[::-1])
+    assert warm.generated == 0 and warm.cache_hits == len(inputs)

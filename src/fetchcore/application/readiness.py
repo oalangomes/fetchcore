@@ -178,6 +178,7 @@ def inspect_readiness(inspector: RuntimeInspectionService) -> ReadinessReport:
             UrllibQdrantTransport,
         )
         provider = None
+        embedding_deployment = None
         if mode in {"dense", "hybrid"}:
             selected = (
                 config.retrieval.dense.embedding
@@ -203,6 +204,7 @@ def inspect_readiness(inspector: RuntimeInspectionService) -> ReadinessReport:
             provider = inspector.providers.create(
                 selected, backend_id=config.backend, backend_name=config.backend,
             )
+            embedding_deployment = selected.vector_deployment
         store: SolrIndexStore | OpenSearchIndexStore | QdrantVectorIndexStore
         if config.backend == "solr":
             # Read the canonical indexing fingerprint from the bound store.
@@ -223,6 +225,7 @@ def inspect_readiness(inspector: RuntimeInspectionService) -> ReadinessReport:
                 settings = SolrSettings.from_mapping(dict(config.backend_settings))
                 vector_store = SolrIndexStore(
                     UrllibSolrTransport(settings), settings, embedding_provider=provider,
+                    embedding_deployment=embedding_deployment,
                 )
                 store = bind_indexing_contract_store(vector_store, index.runtime.indexer)
         elif config.backend == "opensearch":
@@ -230,11 +233,13 @@ def inspect_readiness(inspector: RuntimeInspectionService) -> ReadinessReport:
             store = OpenSearchIndexStore(
                 UrllibOpenSearchTransport(os_settings), os_settings,
                 clock=lambda: "", embedding_provider=provider,
+                embedding_deployment=embedding_deployment,
             )
         elif config.backend == "qdrant-vector" and provider is not None:
             q_settings = QdrantVectorSettings.from_mapping(dict(config.backend_settings))
             store = QdrantVectorIndexStore(
                 UrllibQdrantTransport(q_settings), q_settings, provider, clock=lambda: "",
+                embedding_deployment=embedding_deployment,
             )
         else:
             checks["snapshot"] = ReadinessFact("unsupported", "unsupported_backend")

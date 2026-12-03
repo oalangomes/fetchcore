@@ -188,13 +188,17 @@ def build_index_context(
         root, repository=repository.strip(), branch=branch or None, revision=revision or None,
     )
     document_cache = None
+    embedding_deployment = None
     if retrieval is not None and retrieval.mode in {"dense", "hybrid"}:
         configured = retrieval.dense.embedding
-        if configured.document_cache_directory and configured.document_cache_deployment:
+        embedding_deployment = configured.vector_deployment
+        if configured.document_cache_directory and embedding_deployment is not None:
             document_cache = DocumentEmbeddingCache(
                 Path(configured.document_cache_directory).expanduser(),
                 source_scope=source_scope if source_scope is not None else root.as_uri(),
-                deployment_identity=configured.document_cache_deployment,
+                deployment_identity=embedding_deployment,
+                max_entries=configured.document_cache_max_entries,
+                max_mib=configured.document_cache_max_mib,
             )
     if backend == "qdrant-vector":
         settings_data = dict(backend_settings)
@@ -251,6 +255,7 @@ def build_index_context(
             embedder,
             clock=lambda: datetime.now(UTC).isoformat(),
             document_embedding_cache=document_cache,
+            embedding_deployment=embedding_deployment,
         )
         store_qdrant.repository = runtime.repository
         store_qdrant.indexing_fingerprint = runtime.fingerprint
@@ -282,6 +287,7 @@ def build_index_context(
             UrllibOpenSearchTransport(settings_os), settings_os,
             clock=lambda: datetime.now(UTC).isoformat(), embedding_provider=provider_os,
             document_embedding_cache=document_cache,
+            embedding_deployment=embedding_deployment,
         )
         store_os.repository = runtime.repository
         store_os.indexing_fingerprint = runtime.fingerprint
@@ -313,6 +319,7 @@ def build_index_context(
         settings,
         embedding_provider=embedding_provider,
         document_embedding_cache=document_cache,
+        embedding_deployment=embedding_deployment,
     )
     if settings.deployment_mode == "solrcloud":
         store = bind_indexing_contract_store(store, runtime.indexer)
@@ -409,6 +416,11 @@ def _observe(context: IndexContext, *, verify_workspace: bool = False) -> IndexO
                 ),
             )
         raise
+    if context.require_vectors and store.embedding_deployment != snapshot.embedding_deployment:
+        return IndexObservation("rebuild_required", "incompatible", "embedding_deployment_changed",
+                                indexed_revision=snapshot.revision,
+                                snapshot_indexing_fingerprint=snapshot_indexing_fingerprint(snapshot),
+                                snapshot_projection_fingerprint=snapshot.projection_fingerprint)
     if snapshot_indexing_fingerprint(snapshot) != runtime.fingerprint:
         return IndexObservation("rebuild_required", "incompatible", "indexing_contract_changed",
                                 snapshot.revision, projection_compatible=True,
@@ -640,6 +652,7 @@ class SolrCloudOperationalIndex:
             settings,
             embedding_provider=self.store.embedding_provider,
             document_embedding_cache=self.store.document_embedding_cache,
+            embedding_deployment=self.store.embedding_deployment,
             clock=self.store.clock,
             timer=self.store.timer,
         )
@@ -847,5 +860,7 @@ def _execution_result(storage: SolrIndexSyncResult) -> dict[str, object]:
         "serializer_mode": snapshot.embedding_serializer_mode,
         "serializer_version": snapshot.embedding_serializer_version,
         "serializer_fingerprint": snapshot.embedding_serializer_fingerprint,
+        **({"embedding_deployment": snapshot.embedding_deployment}
+           if snapshot.embedding_deployment is not None else {}),
     }
     return result

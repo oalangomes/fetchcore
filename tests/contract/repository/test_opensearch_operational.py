@@ -587,8 +587,9 @@ def test_dense_mapping_and_embedding_identity(tmp_path: Path) -> None:
         OpenSearchSettings(index="fetchcore-test"),
         clock=lambda: "2026-10-17T00:00:00+00:00",
         embedding_provider=provider,
+        embedding_deployment="sha256:" + "a" * 64,
         document_embedding_cache=DocumentEmbeddingCache(
-            tmp_path / "vectors", source_scope="test-opensearch", deployment_identity="fixture-v1",
+            tmp_path / "vectors", source_scope="test-opensearch", deployment_identity="sha256:" + "a" * 64,
         ),
     )
     persistence.repository = "acme/widgets"
@@ -725,3 +726,61 @@ def test_registered_application_lifecycle(tmp_path: Path, monkeypatch: pytest.Mo
     assert synced["execution"]["telemetry"]["embedding_vectors"] == 0
     assert synced["discovery"]["mode"] == "git-delta"
     assert service.run("status", registered.repository)["currentness"] == "current"
+
+
+def test_opensearch_blocks_mixed_deployments_even_in_safe_auto(tmp_path: Path) -> None:
+    class Provider:
+        provider_id = "ollama"
+        model_id = "embeddinggemma"
+
+        def __init__(self, value: float) -> None:
+            self.value = value
+            self.calls = 0
+
+        def embed(self, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+            self.calls += 1
+            return tuple((self.value,) * 768 for _ in texts)
+
+    (tmp_path / "service.py").write_text("value = 1\n")
+    repository = "acme/widgets"
+    runtime = prepare_repository_index_runtime(
+        tmp_path, repository=repository, branch=None, revision=None,
+    )
+    transport = MemoryOpenSearch()
+    settings = OpenSearchSettings(index="fetchcore-test")
+    a, b = Provider(0.25), Provider(0.75)
+    pins = ("sha256:" + "a" * 64, "sha256:" + "b" * 64)
+    original, changed = (
+        OpenSearchOperationalIndex(
+            OpenSearchIndexStore(transport, settings, clock=lambda: "test",
+                                 embedding_provider=provider, embedding_deployment=pin),
+            runtime,
+        )
+        for provider, pin in zip((a, b), pins, strict=True)
+    )
+    original.store.full_rebuild(runtime.indexer.index(tmp_path))
+    active_alias = dict(transport.aliases)
+    for operation in ("plan", "status"):
+        assert changed.run(operation)["reason"] == "embedding_deployment_changed"
+    with pytest.raises(KnowledgeSearchError, match="Explicit rebuild required"):
+        changed.run("sync")
+    report = reconcile_index_context(
+        IndexContext(tmp_path, "opensearch", runtime, changed.store, driver=changed),
+        ReconciliationSettings(mode="safe-auto", managed=True),
+    )
+    assert report["blocked_reason"] == "explicit_embedding_deployment_rebuild_required"
+    assert transport.aliases == active_alias
+    retrieval = RetrievalConfig.from_mapping({
+        "dense": {"enabled": True, "embedding": {"deployment_identity": pins[1]}},
+    })
+    with pytest.raises(KnowledgeSearchError) as stale:
+        _prepare_dense_query(
+            backend=OpenSearchBackend(embedding_factory=lambda _: b),
+            intent=SearchIntent(canonical_query="value"),
+            snapshot=changed.store.load_snapshot(repository), retrieval=retrieval,
+        )
+    assert stale.value.category == "index_stale"
+    assert b.calls == 0
+    changed.store.full_rebuild(runtime.indexer.index(tmp_path))
+    assert changed.store.load_snapshot(repository).embedding_deployment == pins[1]
+    assert b.calls == 1

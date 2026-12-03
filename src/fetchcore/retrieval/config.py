@@ -41,18 +41,40 @@ class EmbeddingConfig:
     dimensions: int | None = None
     document_cache_directory: str | None = None
     document_cache_deployment: str | None = None
+    deployment_identity: str | None = None
+    document_cache_max_entries: int | None = None
+    document_cache_max_mib: int | None = None
 
     def __post_init__(self) -> None:
-        if self.document_cache_directory is None and self.document_cache_deployment is None:
-            return
-        if not self.document_cache_directory or not self.document_cache_deployment:
+        if (self.document_cache_deployment is not None and self.deployment_identity is not None
+                and self.document_cache_deployment != self.deployment_identity):
+            raise RetrievalConfigurationError("embedding deployment identities disagree")
+        for identity in (self.deployment_identity, self.document_cache_deployment):
+            if identity is not None and re.fullmatch(r"sha256:[0-9a-f]{64}", identity) is None:
+                raise RetrievalConfigurationError(
+                    "embedding deployment identity must be a SHA-256 digest of the immutable deployment"
+                )
+        if self.document_cache_directory is not None and (
+            not self.document_cache_directory or self.vector_deployment is None
+        ):
             raise RetrievalConfigurationError(
                 "the document embedding cache requires a directory and an immutable deployment identity"
             )
-        if re.fullmatch(r"sha256:[0-9a-f]{64}", self.document_cache_deployment) is None:
-            raise RetrievalConfigurationError(
-                "document_cache_deployment must be a SHA-256 digest of the immutable deployment"
-            )
+        for name, value, maximum in (
+            ("document_cache_max_entries", self.document_cache_max_entries, 65_536),
+            ("document_cache_max_mib", self.document_cache_max_mib, 1024),
+        ):
+            if value is not None and (
+                type(value) is not int or not 1 <= value <= maximum or not self.document_cache_directory
+            ):
+                raise RetrievalConfigurationError(
+                    f"{name} requires a cache directory and an integer from 1 to {maximum}"
+                )
+
+    @property
+    def vector_deployment(self) -> str | None:
+        """Resolve the generation identity independently of the local cache settings."""
+        return self.deployment_identity or self.document_cache_deployment
 
     @classmethod
     def from_mapping(cls, value: Mapping[str, object] | None) -> EmbeddingConfig:
@@ -98,6 +120,16 @@ class EmbeddingConfig:
                 _string_value(data["document_cache_deployment"], "document_cache_deployment").strip()
                 if "document_cache_deployment" in data else None
             ),
+            deployment_identity=(
+                _string_value(data["deployment_identity"], "deployment_identity").strip()
+                if "deployment_identity" in data else None
+            ),
+            document_cache_max_entries=_optional_positive_int(
+                data.get("document_cache_max_entries"), "document_cache_max_entries",
+            ),
+            document_cache_max_mib=_optional_positive_int(
+                data.get("document_cache_max_mib"), "document_cache_max_mib",
+            ),
         )
 
     def to_mapping(self) -> dict[str, object]:
@@ -114,7 +146,14 @@ class EmbeddingConfig:
             result["request_batch_size"] = self.request_batch_size
         if self.document_cache_directory is not None:
             result["document_cache_directory"] = self.document_cache_directory
-            result["document_cache_deployment"] = self.document_cache_deployment
+        for name, value in (
+            ("deployment_identity", self.deployment_identity),
+            ("document_cache_deployment", self.document_cache_deployment),
+            ("document_cache_max_entries", self.document_cache_max_entries),
+            ("document_cache_max_mib", self.document_cache_max_mib),
+        ):
+            if value is not None:
+                result[name] = value
         return result
 
 

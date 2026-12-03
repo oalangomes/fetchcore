@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
 
 from fetchcore.retrieval.contracts import KnowledgeSearchError
+from fetchcore.retrieval.embedding import vector_snapshot_payload
 from fetchcore.repository.index_fingerprint import indexing_contract_fingerprint
 from fetchcore.repository.structure_lookup import structural_coverage_summary
 from fetchcore.repository.indexing import RepositoryIndexer, RepositoryIndexResult
@@ -24,20 +24,16 @@ class IndexContractSolrSnapshot(SolrIndexSnapshot):
     indexing_fingerprint: str | None = None
     structural_coverage: str | None = None
 
-    def to_solr(self) -> dict[str, object]:
-        """Serialize the snapshot with persisted indexing contract metadata."""
-        payload = super().to_solr()
-        payload["canonical_payload"] = json.dumps(
-            {"indexing_fingerprint": self.indexing_fingerprint,
-             "structural_coverage": self.structural_coverage},
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-        return payload
+    def _snapshot_metadata(self) -> dict[str, object]:
+        return {**super()._snapshot_metadata(), "indexing_fingerprint": self.indexing_fingerprint,
+                "structural_coverage": self.structural_coverage}
 
     def to_mapping(self) -> dict[str, object]:
         """Return a stable mapping representation of the index-contract snapshot."""
         payload = super().to_solr()
+        payload.pop("canonical_payload", None)
+        if self.embedding_deployment is not None:
+            payload["embedding_deployment"] = self.embedding_deployment
         payload["indexing_fingerprint"] = self.indexing_fingerprint
         payload["structural_coverage"] = self.structural_coverage
         return payload
@@ -46,37 +42,14 @@ class IndexContractSolrSnapshot(SolrIndexSnapshot):
     def from_solr(cls, value: Mapping[str, object]) -> IndexContractSolrSnapshot:
         """Rebuild an index-contract snapshot from persisted Solr state."""
         base = SolrIndexSnapshot.from_solr(value)
-        fingerprint: str | None = None
-        coverage: str | None = None
-        raw_payload = value.get("canonical_payload")
-        if raw_payload is not None:
-            if not isinstance(raw_payload, str):
-                raise KnowledgeSearchError(
-                    "Solr snapshot canonical payload has an invalid shape",
-                    category="response_parsing_failure",
-                )
-            try:
-                decoded = json.loads(raw_payload)
-            except json.JSONDecodeError as exc:
-                raise KnowledgeSearchError(
-                    "Solr snapshot canonical payload is invalid",
-                    category="response_parsing_failure",
-                ) from exc
-            if not isinstance(decoded, dict):
-                raise KnowledgeSearchError(
-                    "Solr snapshot canonical payload must be an object",
-                    category="response_parsing_failure",
-                )
-            raw_fingerprint = decoded.get("indexing_fingerprint")
-            if raw_fingerprint is not None:
-                fingerprint = str(raw_fingerprint)
-            raw_coverage = decoded.get("structural_coverage")
-            if raw_coverage is not None:
-                if not isinstance(raw_coverage, str):
-                    raise KnowledgeSearchError("Solr structural coverage is invalid",
-                                               category="response_parsing_failure")
-                coverage = raw_coverage
+        decoded = vector_snapshot_payload(value.get("canonical_payload"))
+        fingerprint = decoded.get("indexing_fingerprint")
+        coverage = decoded.get("structural_coverage")
+        if coverage is not None and not isinstance(coverage, str):
+            raise KnowledgeSearchError("Solr structural coverage is invalid",
+                                       category="response_parsing_failure")
         return cls(
+            embedding_deployment=base.embedding_deployment,
             repository=base.repository,
             branch=base.branch,
             revision=base.revision,
@@ -92,7 +65,7 @@ class IndexContractSolrSnapshot(SolrIndexSnapshot):
             embedding_serializer_version=base.embedding_serializer_version,
             embedding_serializer_fingerprint=base.embedding_serializer_fingerprint,
             projection_fingerprint=base.projection_fingerprint,
-            indexing_fingerprint=fingerprint,
+            indexing_fingerprint=None if fingerprint is None else str(fingerprint),
             structural_coverage=coverage,
         )
 
@@ -139,6 +112,7 @@ class IndexContractSolrIndexStore(SolrIndexStore):
     def _snapshot(self, result: RepositoryIndexResult) -> IndexContractSolrSnapshot:
         identity = self._embedding_snapshot_identity()
         return IndexContractSolrSnapshot(
+            embedding_deployment=self.embedding_deployment,
             repository=result.repository,
             branch=result.branch,
             revision=result.revision,
@@ -179,6 +153,7 @@ def bind_indexing_contract_store(
         store.transport,
         store.settings,
         embedding_provider=store.embedding_provider,
+        embedding_deployment=store.embedding_deployment,
         document_embedding_cache=store.document_embedding_cache,
         clock=store.clock,
         timer=store.timer,
