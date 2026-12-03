@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import re
+import tomllib
 from pathlib import Path
 
 from fetchcore.application import RepositoryBinding, RetrievalApplicationService
@@ -71,10 +72,33 @@ def test_policy_version_fingerprint_and_single_source() -> None:
     assert hashlib.sha256(manifest).hexdigest() == (
         "7f8c825201b06af23abb443f6cab9969ea8ccb6fbda3ed9b6c1277f9c1be3db5"
     )
-    copilot = ROOT / ".github/skills/fetchcore-retrieval"
-    assert copilot.is_symlink()
-    assert copilot.readlink() == Path("../../skills/fetchcore-retrieval")
-    for root in (".agents/skills", ".github/skills", ".claude/skills"):
+    for root in (".agents/skills", ".github/skills"):
         installed = ROOT / root / "fetchcore-retrieval"
-        if installed.exists() or installed.is_symlink():
-            assert installed.resolve(strict=True) == SKILL.resolve()
+        assert installed.is_symlink()
+        assert installed.readlink() == Path("../../skills/fetchcore-retrieval")
+        assert installed.resolve(strict=True) == SKILL.resolve()
+    claude = ROOT / ".claude/skills/fetchcore-retrieval"
+    if claude.exists() or claude.is_symlink():
+        assert claude.resolve(strict=True) == SKILL.resolve()
+
+
+def test_codex_onboarding_config_limits_tools_to_existing_read_operations(tmp_path: Path) -> None:
+    guide = (ROOT / "docs/guides/codex-retrieval-skill.md").read_text(encoding="utf-8")
+    [example] = re.findall(r"```toml\n(.*?)\n```", guide, re.DOTALL)
+    config = tomllib.loads(example)
+
+    assert config == {
+        "mcp_servers": {
+            "fetchcore-issue119": {
+                "url": "http://127.0.0.1:38766/mcp",
+                "required": True,
+                "enabled_tools": ["search", "get_source"],
+                "tools": {
+                    "search": {"approval_mode": "approve"},
+                    "get_source": {"approval_mode": "approve"},
+                },
+            },
+        },
+    }
+    allowed_tools = config["mcp_servers"]["fetchcore-issue119"]["enabled_tools"]
+    assert set(allowed_tools) <= _tools(tmp_path).keys()
