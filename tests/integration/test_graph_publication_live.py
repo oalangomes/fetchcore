@@ -11,7 +11,7 @@ from uuid import uuid4
 import pytest
 
 from fetchcore.adapters.retrieval.solr.backend import (
-    SolrSettings, UrllibSolrTransport,
+    SolrBackend, SolrSettings, UrllibSolrTransport,
 )
 from fetchcore.adapters.retrieval.solr.cloud_lifecycle import (
     SolrCloudGenerationManager, UrllibSolrCloudCollectionsApi,
@@ -22,7 +22,7 @@ from fetchcore.application.graph_navigation import NavigateGraphRequest
 from fetchcore.application.service import RepositoryBinding, RetrievalApplicationService
 from fetchcore.application.index_operations import prepare_repository_index_runtime
 from fetchcore.knowledge.graph_projection import project_graph
-from fetchcore.retrieval.contracts import KnowledgeSearchError
+from fetchcore.retrieval.contracts import KnowledgeSearchError, SearchIntent, SearchScope
 
 
 @pytest.mark.skipif(
@@ -94,22 +94,27 @@ def test_graph_publication_pins_physical_knowledge_generation(tmp_path: Path) ->
                 graph_collection, indexed.repository, indexed.revision, projection.generation,
             ) == projection.edges
 
+        alpha_ref = next(document.source_ref for document in indexed.documents
+                         if document.path == "a.py")
         seed = next(edge.source_identity for edge in projection.edges
-                    if edge.relation_kind == "calls")
+                    if edge.relation_kind == "calls" and edge.source_ref == alpha_ref)
+        serving_settings: dict[str, object] = {
+            "url": base, "collection": knowledge_alias, "deployment_mode": "solrcloud",
+            "configset": "fetchcore-projection-v3",
+        }
         application = RetrievalApplicationService(
             {indexed.repository: RepositoryBinding(
                 indexed.repository, tmp_path, "solr", revision=indexed.revision,
-                settings={"url": base, "collection": knowledge_alias,
-                          "deployment_mode": "solrcloud",
-                          "configset": "fetchcore-projection-v3"},
+                settings=serving_settings,
             )},
             navigation_store=lambda _binding: store_factory(knowledge_collection),
             graph_publication=lambda _binding: publisher,
         )
-        map_result = application.navigate_graph(NavigateGraphRequest(
+        request = NavigateGraphRequest(
             seed, repository=indexed.repository, revision=indexed.revision,
             relation_types=("calls",), depth=3,
-        ))
+        )
+        map_result = application.navigate_graph(request)
         assert map_result.status in {"success", "partial"}
         assert len(map_result.edges) == 3
         assert len(map_result.entities) == 4
@@ -119,11 +124,19 @@ def test_graph_publication_pins_physical_knowledge_generation(tmp_path: Path) ->
         # A knowledge-only alias switch, even with identical content, revokes
         # the old graph binding. It does not affect lexical knowledge serving.
         api.set_alias(knowledge_alias, alternate_collection)
-        with pytest.raises(KnowledgeSearchError, match="knowledge alias"), publisher.read_active(
-            indexed.repository, indexed.revision, snapshot,
-        ):
-            pass
+        with pytest.raises(KnowledgeSearchError, match="knowledge alias") as stale_graph:
+            application.navigate_graph(request)
+        assert stale_graph.value.category == "snapshot_revision_mismatch"
         assert publisher.inspect(indexed.repository)["ready"] is False
+        lexical = SolrBackend().search(
+            SearchIntent(canonical_query="alpha"),
+            SearchScope(
+                workspace=tmp_path, repository=indexed.repository, revision=indexed.revision,
+                knowledge_types=(), max_results=5, settings=serving_settings,
+            ),
+            (),
+        )
+        assert any(result.source_ref == alpha_ref for result in lexical.results)
         api.set_alias(knowledge_alias, knowledge_collection)
         with pytest.raises(KnowledgeSearchError, match="knowledge alias"), publisher.read_active(
             indexed.repository, indexed.revision, snapshot,
