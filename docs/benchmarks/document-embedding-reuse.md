@@ -37,8 +37,8 @@ also checks equivalence and provider call counts within a single run.
 | Cache hits / misses | — | 4 / 3 | 7 / 0 |
 | Cache hit rate | — | 57.1% | 100% |
 | Provider time | <1 ms | <1 ms | 0 ms |
-| Cache lookup / write | — | 10 / 8 ms | 4 / 0 ms |
-| Sum of operation wall times | 167.08 ms | 192.02 ms | 180.80 ms |
+| Cache lookup / write | — | 12 / 13 ms | 4 / 0 ms |
+| Sum of operation wall times | 167.08 ms | 208.47 ms | 202.28 ms |
 | Database bytes | 0 | 36,864 | 36,864 |
 
 Each no-op generated zero vectors. Both rebuilds in the run that started
@@ -50,6 +50,10 @@ including vectors, snapshot fields and observed hybrid results was
 with only indexing-clock fields omitted. The fixture proves provider call
 and vector reduction. Its provider computation is below the reporting
 resolution and its wall times include Git and fixture overhead.
+
+A capacity run filled the database with 2,048 vectors at 4,096 dimensions,
+then replaced the entire set. The cache returned all current vectors, missed
+the evicted key, and the main SQLite file used 68,349,952 bytes.
 
 ## Real SolrCloud smoke
 

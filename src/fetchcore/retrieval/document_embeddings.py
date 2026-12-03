@@ -152,19 +152,26 @@ class DocumentEmbeddingCache:
         latest = tuple(entries.items())[-_MAX_ENTRIES:]
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            available = _MAX_ENTRIES - connection.execute(
+                "SELECT COUNT(*) FROM vectors"
+            ).fetchone()[0]
             for key, vector in latest:
                 payload = struct.pack(f">{len(vector)}d", *vector)
                 checksum = hashlib.sha256(key.encode() + payload).digest()
+                updated = connection.execute(
+                    "UPDATE vectors SET payload=?, checksum=? WHERE key=?",
+                    (payload, checksum, key),
+                )
+                if updated.rowcount:
+                    continue
+                if available > 0:
+                    available -= 1
+                else:
+                    connection.execute("DELETE FROM vectors WHERE sequence=(SELECT MIN(sequence) FROM vectors)")
                 connection.execute(
-                    "INSERT INTO vectors(key, payload, checksum) VALUES (?, ?, ?) "
-                    "ON CONFLICT(key) DO UPDATE SET payload=excluded.payload, checksum=excluded.checksum",
+                    "INSERT INTO vectors(key, payload, checksum) VALUES (?, ?, ?)",
                     (key, payload, checksum),
                 )
-            connection.execute(
-                "DELETE FROM vectors WHERE sequence IN (SELECT sequence FROM vectors "
-                "ORDER BY sequence LIMIT MAX(0, (SELECT COUNT(*) FROM vectors) - ?))",
-                (_MAX_ENTRIES,),
-            )
 
 
 def embed_document_batch(
