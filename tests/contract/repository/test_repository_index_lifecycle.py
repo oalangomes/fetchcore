@@ -139,8 +139,8 @@ def test_registered_lifecycle_initial_noop_incremental_rebuild(workspace, tmp_pa
     assert noop_sync["mode"] == "noop"
     assert noop_plan["stage_timings_ms"]["snapshot_load_ms"] >= 0
     assert noop_sync["execution"]["stage_timings_ms"]["snapshot_load_ms"] >= 0
-    assert "previous_documents_load_ms" not in noop_plan["stage_timings_ms"]
-    assert "previous_documents_load_ms" not in noop_sync["execution"]["stage_timings_ms"]
+    assert "previous_documents_load_ms" in noop_plan["stage_timings_ms"]
+    assert "previous_documents_load_ms" in noop_sync["execution"]["stage_timings_ms"]
     assert "persistence_call_ms" not in noop_sync["execution"]["stage_timings_ms"]
     assert backend.post_calls == []
 

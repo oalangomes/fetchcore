@@ -18,7 +18,7 @@ from fetchcore.repository.index_fingerprint import indexing_contract_fingerprint
 from fetchcore.adapters.retrieval.solr.index_contract import (
     bind_indexing_contract_store, snapshot_indexing_fingerprint,
 )
-from fetchcore.adapters.retrieval.solr.backend import SolrIndexStore, SolrIndexSyncResult
+from fetchcore.adapters.retrieval.solr.backend import SolrIndexSnapshot, SolrIndexStore, SolrIndexSyncResult
 from fetchcore.telemetry import IndexStageTelemetry
 
 
@@ -113,39 +113,8 @@ class GitAwareSolrSynchronizer:
             previous_revision=snapshot.revision,
             current_revision=current_revision,
         )
-        current_branch = self.indexer.config.branch
-        if (
-            plan.mode == "git-delta"
-            and not plan.changed_paths
-            and not plan.removed_paths
-            and snapshot.revision == plan.current_revision
-            and (current_branch is None or snapshot.branch == current_branch)
-        ):
-            return RepositorySyncOutcome(
-                storage=SolrIndexSyncResult(
-                    mode="incremental",
-                    snapshot=snapshot,
-                    added=0,
-                    updated=0,
-                    deleted=0,
-                    unchanged=len(previous),
-                    duration_ms=0,
-                ),
-                discovery=plan,
-                indexing_duration_ms=0,
-                noop=True,
-            )
-
         started = self.timer()
-        if plan.mode == "git-delta":
-            delta_result = self._index_delta(workspace, previous, plan)
-            if delta_result is None:
-                plan = replace(plan, mode="full-scan", reason="delta_scan_unsafe")
-                result = self.indexer.index(workspace, previous_documents=previous)
-            else:
-                result = delta_result
-        else:
-            result = self.indexer.index(workspace, previous_documents=previous)
+        result, plan = self._index_for_plan(workspace, previous, plan)
 
         if result.repository != snapshot.repository:
             raise KnowledgeSearchError(
@@ -153,6 +122,21 @@ class GitAwareSolrSynchronizer:
                 category="snapshot_revision_mismatch",
             )
         indexing_duration_ms = max(0, round((self.timer() - started) * 1_000))
+        if can_skip_publication(snapshot, result):
+            return RepositorySyncOutcome(
+                storage=SolrIndexSyncResult(
+                    mode="incremental",
+                    snapshot=snapshot,
+                    added=0,
+                    updated=0,
+                    deleted=0,
+                    unchanged=snapshot.document_count,
+                    duration_ms=0,
+                ),
+                discovery=plan,
+                indexing_duration_ms=indexing_duration_ms,
+                noop=True,
+            )
         storage = self.store.incremental_sync(result)
         return RepositorySyncOutcome(
             storage=storage,
@@ -182,6 +166,19 @@ class GitAwareSolrSynchronizer:
             indexing_duration_ms=max(0, round((self.timer() - started) * 1_000)),
         )
 
+    def _index_for_plan(
+        self,
+        workspace: Path,
+        previous: tuple[KnowledgeDocument, ...],
+        plan: GitDeltaPlan,
+    ) -> tuple[RepositoryIndexResult, GitDeltaPlan]:
+        if plan.mode == "git-delta":
+            result = self._index_delta(workspace, previous, plan)
+            if result is not None:
+                return result, plan
+            plan = replace(plan, mode="full-scan", reason="delta_scan_unsafe")
+        return self.indexer.index(workspace, previous_documents=previous), plan
+
     def _index_delta(
         self,
         workspace: Path,
@@ -190,6 +187,18 @@ class GitAwareSolrSynchronizer:
     ) -> RepositoryIndexResult | None:
         return index_repository_delta(self.indexer, workspace, previous, plan)
 
+def can_skip_publication(snapshot: SolrIndexSnapshot, result: RepositoryIndexResult) -> bool:
+    """Check the corpus as well as Git identity, which can label dirty observations."""
+    changes = result.changes
+    return (
+        snapshot.repository == result.repository
+        and snapshot.revision == result.revision
+        and (result.branch is None or snapshot.branch == result.branch)
+        and snapshot.document_count == len(result.documents)
+        and changes.removal_detection_complete
+        and result.telemetry.scan_traversal_complete
+        and not (changes.added or changes.updated or changes.removed)
+    )
 
 
 # Stable historical import identities for callers that serialize Python classes.

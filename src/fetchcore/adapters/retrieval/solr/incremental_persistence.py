@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import replace
 from pathlib import Path
 
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.adapters.retrieval.solr.document_incremental import (
     DocumentAwareGitSolrSynchronizer,
 )
-from fetchcore.adapters.retrieval.solr.incremental import RepositorySyncOutcome
+from fetchcore.adapters.retrieval.solr.incremental import (
+    RepositorySyncOutcome, can_skip_publication,
+)
 from fetchcore.adapters.retrieval.solr.index_contract import snapshot_indexing_fingerprint
 from fetchcore.repository.indexing import KnowledgeDocument, RepositoryIndexResult
 from fetchcore.telemetry import IndexSyncTelemetry, elapsed_ms
@@ -70,40 +71,13 @@ class TargetedGitAwareSolrSynchronizer(DocumentAwareGitSolrSynchronizer):
             previous_revision=snapshot.revision,
             current_revision=self.indexer.config.revision,
         )
-        current_branch = self.indexer.config.branch
-        if (
-            plan.mode == "git-delta"
-            and not plan.changed_paths
-            and not plan.removed_paths
-            and snapshot.revision == plan.current_revision
-            and (current_branch is None or snapshot.branch == current_branch)
-        ):
-            return _noop_outcome(
-                snapshot, plan, indexing_duration_ms=0, stage_timings_ms=stage_timings_ms,
-            )
-
-        if lexical_view_of_vector_snapshot:
-            return self._full_rebuild_outcome(
-                workspace,
-                previous_revision=snapshot.revision,
-                reason="vector_snapshot_requires_embedding_configuration",
-            )
-
         stage_started = self.timer()
         previous = self.store.load_documents(snapshot.repository)
         stage_timings_ms["previous_documents_load_ms"] = elapsed_ms(
             stage_started, self.timer(),
         )
         indexing_started = self.timer()
-        if plan.mode == "git-delta":
-            delta_result = self._index_delta(workspace, previous, plan)
-            if delta_result is None:
-                plan = replace(plan, mode="full-scan", reason="delta_scan_unsafe")
-                result = self.indexer.index(workspace, previous_documents=previous)
-            else:
-                result = delta_result
-        else:
-            result = self.indexer.index(workspace, previous_documents=previous)
+        result, plan = self._index_for_plan(workspace, previous, plan)
 
         if result.repository != snapshot.repository:
             raise KnowledgeSearchError(
@@ -113,17 +87,19 @@ class TargetedGitAwareSolrSynchronizer(DocumentAwareGitSolrSynchronizer):
         indexing_duration_ms = max(0, round((self.timer() - indexing_started) * 1_000))
         stage_timings_ms["canonical_delta_index_ms"] = indexing_duration_ms
 
-        if (
-            plan.mode == "git-delta"
-            and not _has_corpus_changes(result)
-            and snapshot.revision == result.revision
-            and (result.branch is None or snapshot.branch == result.branch)
-        ):
+        if can_skip_publication(snapshot, result):
             return _noop_outcome(
                 snapshot,
                 plan,
                 indexing_duration_ms=indexing_duration_ms,
                 stage_timings_ms=stage_timings_ms,
+            )
+
+        if lexical_view_of_vector_snapshot:
+            return self._full_rebuild_outcome(
+                workspace,
+                previous_revision=snapshot.revision,
+                reason="vector_snapshot_requires_embedding_configuration",
             )
 
         stage_started = self.timer()
@@ -150,7 +126,9 @@ class TargetedGitAwareSolrSynchronizer(DocumentAwareGitSolrSynchronizer):
     def noop_if_current(self, workspace: Path) -> RepositorySyncOutcome | None:
         """Return a no-op outcome without changing the selected Solr collection."""
         repository = self.indexer.resolve_repository_identity(workspace)
+        started = self.timer()
         snapshot = self.store.load_snapshot(repository)
+        stages = {"snapshot_load_ms": elapsed_ms(started, self.timer())}
         if snapshot_indexing_fingerprint(snapshot) != self.indexing_fingerprint:
             return None
         embedding_mismatch = not self.store.embedding_snapshot_matches(snapshot)
@@ -173,11 +151,17 @@ class TargetedGitAwareSolrSynchronizer(DocumentAwareGitSolrSynchronizer):
             and snapshot.revision == plan.current_revision
             and (current_branch is None or snapshot.branch == current_branch)
         ):
-            return _noop_outcome(
-                snapshot,
-                plan,
-                indexing_duration_ms=0,
-            )
+            started = self.timer()
+            previous = self.store.load_documents(snapshot.repository)
+            stages["previous_documents_load_ms"] = elapsed_ms(started, self.timer())
+            started = self.timer()
+            result, plan = self._index_for_plan(workspace, previous, plan)
+            indexing_ms = elapsed_ms(started, self.timer())
+            stages["canonical_delta_index_ms"] = indexing_ms
+            if can_skip_publication(snapshot, result):
+                return _noop_outcome(
+                    snapshot, plan, indexing_duration_ms=indexing_ms, stage_timings_ms=stages,
+                )
         return None
 
 
@@ -216,11 +200,6 @@ def _noop_outcome(
         noop=True,
         stage_timings_ms=stage_timings_ms,
     )
-
-
-def _has_corpus_changes(result: RepositoryIndexResult) -> bool:
-    changes = result.changes
-    return bool(changes.added or changes.updated or changes.removed)
 
 
 def targeted_incremental_sync(

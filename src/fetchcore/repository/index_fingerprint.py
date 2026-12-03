@@ -11,8 +11,8 @@ from fetchcore.repository.indexing import RepositoryIndexer
 from fetchcore.repository.structure_lookup import structural_lookup_fingerprint
 
 
-# Canonical declaration identities and extraction coverage require an explicit rebuild.
-INDEXING_CONTRACT_VERSION = "29"
+# Older snapshots may lack typed evidence or contain facts outside corpus budgets.
+INDEXING_CONTRACT_VERSION = "30"
 
 
 def indexing_contract_fingerprint(indexer: RepositoryIndexer) -> str:

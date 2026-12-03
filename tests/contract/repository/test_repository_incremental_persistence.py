@@ -4,7 +4,9 @@ import copy
 import json
 import subprocess
 import time
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Callable, Mapping
+from functools import wraps
 from pathlib import Path
 from typing import Any, cast
 
@@ -17,6 +19,7 @@ from fetchcore.application import (
 )
 from fetchcore.application.index_operations import prepare_repository_index_runtime
 from fetchcore.repository.incremental import GitDeltaPlan
+from fetchcore.repository import cross_file_relations, incremental, indexing, semantic_indexing
 from fetchcore.repository.incremental_persistence import (
     RepositorySyncOutcome,
     TargetedGitAwareSolrSynchronizer,
@@ -237,60 +240,6 @@ def test_persisted_navigation_and_source_use_targeted_solr_reads(tmp_path: Path)
     ))
     assert "def exact_name" in source.content
     assert application.find_symbol(FindSymbolRequest("exact_name")).results == found.results
-
-
-def test_noop_uses_snapshot_count_without_loading_corpus(tmp_path: Path) -> None:
-    snapshot = IndexContractSolrSnapshot(
-        repository="example/repo",
-        branch="main",
-        revision="rev-a",
-        corpus_checksum="checksum",
-        document_count=2422,
-        projection_version=SOLR_PROJECTION_VERSION,
-        indexed_at="2026-08-19T16:00:00+00:00",
-        indexing_fingerprint=_fingerprint(),
-    )
-
-    class SnapshotOnlyStore:
-        def load_snapshot(self, repository: str) -> SolrIndexSnapshot:
-            assert repository == "example/repo"
-            return snapshot
-
-        def embedding_snapshot_matches(self, value: SolrIndexSnapshot) -> bool:
-            assert value == snapshot
-            return True
-
-        def load_documents(self, repository: str) -> object:
-            pytest.fail("no-op must not load the repository corpus")
-
-    class NoopDetector:
-        def plan(
-            self,
-            workspace: Path,
-            *,
-            previous_revision: str | None,
-            current_revision: str | None,
-        ) -> GitDeltaPlan:
-            return GitDeltaPlan(
-                mode="git-delta",
-                base_revision=previous_revision,
-                current_revision=current_revision,
-            )
-
-    ticks = iter((0.0, 0.2))
-    synchronizer = TargetedGitAwareSolrSynchronizer(
-        cast(SolrIndexStore, SnapshotOnlyStore()),
-        _indexer(),
-        detector=NoopDetector(),  # type: ignore[arg-type]
-        timer=lambda: next(ticks),
-    )
-
-    outcome = synchronizer.sync(tmp_path)
-
-    assert outcome.noop is True
-    assert outcome.storage.unchanged == 2422
-    assert outcome.storage.duration_ms == 0
-    assert outcome.stage_timings_ms == {"snapshot_load_ms": 200}
 
 
 def test_indexing_contract_mismatch_forces_rebuild_before_loading_corpus(
@@ -550,6 +499,167 @@ def _canonical_records(transport: MemoryTransport) -> dict[str, dict[str, object
     return records
 
 
+@pytest.mark.parametrize(("filename", "before", "after", "evidence_field", "kind"), [
+    ("page.html", '<script src="one.js"></script>\n',
+     '<script type="module" src="two.js"></script>\n', "imports", "html-module-script"),
+    ("run.sh", "#!/bin/sh\necho one\n", "#!/bin/sh\nprintf two\n", "calls", "shell_command"),
+])
+def test_generic_delta_preserves_specialized_evidence(
+    tmp_path: Path, filename: str, before: str, after: str, evidence_field: str, kind: str,
+) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    path = tmp_path / filename
+    path.write_text(before, encoding="utf-8")
+    base = _commit_fixture(tmp_path, "base")
+
+    def runtime_at(revision: str) -> RepositoryIndexer:
+        return prepare_repository_index_runtime(
+            tmp_path, repository="example/repo", branch="main", revision=revision,
+        ).indexer
+
+    first = runtime_at(base)
+    transport = RealtimeMemoryTransport()
+    store = _cloud_store(transport, first)
+    store.full_rebuild(first.index(tmp_path))
+    path.write_text(after, encoding="utf-8")
+    head = _commit_fixture(tmp_path, "edit typed source")
+    indexer = runtime_at(head)
+    sync = TargetedGitAwareSolrSynchronizer(store, indexer).sync(tmp_path)
+    clean_transport = RealtimeMemoryTransport()
+    clean = _cloud_store(clean_transport, indexer).full_rebuild(indexer.index(tmp_path))
+    assert sync.discovery.mode == "git-delta"
+    assert sync.storage.snapshot.revision == clean.snapshot.revision == head
+    assert sync.storage.snapshot.to_mapping()["indexing_fingerprint"] == (
+        clean.snapshot.to_mapping()["indexing_fingerprint"]
+    )
+    assert sync.storage.snapshot.projection_fingerprint == clean.snapshot.projection_fingerprint
+    assert sync.storage.snapshot.corpus_checksum == clean.snapshot.corpus_checksum
+    expected = _canonical_records(clean_transport)
+    assert any(
+        item["kind"] == kind for record in expected.values()
+        for item in record["canonical_payload"]["evidence"][
+            "structure" if evidence_field == "imports" else "relations"
+        ][evidence_field]
+    )
+    assert _canonical_records(transport) == expected
+
+
+@pytest.mark.parametrize("enable_api", [False, True])
+def test_mixed_corpus_matches_clean_projection_after_individual_source_changes(
+    tmp_path: Path, enable_api: bool,
+) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    sources = {
+        "module.py": ("def sample():\n    return 1\n", "def sample():\n    return 2\n"),
+        "page.html": ('<form action="/one"></form>\n', '<form action="/two"></form>\n'),
+        "run.sh": ("#!/bin/sh\necho one\n", "#!/bin/sh\nprintf two\n"),
+        "README.md": ("# Example\n\nInitial procedure.\n", "# Example\n\nUpdated procedure.\n"),
+        "settings.yaml": ("service: one\n", "service: two\n"),
+    }
+    for filename, (content, _) in sources.items():
+        (tmp_path / filename).write_text(content, encoding="utf-8")
+    spec = tmp_path / "openapi.json"
+    _write_api(spec, ["/before"])
+    excluded = tmp_path / "excluded"
+    excluded.mkdir()
+    (excluded / "run.sh").write_text("#!/bin/sh\necho excluded\n", encoding="utf-8")
+
+    def runtime_at(revision: str) -> RepositoryIndexer:
+        runtime = prepare_repository_index_runtime(
+            tmp_path, repository="example/repo", branch="main", revision=revision,
+            base_config=RepositoryIndexConfig(
+                exclude_patterns=(*RepositoryIndexConfig().exclude_patterns, "excluded"),
+            ),
+        )
+        if not enable_api:
+            return runtime.indexer
+        indexer = OpenApiRepositoryIndexer(runtime.indexer.config)
+        indexer.symbol_extractors.update(runtime.indexer.symbol_extractors)
+        return indexer
+
+    first = runtime_at(_commit_fixture(tmp_path, "mixed corpus"))
+    transport = RealtimeMemoryTransport()
+    store = _cloud_store(transport, first)
+    store.full_rebuild(first.index(tmp_path))
+
+    def compare(message: str, mode: str) -> None:
+        revision = _commit_fixture(tmp_path, message)
+        indexer = runtime_at(revision)
+        synced = TargetedGitAwareSolrSynchronizer(store, indexer).sync(tmp_path)
+        clean_transport = RealtimeMemoryTransport()
+        clean = _cloud_store(clean_transport, indexer).full_rebuild(indexer.index(tmp_path))
+        assert synced.discovery.mode == mode
+        assert synced.storage.snapshot.revision == clean.snapshot.revision == revision
+        assert synced.storage.snapshot.projection_fingerprint == clean.snapshot.projection_fingerprint
+        assert synced.storage.snapshot.to_mapping()["indexing_fingerprint"] == (
+            clean.snapshot.to_mapping()["indexing_fingerprint"]
+        )
+        assert _canonical_records(transport) == _canonical_records(clean_transport)
+        documents = store.load_documents("example/repo")
+        assert not any(document.path.startswith("excluded/") for document in documents)
+        assert any(document.path == spec.name for document in documents) is enable_api
+
+    for filename, (_, content) in sources.items():
+        (tmp_path / filename).write_text(content, encoding="utf-8")
+        compare(f"edit {filename}", "full-scan" if enable_api else "git-delta")
+
+    settings = tmp_path / "settings.yaml"
+    _write_api(settings, ["/new-artifact"])
+    compare("reclassify configuration as an API artifact", "full-scan" if enable_api else "git-delta")
+    assert not any(doc.path == settings.name for doc in store.load_documents("example/repo"))
+    settings.write_text(sources[settings.name][1], encoding="utf-8")
+    compare("restore the configuration", "full-scan" if enable_api else "git-delta")
+
+    _write_api(spec, ["/after"])
+    compare("edit API spec", "git-delta")
+    renamed = tmp_path / "renamed.sh"
+    (tmp_path / "run.sh").rename(renamed)
+    compare("rename Shell source", "full-scan" if enable_api else "git-delta")
+    renamed.unlink()
+    compare("delete Shell source", "full-scan" if enable_api else "git-delta")
+    renamed.write_text(sources["run.sh"][1], encoding="utf-8")
+    compare("add Shell source", "full-scan" if enable_api else "git-delta")
+
+
+@pytest.mark.parametrize("blocker", ["max_files", "max_total_bytes", "unsafe_path_or_symlink"])
+def test_generic_delta_does_not_publish_a_snapshot_after_incomplete_acquisition(
+    tmp_path: Path, blocker: str,
+) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    current = tmp_path / "a.py"
+    unchanged = tmp_path / "z.py"
+    current.write_text("value = 1\n", encoding="utf-8")
+    unchanged.write_text("keep = 2\n", encoding="utf-8")
+    base = _commit_fixture(tmp_path, "initial corpus fits")
+
+    def indexer_at(revision: str) -> RepositoryIndexer:
+        return RepositoryIndexer(RepositoryIndexConfig(
+            repository="example/repo", revision=revision,
+            max_files=2, max_total_bytes=30,
+        ))
+
+    first = indexer_at(base)
+    transport = RealtimeMemoryTransport()
+    store = _cloud_store(transport, first)
+    store.full_rebuild(first.index(tmp_path))
+    before = copy.deepcopy(transport.documents)
+    if blocker == "max_files":
+        (tmp_path / "b.py").write_text("added = 2\n", encoding="utf-8")
+    elif blocker == "max_total_bytes":
+        current.write_text("value = 'long enough'\n", encoding="utf-8")
+    else:
+        current.unlink()
+        current.symlink_to(unchanged)
+    revision = _commit_fixture(tmp_path, blocker)
+    transport.post_calls.clear()
+    with pytest.raises(KnowledgeSearchError) as error:
+        TargetedGitAwareSolrSynchronizer(store, indexer_at(revision)).sync(tmp_path)
+    assert error.value.category == "unsafe_snapshot"
+    assert blocker in error.value.metadata["blockers"]
+    assert transport.post_calls == []
+    assert transport.documents == before
+
+
 def test_openapi_source_delta_matches_clean_solr_projection_with_less_extraction(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -676,17 +786,38 @@ def test_openapi_source_delta_matches_clean_solr_projection_with_less_extraction
     assert extracted == {"changed/openapi.json": 2, "stable.py": 1}
 
 
+@pytest.mark.parametrize("language", ["python", "typescript"])
 def test_existing_structural_delta_matches_rebuild_through_relation_lifecycle(
-    tmp_path: Path,
+    tmp_path: Path, language: str,
 ) -> None:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    consumer = tmp_path / "consumer.py"
-    target = tmp_path / "target.py"
-    no_import = "def consume():\n    return run()\n"
-    with_import = "from target import run\n\n" + no_import
+    if language == "python":
+        suffix = ".py"
+        alternate = tmp_path / "provider" / "__init__.py"
+        no_import = "def consume():\n    return run()\n"
+        with_import = "from provider import run\n\n" + no_import
+        first_target = "def run():\n    return 1\n"
+        second_target = first_target.replace("1", "2")
+        cyclic_target = "from consumer import consume\n\ndef run():\n    return consume()\n"
+        stable_source = "def stable():\n    return 0\n"
+    else:
+        suffix = ".ts"
+        alternate = tmp_path / "provider" / "index.ts"
+        no_import = "export function consume() { return run(); }\n"
+        with_import = "import { run } from './provider';\n" + no_import
+        first_target = "export function run() { return 1; }\n"
+        second_target = first_target.replace("1", "2")
+        cyclic_target = "import { consume } from './consumer';\n" + (
+            "export function run() { return consume(); }\n"
+        )
+        stable_source = "export function stable() { return 0; }\n"
+    consumer = tmp_path / ("consumer" + suffix)
+    target = tmp_path / ("provider" + suffix)
+    stable_path = tmp_path / ("stable" + suffix)
     consumer.write_text(no_import, encoding="utf-8")
-    target.write_text("def run():\n    return 1\n", encoding="utf-8")
-    (tmp_path / "stable.py").write_text("def stable():\n    return 0\n", encoding="utf-8")
+    target.write_text(first_target, encoding="utf-8")
+    stable_path.write_text(stable_source, encoding="utf-8")
+    alternate.parent.mkdir()
     base = _commit_fixture(tmp_path, "base")
 
     def runtime_at(revision: str) -> RepositoryIndexer:
@@ -701,14 +832,19 @@ def test_existing_structural_delta_matches_rebuild_through_relation_lifecycle(
     store.full_rebuild(before)
     run = find_symbol(before.documents, "run")[0]
     stable = find_symbol(before.documents, "stable")[0]
-    for path, content, resolved in (
-        (consumer, with_import, True),
-        (target, "def run():\n    return 2\n", True),
-        (target, "def renamed():\n    return 2\n", False),
-        (target, "def run():\n    return 3\n", True),
-        (consumer, no_import, False),
-        (consumer, with_import, True),
-        (target, None, False),
+    for path, content, resolved, observed_binding in (
+        (consumer, with_import, True, True),
+        (target, second_target, True, True),
+        (target, second_target.replace("run", "renamed"), False, True),
+        (target, None, False, True),
+        (target, second_target, True, True),
+        (alternate, first_target, False, True),
+        (alternate, None, True, True),
+        (target, cyclic_target, True, True),
+        (stable_path, stable_source.replace("0", "9"), True, True),
+        (consumer, no_import, False, False),
+        (consumer, with_import, True, True),
+        (target, None, False, True),
     ):
         if content is None:
             path.unlink()
@@ -737,14 +873,33 @@ def test_existing_structural_delta_matches_rebuild_through_relation_lifecycle(
             {binding.repository: binding},
             navigation_store=lambda _binding, persistence=clean_store: persistence,
         )
-        assert find_symbol(store.load_documents("example/repo"), "stable")[0] == stable
+        current_stable = find_symbol(store.load_documents("example/repo"), "stable")[0]
+        if path == stable_path:
+            assert current_stable.identity == stable.identity
+            assert current_stable.document_id == stable.document_id
+            assert current_stable.revision == revision
+            assert current_stable.checksum != stable.checksum
+            stable = current_stable
+        else:
+            assert current_stable == stable
         caller = application.find_symbol(FindSymbolRequest("consume")).results[0]
         outgoing = GetRelatedRequest(
             caller.identity, relation_types=("calls",), require_resolution=True,
         )
         calls = application.get_related(outgoing)
         assert calls == clean_application.get_related(outgoing)
-        assert bool(calls.results) is resolved
+        assert bool(calls.results) is resolved, (path, content, calls)
+        # The syntax-level import observation survives an absent or ambiguous target.
+        assert any(
+            item.source is not None and item.resolution == "import_binding"
+            for document in store.load_documents("example/repo") if document.path == consumer.name
+            for item in document.evidence.relations.calls
+        ) is observed_binding
+        if path == alternate and content is not None:
+            ambiguous = application.get_related(GetRelatedRequest(
+                run.identity, direction="incoming", relation_types=("calls",),
+            ))
+            assert not ambiguous.results
         if resolved:
             observed = application.find_symbol(FindSymbolRequest("run")).results[0]
             assert observed.identity == run.identity
@@ -757,6 +912,11 @@ def test_existing_structural_delta_matches_rebuild_through_relation_lifecycle(
             callers = application.get_related(incoming)
             assert callers == clean_application.get_related(incoming)
             assert callers.results
+            if content == cyclic_target:
+                reverse_call = application.get_related(GetRelatedRequest(
+                    observed.identity, relation_types=("calls",), require_resolution=True,
+                ))
+                assert [item.target_identity for item in reverse_call.results] == [caller.identity]
 
     subprocess.run(["git", "checkout", "--detach", "-q", base], cwd=tmp_path, check=True)
     rolled_back = TargetedGitAwareSolrSynchronizer(store, first).sync(tmp_path)
@@ -800,6 +960,140 @@ def test_source_local_delta_keeps_full_scan_for_corpus_resolvers(tmp_path: Path)
     assert not transport.post_calls
 
 
+def test_import_bound_resolution_cost_in_a_mixed_language_corpus(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for index in range(120):
+        (tmp_path / f"provider_{index}.py").write_text(
+            f"def run_{index}():\n    return {index}\n", encoding="utf-8",
+        )
+        (tmp_path / f"consumer_{index}.py").write_text(
+            f"from provider_{index} import run_{index}\n\n"
+            f"def consume_{index}():\n    return run_{index}()\n", encoding="utf-8",
+        )
+        (tmp_path / f"provider_{index}.ts").write_text(
+            f"export function run_{index}() {{ return {index}; }}\n", encoding="utf-8",
+        )
+        (tmp_path / f"consumer_{index}.ts").write_text(
+            f"import {{ run_{index} }} from './provider_{index}';\n"
+            f"export function consume_{index}() {{ return run_{index}(); }}\n",
+            encoding="utf-8",
+        )
+    (tmp_path / "README.md").write_text("# Relation corpus\n\nExample contract.\n", encoding="utf-8")
+
+    def runtime_at(revision: str) -> RepositoryIndexer:
+        return prepare_repository_index_runtime(
+            tmp_path, repository="example/repo", branch="main", revision=revision,
+        ).indexer
+
+    first = runtime_at(_commit_fixture(tmp_path, "baseline dependency pairs"))
+    transport = RealtimeMemoryTransport()
+    store = _cloud_store(transport, first)
+    before = first.index(tmp_path)
+    store.full_rebuild(before)
+    (tmp_path / "provider_0.py").write_text("def new_name():\n    return 0\n", encoding="utf-8")
+    head = runtime_at(_commit_fixture(tmp_path, "rename one imported symbol"))
+    counters: Counter[str] = Counter()
+    timings: Counter[str] = Counter()
+
+    def measure(owner: object, name: str, stage: str,
+                observe: Callable[[Any, Any], None] | None = None) -> None:
+        original = getattr(owner, name)
+
+        @wraps(original)
+        def observed(*args: Any, **kwargs: Any) -> Any:
+            started = time.perf_counter_ns()
+            result = original(*args, **kwargs)
+            timings[stage] += time.perf_counter_ns() - started
+            if observe is not None:
+                observe(args, result)
+            return result
+
+        monkeypatch.setattr(owner, name, observed)
+
+    def observe_scan(_args: Any, scan: SafeScanResult) -> None:
+        counters.update(files_examined=scan.evaluated_files, files_read=len(scan.sources))
+
+    def observe_extraction(_args: Any, documents: tuple[KnowledgeDocument, ...]) -> None:
+        counters.update(files_extracted=1, chunks_materialized=len(documents))
+
+    def observe_resolver(args: Any, _result: Any) -> None:
+        documents = args[1]
+        counters["documents_revisited"] += len(documents)
+        by_path = {}
+        for document in documents:
+            if document.language in {"python", "javascript", "typescript"}:
+                by_path.setdefault(document.path, document)
+                counters["relations_examined"] += (
+                    len(document.evidence.relations.calls) + len(document.evidence.relations.test_targets)
+                )
+        counters["relations_examined"] += sum(
+            len(document.evidence.structure.imports) for document in by_path.values()
+        )
+
+    def observe_target(args: Any, _result: Any) -> None:
+        documents, name = args
+        if name is not None:
+            counters["declaration_visits"] += sum(len(doc.evidence.declarations) for doc in documents)
+
+    def observe_owner(args: Any, _result: Any) -> None:
+        counters["declaration_visits"] += len(args[0].evidence.declarations)
+
+    measure(indexing, "scan_repository_text", "scan", observe_scan)
+    measure(head, "_documents_for_source", "extraction", observe_extraction)
+    measure(cross_file_relations.ImportBoundRelationResolver, "resolve", "resolution", observe_resolver)
+    measure(cross_file_relations, "_unique_target", "target_lookup", observe_target)
+    measure(cross_file_relations, "_unique_owner", "owner_lookup", observe_owner)
+    measure(cross_file_relations, "_unique_owner_at_line", "owner_lookup", observe_owner)
+    for module in (indexing, incremental, semantic_indexing):
+        measure(module, "_diff_documents", "canonical_diff")
+
+    def measurements(sync: SolrIndexSyncResult, traffic: MemoryTransport) -> dict[str, object]:
+        writes = sum(
+            document["record_kind"] == "knowledge"
+            for _, request, _ in traffic.post_calls if isinstance(request, list)
+            for document in request
+        )
+        assert writes == sync.added + sync.updated
+        return {
+            **counters,
+            "stage_ms": {stage: round(ns / 1_000_000, 2) for stage, ns in timings.items()},
+            "writes": writes,
+            "deletes": sync.deleted,
+            "embedding_requests": 0,  # Both stores use lexical mode without a provider.
+        }
+
+    clean_transport = RealtimeMemoryTransport()
+    clean_store = _cloud_store(clean_transport, head)
+    measure(clean_store, "full_rebuild", "persistence")
+    assert clean_store.embedding_provider is None and store.embedding_provider is None
+    measured_rebuild = clean_store.full_rebuild(head.index(tmp_path))
+    rebuild = measurements(measured_rebuild, clean_transport)
+    counters.clear()
+    timings.clear()
+    transport.post_calls.clear()
+    measured_delta = TargetedGitAwareSolrSynchronizer(store, head).sync(tmp_path)
+    delta = measurements(measured_delta.storage, transport)
+
+    def edges(documents: tuple[KnowledgeDocument, ...]) -> set[tuple[str, object]]:
+        return {(doc.id, edge) for doc in documents for edge in doc.evidence.relations.semantic}
+
+    changed_edges = len(edges(before.documents) ^ edges(store.load_documents("example/repo")))
+    assert _canonical_records(transport) == _canonical_records(clean_transport)
+    assert measured_delta.discovery.mode == "git-delta"
+    assert rebuild["files_read"] == delta["files_read"] == 481
+    assert rebuild["files_extracted"] == 481
+    assert delta["files_extracted"] == delta["chunks_materialized"] == 1
+    assert rebuild["documents_revisited"] == delta["documents_revisited"]
+    assert changed_edges > 0
+    print(json.dumps({
+        "rebuild": rebuild, "delta": delta, "changed_edges": changed_edges,
+        "git_discovery_ms": measured_delta.discovery.discovery_duration_ms,
+        "sync_stages_ms": measured_delta.stage_timings_ms,
+    }, sort_keys=True))
+
+
 def test_source_local_delta_does_not_publish_an_incomplete_scan(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     spec = tmp_path / "openapi.json"
@@ -827,3 +1121,36 @@ def test_source_local_delta_does_not_publish_an_incomplete_scan(tmp_path: Path) 
     assert error.value.category == "unsafe_snapshot"
     assert not transport.post_calls
     assert transport.documents == before
+
+
+def test_same_head_sync_restores_canonical_source_after_dirty_observation(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    path = tmp_path / "sample.py"
+    original = "def sample():\n    return 'clean'\n"
+    path.write_text(original, encoding="utf-8")
+    head = _commit_fixture(tmp_path, "base")
+    indexer = _indexer(head)
+    transport = RealtimeMemoryTransport()
+    store = _cloud_store(transport, indexer)
+    baseline = store.full_rebuild(indexer.index(tmp_path))
+    clean_records = _canonical_records(transport)
+    synchronizer = TargetedGitAwareSolrSynchronizer(store, indexer)
+
+    path.write_text(original.replace("clean", "dirty"), encoding="utf-8")
+    dirty = synchronizer.sync(tmp_path)
+    assert dirty.storage.snapshot.revision == head
+    assert dirty.storage.snapshot.corpus_checksum != baseline.snapshot.corpus_checksum
+    path.write_text(original, encoding="utf-8")
+
+    assert synchronizer.noop_if_current(tmp_path) is None
+    restored = synchronizer.sync(tmp_path)
+    assert not restored.noop
+    assert restored.storage.snapshot.corpus_checksum == baseline.snapshot.corpus_checksum
+    assert _canonical_records(transport) == clean_records
+    transport.post_calls.clear()
+    noop = synchronizer.sync(tmp_path)
+    assert noop.noop
+    assert noop.storage.unchanged == baseline.snapshot.document_count
+    assert noop.stage_timings_ms is not None
+    assert "previous_documents_load_ms" in noop.stage_timings_ms
+    assert transport.post_calls == []

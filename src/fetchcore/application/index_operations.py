@@ -10,12 +10,13 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import re
 import time
 from pathlib import Path
 
 from fetchcore.adapters.retrieval.solr.backend import SolrIndexSnapshot, SolrIndexStore
+from fetchcore.adapters.retrieval.solr.incremental import can_skip_publication
 from fetchcore.repository.corpus_diagnostics import analyze_corpus_duplication
 from fetchcore.repository.cross_file_relations import ImportBoundRelationResolver
 from fetchcore.repository.default_knowledge_packs import (
@@ -444,30 +445,7 @@ def dry_run_repository_index(
         previous_revision=snapshot.revision,
         current_revision=runtime.revision,
     )
-    if _is_clean_same_snapshot(snapshot, runtime, plan):
-        payload = runtime.to_mapping()
-        payload.update(
-            {
-                "mode": "incremental",
-                "noop": True,
-                "reason": "up_to_date",
-                "snapshot": snapshot_mapping(snapshot),
-                "discovery": _discovery_mapping(plan),
-                "stage_timings_ms": IndexStageTelemetry.from_mapping(
-                    stage_timings_ms,
-                ).to_mapping(),
-                "planned_mutations": {
-                    "added": 0,
-                    "updated": 0,
-                    "deleted": 0,
-                    "unchanged": snapshot.document_count,
-                    "upsert_documents": 0,
-                    "resulting_document_count": snapshot.document_count,
-                    "replace_repository": False,
-                },
-            }
-        )
-        return payload
+    same_git_revision = _is_clean_same_snapshot(snapshot, runtime, plan)
 
     stage_started = timer()
     previous = bound.load_documents(snapshot.repository)
@@ -478,21 +456,7 @@ def dry_run_repository_index(
         detector=change_detector,
     )
     stage_started = timer()
-    if plan.mode == "git-delta":
-        delta_result = planner._index_delta(runtime.workspace, previous, plan)
-        if delta_result is None:
-            plan = replace(plan, mode="full-scan", reason="delta_scan_unsafe")
-            result = runtime.indexer.index(
-                runtime.workspace,
-                previous_documents=previous,
-            )
-        else:
-            result = delta_result
-    else:
-        result = runtime.indexer.index(
-            runtime.workspace,
-            previous_documents=previous,
-        )
+    result, plan = planner._index_for_plan(runtime.workspace, previous, plan)
 
     stage_timings_ms["canonical_delta_index_ms"] = elapsed_ms(stage_started, timer())
     if result.repository != snapshot.repository:
@@ -502,18 +466,15 @@ def dry_run_repository_index(
         )
 
     changes = result.changes
-    noop = (
-        plan.mode == "git-delta"
-        and not (changes.added or changes.updated or changes.removed)
-        and snapshot.revision == result.revision
-        and (result.branch is None or snapshot.branch == result.branch)
-    )
+    noop = can_skip_publication(snapshot, result)
     payload = runtime.to_mapping()
     payload.update(
         {
             "mode": "incremental",
             "noop": noop,
-            "reason": "canonical_noop" if noop else plan.reason,
+            "reason": (
+                ("up_to_date" if same_git_revision else "canonical_noop") if noop else plan.reason
+            ),
             "snapshot": snapshot_mapping(snapshot),
             "discovery": _discovery_mapping(plan),
             "planned_mutations": {

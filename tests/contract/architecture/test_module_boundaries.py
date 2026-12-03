@@ -284,9 +284,9 @@ def test_persisted_identities_version_projection_route_semantics() -> None:
             "rust", "csharp", "kotlin", "ruby", "php", "swift", "scala",
         }},
     )
-    # Persisting canonical declaration identities changes indexing; rebuild explicitly.
+    # The configured delta changes which canonical corpora can safely be reused.
     assert indexing_contract_fingerprint(indexer) == (
-        "sha256:c8d87dc111f495f2cf742dadce99f4483f493d16ddfcbf418e74161c6d6be7e4"
+        "sha256:3bdcc99db702eeb521ae8f2996e88879c9d9535488814323c29bfd8c74105591"
     )
     if "rust" in extractors:
         expanded = RepositoryIndexer(RepositoryIndexConfig(), symbol_extractors=extractors)

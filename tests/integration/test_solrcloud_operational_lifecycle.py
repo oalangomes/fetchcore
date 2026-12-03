@@ -28,6 +28,7 @@ from fetchcore.application import (
     GetRelatedRequest,
     RepositoryBinding,
     RetrievalApplicationService,
+    SourceReadRequest,
 )
 from fetchcore.application.index_operations import (
     RepositoryIndexRuntime,
@@ -93,6 +94,7 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
     token = uuid4().hex[:10]
     alias = f"fc-lifecycle-{token}"
     seed = f"{alias}-seed"
+    clean_collection = f"{alias}-clean"
     repository = f"lifecycle/{token}"
     api_settings = SolrSettings.from_mapping(
         {
@@ -126,6 +128,10 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
         "    return lifecycle_target()\n",
         encoding="utf-8",
     )
+    html = tmp_path / "page.html"
+    shell = tmp_path / "run.sh"
+    html.write_text('<script src="first.js"></script>\n', encoding="utf-8")
+    shell.write_text("#!/bin/sh\necho before\n", encoding="utf-8")
     revision_a = _commit(tmp_path, "first generation")
     runtime_a = _runtime(tmp_path, repository, revision_a)
     api.create_collection(seed, configset)
@@ -255,6 +261,8 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
             encoding="utf-8",
         )
         (tmp_path / "obsolete.py").unlink()
+        html.write_text('<script type="module" src="second.js"></script>\n', encoding="utf-8")
+        shell.write_text("#!/bin/sh\nprintf after\n", encoding="utf-8")
         revision_b = _commit(tmp_path, "incremental update")
         runtime_b = _runtime(tmp_path, repository, revision_b)
         second = driver(runtime_b)
@@ -386,6 +394,43 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
         assert execution["added"] > 0
         assert execution["updated"] > 0
         assert execution["deleted"] > 0
+
+        api.create_collection(clean_collection, configset)
+        clean_store = second.manager.store_factory(clean_collection)
+        clean = clean_store.full_rebuild(runtime_b.indexer.index(tmp_path)).snapshot
+        active_store = second.manager.store_factory(str(publication["active_collection"]))
+        active_snapshot = active_store.load_snapshot(repository)
+        assert active_snapshot.revision == clean.revision == revision_b
+        assert active_snapshot.corpus_checksum == clean.corpus_checksum
+        assert active_snapshot.projection_fingerprint == clean.projection_fingerprint
+        assert active_snapshot.to_mapping()["indexing_fingerprint"] == (
+            clean.to_mapping()["indexing_fingerprint"]
+        )
+
+        def canonical_payloads(store: SolrIndexStore) -> dict[str, dict[str, object]]:
+            payloads = {}
+            for document in store.load_documents(repository):
+                payload = document.to_mapping()
+                assert payload.pop("revision") == document.provenance.revision
+                payload.pop("indexed_at")
+                payload["provenance"] = {
+                    key: value for key, value in document.provenance.to_mapping().items()
+                    if key != "revision"
+                }
+                payloads[document.id] = payload
+            return payloads
+
+        assert canonical_payloads(active_store) == canonical_payloads(clean_store)
+        assert any(
+            item.kind == "html-module-script" and item.source == "second.js"
+            for document in active_store.load_documents(repository) if document.path == html.name
+            for item in document.evidence.structure.imports
+        )
+        assert any(
+            item.kind == "shell_command" and item.callee == "printf"
+            for document in active_store.load_documents(repository) if document.path == shell.name
+            for item in document.evidence.relations.calls
+        )
         added_results = search("inserted by incremental sync", revision_b).results
         assert any(
             "added.py" in item.source_ref
@@ -431,6 +476,15 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
         )
         assert related.status == "success"
         assert related.results
+        incoming = navigation.get_related(GetRelatedRequest(
+            symbol.results[0].identity, repository=repository,
+            direction="incoming", relation_types=("calls",),
+        ))
+        assert incoming.results and incoming.results[0].path == "consumer.py"
+        source = navigation.get_source(SourceReadRequest(
+            symbol.results[0].source_ref, repository=repository, revision=revision_b,
+        ))
+        assert "second lifecycle sentinel" in source.content
         assert second.run("status")["indexed_revision"] == revision_b
         active_before_noop = second.manager.require_active_generation(repository)
         generations_before_noop = {
@@ -456,5 +510,5 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
         created = set(api.list_collections()) - before
         generation_prefix = "fcg-" + hashlib.sha256(alias.encode()).hexdigest()[:10] + "-"
         for collection in sorted(created):
-            if collection in {seed, lock_name} or collection.startswith(generation_prefix):
+            if collection in {seed, lock_name, clean_collection} or collection.startswith(generation_prefix):
                 api.delete_collection(collection)
