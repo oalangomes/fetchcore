@@ -155,6 +155,50 @@ class IndexStageTelemetry:
         )
 
 
+@dataclass
+class IndexEmbeddingTelemetry:
+    """Counters for document materialization within one indexing operation."""
+
+    inputs: int = 0
+    requests: int = 0
+    generated: int = 0
+    batch_deduplicated: int = 0
+    persisted_reused: int = 0
+    cache_hits: int = 0
+    cache_misses: int = 0
+    cache_corrupt_entries: int = 0
+    cache_incompatible_entries: int = 0
+    cache_unavailable: int = 0
+    provider_seconds: float = 0.0
+    cache_lookup_seconds: float = 0.0
+    cache_write_seconds: float = 0.0
+
+    def sync(
+        self, *, duration_ms: int, backend_writes: int, backend_deletes: int,
+    ) -> IndexSyncTelemetry:
+        return IndexSyncTelemetry(
+            duration_ms, backend_writes, backend_deletes, self.requests,
+            self.generated, elapsed_ms(0, self.provider_seconds), tuple(self.to_mapping().items()),
+        )
+
+    def to_mapping(self) -> dict[str, int]:
+        return {
+            "embedding_inputs": self.inputs,
+            "embedding_vectors_generated": self.generated,
+            "embedding_vectors_reused": self.persisted_reused + self.cache_hits + self.batch_deduplicated,
+            "embedding_vectors_reused_from_projection": self.persisted_reused,
+            "embedding_inputs_deduplicated": self.batch_deduplicated,
+            "embedding_cache_hits": self.cache_hits,
+            "embedding_cache_misses": self.cache_misses,
+            "embedding_cache_invalid_entries": self.cache_corrupt_entries + self.cache_incompatible_entries,
+            "embedding_cache_corrupt_entries": self.cache_corrupt_entries,
+            "embedding_cache_incompatible_entries": self.cache_incompatible_entries,
+            "embedding_cache_unavailable": self.cache_unavailable,
+            "embedding_cache_lookup_ms": elapsed_ms(0, self.cache_lookup_seconds),
+            "embedding_cache_write_ms": elapsed_ms(0, self.cache_write_seconds),
+        }
+
+
 @dataclass(frozen=True)
 class IndexSyncTelemetry:
     """Operational storage/embedding telemetry for one index synchronization."""
@@ -165,6 +209,7 @@ class IndexSyncTelemetry:
     embedding_requests: int = 0
     embedding_vectors: int = 0
     embedding_duration_ms: int = 0
+    embedding_details: tuple[tuple[str, int], ...] = ()
 
     def __post_init__(self) -> None:
         for name, value in (
@@ -186,6 +231,9 @@ class IndexSyncTelemetry:
             "embedding_requests": self.embedding_requests,
             "embedding_vectors": self.embedding_vectors,
             "embedding_duration_ms": self.embedding_duration_ms,
+            **(dict(self.embedding_details) or IndexEmbeddingTelemetry(
+                inputs=self.embedding_vectors, generated=self.embedding_vectors,
+            ).to_mapping()),
             "embedding_throughput_vectors_per_second": (
                 None
                 if self.embedding_duration_ms <= 0

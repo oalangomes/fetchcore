@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from math import isfinite
+import re
 from typing import Literal
 
 
@@ -38,6 +39,20 @@ class EmbeddingConfig:
     timeout_seconds: float | None = None
     request_batch_size: int | None = None
     dimensions: int | None = None
+    document_cache_directory: str | None = None
+    document_cache_deployment: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.document_cache_directory is None and self.document_cache_deployment is None:
+            return
+        if not self.document_cache_directory or not self.document_cache_deployment:
+            raise RetrievalConfigurationError(
+                "the document embedding cache requires a directory and an immutable deployment identity"
+            )
+        if re.fullmatch(r"sha256:[0-9a-f]{64}", self.document_cache_deployment) is None:
+            raise RetrievalConfigurationError(
+                "document_cache_deployment must be a SHA-256 digest of the immutable deployment"
+            )
 
     @classmethod
     def from_mapping(cls, value: Mapping[str, object] | None) -> EmbeddingConfig:
@@ -75,6 +90,14 @@ class EmbeddingConfig:
             dimensions=dimensions,
             timeout_seconds=timeout_seconds,
             request_batch_size=request_batch_size,
+            document_cache_directory=(
+                _string_value(data["document_cache_directory"], "document_cache_directory").strip()
+                if "document_cache_directory" in data else None
+            ),
+            document_cache_deployment=(
+                _string_value(data["document_cache_deployment"], "document_cache_deployment").strip()
+                if "document_cache_deployment" in data else None
+            ),
         )
 
     def to_mapping(self) -> dict[str, object]:
@@ -89,6 +112,9 @@ class EmbeddingConfig:
             result["timeout_seconds"] = self.timeout_seconds
         if self.request_batch_size is not None:
             result["request_batch_size"] = self.request_batch_size
+        if self.document_cache_directory is not None:
+            result["document_cache_directory"] = self.document_cache_directory
+            result["document_cache_deployment"] = self.document_cache_deployment
         return result
 
 

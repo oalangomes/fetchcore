@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import subprocess
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
+from time import monotonic
 from typing import cast
 
 import pytest
@@ -18,9 +22,11 @@ from fetchcore.adapters.retrieval.solr.backend import (
     SOLR_VECTOR_DIMENSIONS,
     SolrBackend,
     SolrIndexStore,
+    SolrSettings,
 )
 from fetchcore.retrieval.config import RetrievalConfig
 from fetchcore.retrieval.contracts import KnowledgeSearchError, SearchIntent, SearchScope
+from fetchcore.retrieval.document_embeddings import DocumentEmbeddingCache
 from memory_solr_transport import MemoryTransport
 
 
@@ -589,3 +595,159 @@ def test_provider_failure_never_downgrades_dense_or_hybrid_to_lexical(
             )
         assert captured.value.category == "embedding_failed"
         assert transport.search_channels == []
+
+
+def test_document_embedding_cache_controlled_lifecycle(
+    workspace: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Compare disabled, cold and prewarmed runs on identical Git inputs."""
+    initial = _git(workspace, "rev-parse", "HEAD")
+    (workspace / "a.py").write_text("def first():\n    return 42\n", encoding="utf-8")
+    changed = _commit(workspace, "change one body")
+    cache_path = tmp_path / "document-vectors"
+
+    class ContentProvider(CountingEmbeddingProvider):
+        document_cache_fingerprint = "fixture-sha256-v1"
+
+        def embed(self, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+            self.calls.append(texts)
+            return tuple(tuple(byte / 255 for byte in hashlib.sha256(text.encode()).digest()) * 24
+                         for text in texts)
+
+    def run(cache: bool) -> tuple[list[dict[str, object]], list[dict[str, object]], int]:
+        transport = VectorLifecycleTransport()
+        provider = ContentProvider()
+        settings = _retrieval(hybrid=True).to_mapping()
+        if cache:
+            dense = cast(dict[str, object], settings["dense"])
+            embedding = cast(dict[str, object], dense["embedding"])
+            embedding.update(
+                document_cache_directory=str(cache_path),
+                document_cache_deployment="sha256:" + "a" * 64,
+            )
+        retrieval = RetrievalConfig.from_mapping(settings)
+        service, repository = _service(
+            workspace, tmp_path, transport, retrieval=retrieval, provider=provider,
+            monkeypatch=monkeypatch,
+        )
+        observed: list[dict[str, object]] = []
+        metrics: list[dict[str, object]] = []
+        _git(workspace, "reset", "--hard", initial)
+        for stage in ("full", "noop", "edit", "rebuild", "reopen"):
+            if stage == "edit":
+                _git(workspace, "reset", "--hard", changed)
+            if stage == "reopen":
+                provider = ContentProvider()
+                service.providers = _providers(provider)
+            before = len(provider.calls)
+            started = monotonic()
+            result = service.run("sync" if stage in {"noop", "edit"} else "rebuild", repository)
+            operation_ms = (monotonic() - started) * 1000
+            execution = cast(dict[str, object], result["execution"])
+            report = cast(dict[str, object], execution["telemetry"])
+            assert report["embedding_requests"] == len(provider.calls) - before
+            assert report["embedding_vectors"] == sum(len(texts) for texts in provider.calls[before:])
+            metrics.append({"stage": stage, "operation_wall_ms": round(operation_ms, 2), **report})
+            fields = {}
+            for key, document in transport.documents.items():
+                record = {
+                    field: value for field, value in document.items()
+                    if field not in {"indexed_at", "snapshot_indexed_at"}
+                }
+                if isinstance(record.get("canonical_payload"), str):
+                    canonical = json.loads(str(record["canonical_payload"]))
+                    canonical.pop("indexed_at", None)
+                    record["canonical_payload"] = canonical
+                fields[key] = record
+            # The cache must not be consulted by query embedding, even with the same config.
+            backend = SolrBackend(
+                transport_factory=lambda _: transport,
+                embedding_factory=lambda _, selected=provider: selected,
+            )
+            intent = SearchIntent(canonical_query="first function")
+            scope = SearchScope(
+                workspace=workspace, repository=repository, knowledge_types=(),
+                max_results=5, settings={}, retrieval=retrieval,
+                revision=_git(workspace, "rev-parse", "HEAD"),
+            )
+            query_calls = len(provider.calls)
+            response = backend.search(intent, scope, ())
+            assert provider.calls[query_calls:] == [("first function",)]
+            observed.append({
+                "records": fields,
+                "snapshot": {key: value for key, value in cast(dict[str, object], execution["snapshot"]).items()
+                             if key not in {"indexed_at", "snapshot_indexed_at"}},
+                "retrieval": [(item.source_ref, item.revision, item.checksum, item.score)
+                              for item in response.results],
+            })
+        size = (cache_path / "document-embeddings-v1.sqlite3").stat().st_size if cache else 0
+        return observed, metrics, size
+
+    baseline, baseline_metrics, baseline_bytes = run(False)
+    cold, cold_metrics, cold_bytes = run(True)
+    warm, warm_metrics, warm_bytes = run(True)
+    assert baseline == cold == warm
+    def counts(records: list[dict[str, object]], field: str) -> list[int]:
+        return [cast(int, row[field]) for row in records]
+
+    inputs = counts(baseline_metrics, "embedding_inputs")
+    generated = counts(baseline_metrics, "embedding_vectors_generated")
+    assert inputs == generated
+    assert inputs[1] == 0 and 0 < inputs[2] < inputs[0]
+    assert counts(cold_metrics, "embedding_vectors_generated") == [inputs[0], 0, inputs[2], 0, 0]
+    assert counts(cold_metrics, "embedding_cache_hits") == [0, 0, 0, inputs[3], inputs[4]]
+    assert counts(warm_metrics, "embedding_vectors_generated") == [0] * 5
+    assert counts(warm_metrics, "embedding_cache_hits") == inputs
+    equivalence = hashlib.sha256(json.dumps(baseline, sort_keys=True).encode()).hexdigest()
+    print(json.dumps({"equivalence_sha256": equivalence, **{
+        key: {"stages": stages, "cache_bytes": size}
+        for key, stages, size in (
+            ("disabled", baseline_metrics, baseline_bytes),
+            ("cold", cold_metrics, cold_bytes),
+            ("warm", warm_metrics, warm_bytes),
+        )
+    }}, sort_keys=True))
+
+
+def test_document_cache_follows_projected_text_and_ignores_bookkeeping(
+    workspace: Path, tmp_path: Path,
+) -> None:
+    class CacheProvider(CountingEmbeddingProvider):
+        document_cache_fingerprint = "fixture-wire-v1"
+
+    transport = VectorLifecycleTransport()
+    store = SolrIndexStore(
+        transport, SolrSettings(), embedding_provider=CacheProvider(),
+        document_embedding_cache=DocumentEmbeddingCache(
+            tmp_path / "cache", source_scope=workspace.as_uri(), deployment_identity="fixture-v1",
+        ),
+    )
+    runtime = indexing.prepare_repository_index_runtime(
+        workspace, repository="acme/vector-ready", branch="main", revision=None,
+    )
+    document = runtime.indexer.index(workspace).documents[0]
+    _, first = store._project_documents_with_telemetry((document,))
+    assert first.generated == 1
+
+    updated = replace(
+        document, revision="new-revision", indexed_at="2026-01-01T00:00:00Z",
+        metadata={**document.metadata, "diagnostic_note": "extra information"},
+        provenance=replace(
+            document.provenance, revision="new-revision", source_checksum="sha256:" + "0" * 64,
+        ),
+    )
+    _, unchanged = store._project_documents_with_telemetry((updated,))
+    assert unchanged.generated == 0 and unchanged.cache_hits == 1
+
+    (workspace / document.path).rename(workspace / "renamed.py")
+    _commit(workspace, "rename source")
+    renamed = next(item for item in runtime.indexer.index(workspace).documents
+                   if item.path == "renamed.py")
+    _, path_change = store._project_documents_with_telemetry((renamed,))
+    assert path_change.generated == 1
+
+    related = replace(document, evidence=replace(
+        document.evidence, relations=replace(document.evidence.relations, dependencies=("new_target",)),
+    ))
+    _, relation_change = store._project_documents_with_telemetry((related,))
+    assert relation_change.generated == 1
