@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fetchcore.application.index_store import can_skip_publication
 from fetchcore.retrieval.contracts import KnowledgeSearchError
+from fetchcore.retrieval.embedding import require_vector_deployment
 from fetchcore.repository.indexing import (
     KnowledgeDocument, RepositoryIndexResult, RepositoryIndexer,
 )
@@ -84,6 +85,10 @@ class GitAwareSolrSynchronizer:
                 reason=f"snapshot_{exc.category}",
             )
 
+        require_vector_deployment(
+            getattr(self.store, "embedding_deployment", None), snapshot.embedding_deployment,
+            category="rebuild_required",
+        )
         if snapshot_indexing_fingerprint(snapshot) != self.indexing_fingerprint:
             return self._full_rebuild_outcome(
                 workspace,

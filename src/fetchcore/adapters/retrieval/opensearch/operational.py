@@ -88,6 +88,11 @@ class OpenSearchOperationalIndex:
                     ),
                 )
             raise
+        if snapshot.embedding_deployment != self.store.embedding_deployment:
+            return OpenSearchObservation(
+                "rebuild_required", "incompatible", "embedding_deployment_changed",
+                snapshot, projection_compatible=True,
+            )
         if snapshot.indexing_fingerprint != self.runtime.fingerprint:
             return OpenSearchObservation(
                 "rebuild_required",

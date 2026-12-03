@@ -322,16 +322,21 @@ def repository_index_status(
     payload["snapshot_error"] = None
     payload["snapshot_fingerprint_matches"] = snapshot_fingerprint == runtime.fingerprint
 
-    if snapshot_fingerprint != runtime.fingerprint:
+    incompatibility_reason = (
+        "embedding_deployment_changed"
+        if bound.embedding_provider is not None and bound.embedding_deployment != snapshot.embedding_deployment
+        else "indexing_contract_changed" if snapshot_fingerprint != runtime.fingerprint else None
+    )
+    if incompatibility_reason is not None:
         payload.update(
             {
                 "state": "rebuild_required",
-                "reason": "indexing_contract_changed",
+                "reason": incompatibility_reason,
                 "sync_mode": "full_rebuild",
                 "discovery": _full_scan_mapping(
                     snapshot.revision,
                     runtime.revision,
-                    "indexing_contract_changed",
+                    incompatibility_reason,
                 ),
             }
         )
@@ -438,14 +443,17 @@ def dry_run_repository_index(
             stage_timings_ms=stage_timings_ms,
         )
 
-    if snapshot_indexing_fingerprint(snapshot) != runtime.fingerprint:
+    deployment_changed = (
+        bound.embedding_provider is not None and bound.embedding_deployment != snapshot.embedding_deployment
+    )
+    if deployment_changed or snapshot_indexing_fingerprint(snapshot) != runtime.fingerprint:
         stage_started = timer()
         result = runtime.indexer.index(runtime.workspace)
         stage_timings_ms["canonical_full_index_ms"] = elapsed_ms(stage_started, timer())
         return _full_rebuild_preview(
             runtime,
             result,
-            reason="indexing_contract_changed",
+            reason="embedding_deployment_changed" if deployment_changed else "indexing_contract_changed",
             previous_snapshot=snapshot,
             snapshot_error=None,
             stage_timings_ms=stage_timings_ms,

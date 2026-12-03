@@ -53,6 +53,7 @@ from fetchcore.adapters.retrieval.qdrant.backend import (
 from fetchcore.adapters.retrieval.qdrant.operational import QdrantOperationalIndex
 from fetchcore.repository.sources import LocalWorkspaceSourceProvider
 from fetchcore.repository.registry import RepositoryRegistryError
+from fetchcore.retrieval.document_embeddings import DocumentEmbeddingCache
 from fetchcore.retrieval.config import EmbeddingConfig, RetrievalConfig
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.telemetry import IndexStageTelemetry, elapsed_ms
@@ -179,12 +180,26 @@ def build_index_context(
     backend: str, backend_settings: dict[str, object],
     retrieval: RetrievalConfig | None = None,
     providers: EmbeddingProviderRegistry | None = None,
+    source_scope: str | None = None,
 ) -> IndexContext:
     indexing_capabilities(backend)
     root = workspace.expanduser().resolve(strict=True)
     runtime = prepare_repository_index_runtime(
         root, repository=repository.strip(), branch=branch or None, revision=revision or None,
     )
+    document_cache = None
+    embedding_deployment = None
+    if retrieval is not None and retrieval.mode in {"dense", "hybrid"}:
+        configured = retrieval.dense.embedding
+        embedding_deployment = configured.vector_deployment
+        if configured.document_cache_directory and embedding_deployment is not None:
+            document_cache = DocumentEmbeddingCache(
+                Path(configured.document_cache_directory).expanduser(),
+                source_scope=source_scope if source_scope is not None else root.as_uri(),
+                deployment_identity=embedding_deployment,
+                max_entries=configured.document_cache_max_entries,
+                max_mib=configured.document_cache_max_mib,
+            )
     if backend == "qdrant-vector":
         settings_data = dict(backend_settings)
         configured_settings = QdrantVectorSettings.from_mapping(settings_data)
@@ -239,6 +254,8 @@ def build_index_context(
             settings_qdrant,
             embedder,
             clock=lambda: datetime.now(UTC).isoformat(),
+            document_embedding_cache=document_cache,
+            embedding_deployment=embedding_deployment,
         )
         store_qdrant.repository = runtime.repository
         store_qdrant.indexing_fingerprint = runtime.fingerprint
@@ -269,6 +286,8 @@ def build_index_context(
         store_os = OpenSearchIndexStore(
             UrllibOpenSearchTransport(settings_os), settings_os,
             clock=lambda: datetime.now(UTC).isoformat(), embedding_provider=provider_os,
+            document_embedding_cache=document_cache,
+            embedding_deployment=embedding_deployment,
         )
         store_os.repository = runtime.repository
         store_os.indexing_fingerprint = runtime.fingerprint
@@ -299,6 +318,8 @@ def build_index_context(
         UrllibSolrTransport(settings),
         settings,
         embedding_provider=embedding_provider,
+        document_embedding_cache=document_cache,
+        embedding_deployment=embedding_deployment,
     )
     if settings.deployment_mode == "solrcloud":
         store = bind_indexing_contract_store(store, runtime.indexer)
@@ -395,6 +416,11 @@ def _observe(context: IndexContext, *, verify_workspace: bool = False) -> IndexO
                 ),
             )
         raise
+    if context.require_vectors and store.embedding_deployment != snapshot.embedding_deployment:
+        return IndexObservation("rebuild_required", "incompatible", "embedding_deployment_changed",
+                                indexed_revision=snapshot.revision,
+                                snapshot_indexing_fingerprint=snapshot_indexing_fingerprint(snapshot),
+                                snapshot_projection_fingerprint=snapshot.projection_fingerprint)
     if snapshot_indexing_fingerprint(snapshot) != runtime.fingerprint:
         return IndexObservation("rebuild_required", "incompatible", "indexing_contract_changed",
                                 snapshot.revision, projection_compatible=True,
@@ -625,6 +651,8 @@ class SolrCloudOperationalIndex:
             UrllibSolrTransport(settings),
             settings,
             embedding_provider=self.store.embedding_provider,
+            document_embedding_cache=self.store.document_embedding_cache,
+            embedding_deployment=self.store.embedding_deployment,
             clock=self.store.clock,
             timer=self.store.timer,
         )
@@ -675,6 +703,7 @@ class RepositoryIndexApplicationService:
                 workspace=source.workspace, repository=source.repository, branch=source.branch,
                 revision=source.revision, backend=self.backend, backend_settings=self.backend_settings,
                 retrieval=self.retrieval, providers=self.providers,
+                source_scope=registered.source,
             )
             if operation == "reconcile":
                 from fetchcore.application.reconciliation import reconcile_index_context
@@ -831,5 +860,7 @@ def _execution_result(storage: SolrIndexSyncResult) -> dict[str, object]:
         "serializer_mode": snapshot.embedding_serializer_mode,
         "serializer_version": snapshot.embedding_serializer_version,
         "serializer_fingerprint": snapshot.embedding_serializer_fingerprint,
+        **({"embedding_deployment": snapshot.embedding_deployment}
+           if snapshot.embedding_deployment is not None else {}),
     }
     return result

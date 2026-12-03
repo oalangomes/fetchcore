@@ -31,12 +31,16 @@ from fetchcore.adapters.retrieval.solr.query import (
     _term_filter,
 )
 from fetchcore.retrieval.evidence import QueryMatchEvidence
+from fetchcore.retrieval.document_embeddings import DocumentEmbeddingCache, embed_document_batch
 from fetchcore.retrieval.embedding import (
     VECTOR_EMBEDDING_SERIALIZATION_VERSION,
     EmbeddingProvider,
     ProjectionEmbeddingMode,
     ProjectionV3EmbeddingSerializer,
     validate_vector_dimensions,
+    read_vector_deployment,
+    require_vector_deployment,
+    vector_snapshot_payload,
 )
 from fetchcore.retrieval.fusion import (
     DEFAULT_RRF_K,
@@ -48,6 +52,7 @@ from fetchcore.retrieval.fusion import (
 )
 from fetchcore.retrieval import RetrievalBackendCapabilities, RetrievalConfig
 from fetchcore.telemetry import (
+    IndexEmbeddingTelemetry,
     IndexSyncTelemetry,
     RetrievalStageTelemetry,
     RetrievalTelemetry,
@@ -724,6 +729,8 @@ class SolrIndexSnapshot:
         default_factory=projection_contract_fingerprint
     )
 
+    embedding_deployment: str | None = None
+
     @property
     def id(self) -> str:
         """Return the deterministic persisted snapshot identifier."""
@@ -732,8 +739,11 @@ class SolrIndexSnapshot:
 
     def to_solr(self) -> dict[str, object]:
         """Serialize canonical knowledge into the compatibility Solr representation."""
+        metadata = self._snapshot_metadata()
         return {
             "id": self.id,
+            **({"canonical_payload": json.dumps(metadata, sort_keys=True, separators=(",", ":"))}
+               if metadata else {}),
             "record_kind": "snapshot",
             "repository": self.repository,
             "branch": self.branch,
@@ -776,11 +786,18 @@ class SolrIndexSnapshot:
             "snapshot_status": self.status,
         }
 
+    def _snapshot_metadata(self) -> dict[str, object]:
+        return ({} if self.embedding_deployment is None
+                else {"embedding_deployment": self.embedding_deployment})
+
     @classmethod
     def from_solr(cls, value: Mapping[str, object]) -> SolrIndexSnapshot:
         """Read canonical knowledge from the compatibility Solr representation."""
         try:
             return cls(
+                embedding_deployment=read_vector_deployment(
+                    vector_snapshot_payload(value.get("canonical_payload")).get("embedding_deployment"),
+                ),
                 repository=str(value["repository"]),
                 branch=None if value.get("branch") is None else str(value["branch"]),
                 revision=str(value["snapshot_revision"]),
@@ -893,6 +910,8 @@ class SolrIndexStore:
         settings: SolrSettings,
         *,
         embedding_provider: EmbeddingProvider | None = None,
+        embedding_deployment: str | None = None,
+        document_embedding_cache: DocumentEmbeddingCache | None = None,
         clock: Callable[[], str] = _utc_now,
         timer: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -905,6 +924,10 @@ class SolrIndexStore:
             settings.projection_version
         )
         self.embedding_provider = embedding_provider
+        self.embedding_deployment = embedding_deployment if embedding_provider is not None else None
+        if document_embedding_cache is not None:
+            document_embedding_cache.require_deployment(self.embedding_deployment)
+        self.document_embedding_cache = document_embedding_cache
         self.embedding_serializer = (
             ProjectionV3EmbeddingSerializer(
                 settings.projection_version,
@@ -1275,12 +1298,7 @@ class SolrIndexStore:
         if self.settings.deployment_mode == "standalone":
             self._rollback()
         previous = self._load_stored_projection(result.repository)
-        (
-            projected_documents,
-            embedding_requests,
-            embedding_vectors,
-            embedding_duration_ms,
-        ) = self._project_documents_with_telemetry(result.documents)
+        projected_documents, embedding = self._project_documents_with_telemetry(result.documents)
         staged_records = (*projected_documents, snapshot.to_solr())
         try:
             self._delete_ids(record["id"] for record in previous.records)
@@ -1331,13 +1349,10 @@ class SolrIndexStore:
                 cause=exc,
             )
         duration_ms = elapsed_ms(started, self.timer())
-        telemetry = IndexSyncTelemetry(
+        telemetry = embedding.sync(
             duration_ms=duration_ms,
             backend_writes=len(result.documents),
             backend_deletes=len(previous.documents),
-            embedding_requests=embedding_requests,
-            embedding_vectors=embedding_vectors,
-            embedding_duration_ms=embedding_duration_ms,
         )
         return SolrIndexSyncResult(
             mode="full_rebuild",
@@ -1372,15 +1387,9 @@ class SolrIndexStore:
         upserts = (*changes.added, *(item.document for item in changes.updated))
         snapshot = self._snapshot(result)
         previous = self._load_stored_projection(result.repository)
-        embedding_requests = 0
-        embedding_vectors = 0
-        embedding_duration_ms = 0
+        embedding = IndexEmbeddingTelemetry()
         try:
-            (
-                embedding_requests,
-                embedding_vectors,
-                embedding_duration_ms,
-            ) = self._upsert_documents(upserts)
+            embedding = self._upsert_documents(upserts)
             if changes.removed:
                 self.transport.post(
                     "update",
@@ -1398,13 +1407,10 @@ class SolrIndexStore:
                 cause=exc,
             )
         duration_ms = elapsed_ms(started, self.timer())
-        telemetry = IndexSyncTelemetry(
+        telemetry = embedding.sync(
             duration_ms=duration_ms,
             backend_writes=len(upserts),
             backend_deletes=len(changes.removed),
-            embedding_requests=embedding_requests,
-            embedding_vectors=embedding_vectors,
-            embedding_duration_ms=embedding_duration_ms,
         )
         return SolrIndexSyncResult(
             mode="incremental",
@@ -1425,36 +1431,34 @@ class SolrIndexStore:
         )
 
     def _upsert_documents(
-        self,
-        documents: Iterable[KnowledgeDocument],
-    ) -> tuple[int, int, int]:
-        (
-            projected,
-            embedding_requests,
-            embedding_vectors,
-            embedding_duration_ms,
-        ) = self._project_documents_with_telemetry(tuple(documents))
+        self, documents: Iterable[KnowledgeDocument],
+    ) -> IndexEmbeddingTelemetry:
+        projected, embedding = self._project_documents_with_telemetry(documents)
         self._upsert_records(projected)
-        return embedding_requests, embedding_vectors, embedding_duration_ms
+        return embedding
 
     def _project_documents(
         self,
         documents: Iterable[KnowledgeDocument],
     ) -> tuple[dict[str, object], ...]:
-        projected, _, _, _ = self._project_documents_with_telemetry(documents)
+        projected, _ = self._project_documents_with_telemetry(documents)
         return projected
 
     def _project_documents_with_telemetry(
         self,
         documents: Iterable[KnowledgeDocument],
-    ) -> tuple[tuple[dict[str, object], ...], int, int, int]:
+    ) -> tuple[tuple[dict[str, object], ...], IndexEmbeddingTelemetry]:
         source = tuple(documents)
-        if not source:
-            return (), 0, 0, 0
+        repository = source[0].repository if source else ""
+        if self.document_embedding_cache is not None and any(
+            document.repository != repository for document in source
+        ):
+            raise KnowledgeSearchError(
+                "document embedding batch spans repository cache scopes",
+                category="unsafe_snapshot",
+            )
         projected: list[dict[str, object]] = []
-        embedding_requests = 0
-        embedding_vectors = 0
-        embedding_duration_ms = 0
+        embedding = IndexEmbeddingTelemetry()
         for offset in range(0, len(source), self.settings.batch_size):
             batch = source[offset : offset + self.settings.batch_size]
             records = tuple(self.compiler.compile(document) for document in batch)
@@ -1467,36 +1471,15 @@ class SolrIndexStore:
                     self.embedding_serializer.serialize_record(record)
                     for record in records
                 )
-                embedding_started = self.timer()
-                vectors = self.embedding_provider.embed(texts)
-                embedding_duration_ms += elapsed_ms(embedding_started, self.timer())
-                embedding_requests += 1
-                embedding_vectors += len(vectors)
-                if len(vectors) != len(records):
-                    raise KnowledgeSearchError(
-                        "embedding provider returned an incomplete Solr vector batch",
-                        category="embedding_failed",
-                    )
-                dimensions = validate_vector_dimensions(vectors)
-                if dimensions != SOLR_VECTOR_DIMENSIONS:
-                    raise KnowledgeSearchError(
-                        "Solr embedding dimensions do not match the frozen vector schema",
-                        category="schema_mismatch",
-                        metadata={
-                            "expected_dimensions": SOLR_VECTOR_DIMENSIONS,
-                            "actual_dimensions": dimensions,
-                            "rebuild_required": True,
-                        },
-                    )
+                vectors = embed_document_batch(
+                    texts, provider=self.embedding_provider, dimensions=SOLR_VECTOR_DIMENSIONS,
+                    serializer=self.embedding_serializer, repository=repository,
+                    timer=self.timer, metrics=embedding, cache=self.document_embedding_cache,
+                )
                 for payload, vector in zip(payloads, vectors, strict=True):
                     payload[SOLR_VECTOR_FIELD] = list(vector)
             projected.extend(payloads)
-        return (
-            tuple(projected),
-            embedding_requests,
-            embedding_vectors,
-            embedding_duration_ms,
-        )
+        return tuple(projected), embedding
 
     def _upsert_records(self, records: Iterable[Mapping[str, object]]) -> None:
         batch: list[dict[str, object]] = []
@@ -1771,6 +1754,7 @@ class SolrIndexStore:
     def _snapshot(self, result: RepositoryIndexResult) -> SolrIndexSnapshot:
         identity = self._embedding_snapshot_identity()
         return SolrIndexSnapshot(
+            embedding_deployment=self.embedding_deployment,
             repository=result.repository,
             branch=result.branch,
             revision=result.revision,
@@ -1806,6 +1790,8 @@ class SolrIndexStore:
 
     def embedding_snapshot_matches(self, snapshot: SolrIndexSnapshot) -> bool:
         """Return whether persisted embedding identity matches the active configuration."""
+        if self.embedding_deployment != snapshot.embedding_deployment:
+            return False
         expected = self._embedding_snapshot_identity()
         if expected is None:
             return all(
@@ -1900,6 +1886,9 @@ class SolrKnowledgeIndex:
                 raise
             result = self.indexer.index(workspace)
             return self.store.full_rebuild(result)
+        require_vector_deployment(
+            self.store.embedding_deployment, snapshot.embedding_deployment, category="rebuild_required",
+        )
         result = self.indexer.index(workspace, previous_documents=previous)
         if result.repository != snapshot.repository:
             raise KnowledgeSearchError(
@@ -2415,7 +2404,6 @@ def _prepare_dense_query(
     tuple[float, ...],
     str,
 ]:
-    embedder = backend.embedding_factory(retrieval)
     requested = retrieval.dense.embedding
     if requested.dimensions is not None and requested.dimensions != SOLR_VECTOR_DIMENSIONS:
         raise KnowledgeSearchError(
@@ -2427,6 +2415,8 @@ def _prepare_dense_query(
                 "rebuild_required": True,
             },
         )
+    require_vector_deployment(requested.vector_deployment, snapshot.embedding_deployment)
+    embedder = backend.embedding_factory(retrieval)
     if embedder.provider_id != requested.provider:
         raise KnowledgeSearchError(
             "configured embedding provider is not supported by Solr dense retrieval",

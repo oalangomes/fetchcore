@@ -95,6 +95,11 @@ class QdrantOperationalIndex:
                 )
             raise
 
+        if snapshot.embedding_deployment != self.store.embedding_deployment:
+            return QdrantObservation(
+                "rebuild_required", "incompatible", "embedding_deployment_changed",
+                snapshot, projection_compatible=True,
+            )
         if snapshot.indexing_fingerprint != self.runtime.fingerprint:
             return QdrantObservation(
                 "rebuild_required",
