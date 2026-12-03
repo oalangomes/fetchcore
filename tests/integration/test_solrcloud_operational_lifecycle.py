@@ -512,3 +512,158 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
         for collection in sorted(created):
             if collection in {seed, lock_name, clean_collection} or collection.startswith(generation_prefix):
                 api.delete_collection(collection)
+
+
+@pytest.mark.skipif(
+    "FETCHCORE_DOCUMENT_CACHE_SMOKE_OLLAMA_URL" not in os.environ,
+    reason="requires an explicitly configured disposable Ollama provider",
+)
+def test_live_solrcloud_hybrid_document_embedding_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fetchcore.adapters.embedding.ollama.provider import OllamaEmbeddingProvider
+    from fetchcore.adapters.retrieval.solr.backend import SOLR_VECTOR_FIELD
+    from fetchcore.application.composition import EmbeddingProviderRegistry
+    from fetchcore.application.indexing import build_index_context
+    from fetchcore.retrieval.config import RetrievalConfig
+
+    class MeasuredOllama(OllamaEmbeddingProvider):
+        def __init__(self) -> None:
+            super().__init__(
+                url=os.environ["FETCHCORE_DOCUMENT_CACHE_SMOKE_OLLAMA_URL"],
+                model=os.environ.get("FETCHCORE_DOCUMENT_CACHE_SMOKE_MODEL", "embeddinggemma"),
+            )
+            self.inputs = 0
+
+        def embed(self, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+            self.inputs += len(texts)
+            return super().embed(texts)
+
+    root = tmp_path / "source"
+    root.mkdir()
+    subprocess.run(["git", "init", "-b", "main", str(root)], check=True)
+    source = root / "health.py"
+    source.write_text("def readiness_probe():\n    return 'ready'\n")
+    (root / "version.py").write_text("version = 1\n")
+    original = _commit(root, "seed smoke fixture")
+    token = uuid4().hex[:10]
+    alias = f"fc-cache-{token}"
+    seed = f"{alias}-seed"
+    repository = f"smoke/{token}"
+    settings: dict[str, object] = {
+        "url": os.environ["FETCHCORE_SOLR_CLOUD_LIFECYCLE_URL"],
+        "collection": alias, "deployment_mode": "solrcloud",
+        "configset": os.environ.get(
+            "FETCHCORE_SOLR_CLOUD_LIFECYCLE_CONFIGSET", "fetchcore-projection-v3",
+        ),
+    }
+    api = UrllibSolrCloudCollectionsApi(SolrSettings.from_mapping(settings))
+    before = set(api.list_collections())
+    assert alias not in api.list_aliases()
+    provider = MeasuredOllama()
+    retrieval = RetrievalConfig.from_mapping({
+        "dense": {"enabled": True, "embedding": {
+            "model": provider.model_id,
+            "dimensions": 768,
+            "document_cache_directory": str(tmp_path / "document-vectors"),
+            "document_cache_deployment": os.environ["FETCHCORE_DOCUMENT_CACHE_SMOKE_DEPLOYMENT"],
+        }},
+        "hybrid": {"enabled": True},
+    })
+
+    def driver(revision: str, embedder: MeasuredOllama) -> SolrCloudOperationalIndex:
+        context = build_index_context(
+            workspace=root, repository=repository, branch="main", revision=revision,
+            backend="solr", backend_settings=settings, retrieval=retrieval,
+            providers=EmbeddingProviderRegistry(factories={
+                "ollama": lambda config, options: embedder,
+            }),
+        )
+        assert isinstance(context.driver, SolrCloudOperationalIndex)
+        return context.driver
+
+    def telemetry(result: dict[str, object]) -> dict[str, object]:
+        execution = result["execution"]
+        assert isinstance(execution, dict)
+        report = execution["telemetry"]
+        assert isinstance(report, dict)
+        return report
+
+    def indexed_vectors(store: SolrIndexStore) -> dict[object, object]:
+        return {
+            record["id"]: record[SOLR_VECTOR_FIELD]
+            for record in store._load_projection_records(repository)
+            if record.get("record_kind") == "knowledge"
+        }
+
+    try:
+        api.create_collection(seed, str(settings["configset"]))
+        api.set_alias(alias, seed)
+        initial = driver(original, provider)
+        cold = telemetry(initial.run("rebuild"))
+        assert cold["embedding_vectors_generated"] == provider.inputs >= 2
+        assert cold["embedding_cache_hits"] == 0
+        assert telemetry(initial.run("sync"))["embedding_vectors_generated"] == 0
+        source.write_text("def readiness_probe():\n    return 'healthy'\n")
+        changed = _commit(root, "update smoke fixture")
+        updated = driver(changed, provider)
+        delta = telemetry(updated.run("sync"))
+        assert delta["embedding_vectors_generated"] == 1
+        previous = api.list_aliases()[alias]
+        active = updated.store.load_snapshot(repository)
+        records = updated.store.load_documents(repository)
+        active_vectors = indexed_vectors(updated.store)
+
+        restarted = MeasuredOllama()
+        warm = driver(changed, restarted)
+        inspect_generation = SolrCloudGenerationManager._inspect_generation
+
+        def fail_promoted_generation(
+            manager: SolrCloudGenerationManager, collection: str, selected_repository: str,
+        ) -> SolrCloudGeneration:
+            generation = inspect_generation(manager, collection, selected_repository)
+            if collection == alias and api.list_aliases()[alias] != previous:
+                raise RuntimeError("injected failure after warm generation promotion")
+            return generation
+
+        with monkeypatch.context() as failure:
+            failure.setattr(SolrCloudGenerationManager, "_inspect_generation", fail_promoted_generation)
+            with pytest.raises(KnowledgeSearchError, match="previous generation was restored"):
+                warm.run("rebuild")
+        assert api.list_aliases()[alias] == previous
+        assert warm.store.load_snapshot(repository) == active
+        assert warm.store.load_documents(repository) == records
+        assert indexed_vectors(warm.store) == active_vectors
+        assert restarted.inputs == 0
+
+        report = telemetry(warm.run("rebuild"))
+        assert report["embedding_cache_hits"] == len(records)
+        assert report["embedding_vectors_generated"] == restarted.inputs == 0
+        rebuilt = warm.store.load_documents(repository)
+        expected = warm.runtime.indexer.index(root).documents
+        assert {doc.id: doc.to_mapping() | {"indexed_at": None} for doc in rebuilt} == {
+            doc.id: doc.to_mapping() | {"indexed_at": None} for doc in expected
+        }
+        assert indexed_vectors(warm.store) == active_vectors
+        response = SolrBackend(embedding_factory=lambda _: restarted).search(
+            SearchIntent(canonical_query="readiness_probe"),
+            SearchScope(
+                workspace=root, repository=repository, revision=changed,
+                max_results=5, knowledge_types=(), settings=settings, retrieval=retrieval,
+            ),
+            (),
+        )
+        assert response.metadata["fusion_strategy"] == "rrf"
+        assert any(item.source_ref.endswith("/health.py") and "healthy" in item.content for item in response.results)
+        assert restarted.inputs == 1
+        print(json.dumps({"cold": cold, "delta": delta, "warm": report}, sort_keys=True))
+    finally:
+        if alias in api.list_aliases():
+            api.delete_alias(alias)
+        generation_prefix = "fcg-" + hashlib.sha256(alias.encode()).hexdigest()[:10] + "-"
+        lock_name = (
+            "fetchcore-lock-" + hashlib.sha256(f"{alias}\0{repository}".encode()).hexdigest()[:20]
+        )
+        for collection in set(api.list_collections()) - before:
+            if collection.startswith(generation_prefix) or collection in {seed, lock_name}:
+                api.delete_collection(collection)

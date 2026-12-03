@@ -477,3 +477,98 @@ def test_live_old_generation_reconciles_without_losing_prior(
         assert old_store.transport.get("select", {"q": "*:*", "rows": 0})["response"]["numFound"] == 0
     else:
         raise ValueError("unsupported live reconciliation backend")
+
+
+def test_live_qdrant_rebuilds_an_incompatible_embedding_deployment(tmp_path: Path) -> None:
+    if os.environ["FETCHCORE_LIVE_RECONCILE_BACKEND"] != "qdrant":
+        pytest.skip("requires disposable Qdrant")
+    from fetchcore.adapters.retrieval.qdrant.backend import QdrantVectorBackend
+    from fetchcore.retrieval.contracts import SearchIntent, SearchScope
+    from fetchcore.retrieval.document_embeddings import DocumentEmbeddingCache
+
+    class AxisEmbedder(DeterministicEmbedder):
+        provider_id = "ollama"
+        document_cache_fingerprint = "fixture-axis-v1"
+
+        def __init__(self, axis: int) -> None:
+            super().__init__()
+            self.axis = axis
+
+        def embed(self, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+            self.vectors += len(texts)
+            return tuple(tuple(float(i == self.axis) for i in range(4)) for _ in texts)
+
+    repository = "embedding-deployment/" + uuid4().hex[:10]
+    settings = QdrantVectorSettings.from_mapping({
+        "url": os.environ["FETCHCORE_QDRANT_URL"],
+        "collection": "fetchcore-deployment-" + uuid4().hex[:10],
+        "embedding_model": "sha256-4", "vector_dimensions": 4,
+    })
+    transport = UrllibQdrantTransport(settings)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    runtime = _source(workspace, repository)
+    pin_a, pin_b = ("sha256:" + label * 64 for label in ("a", "b"))
+    a, b = AxisEmbedder(0), AxisEmbedder(1)
+
+    def driver(pin: str, provider: AxisEmbedder, selected=runtime) -> QdrantOperationalIndex:
+        cache = DocumentEmbeddingCache(tmp_path / "vectors", source_scope=repository, deployment_identity=pin)
+        store = QdrantVectorIndexStore(
+            transport, settings, provider, clock=lambda: datetime.now(UTC).isoformat(),
+            embedding_deployment=pin, document_embedding_cache=cache,
+        )
+        return QdrantOperationalIndex(store, selected)
+
+    first = driver(pin_a, a)
+    try:
+        source = runtime.indexer.index(workspace)
+        original = first.store.full_rebuild(source)
+        first.store.full_rebuild(source)
+        assert a.vectors == len(source.documents)
+        (workspace / "target.py").write_text("def exact_symbol():\n    return 23\n")
+        current = prepare_repository_index_runtime(workspace, repository=repository, branch=None, revision=None)
+        compatible = driver(pin_a, a, current)
+        delta = current.indexer.index(workspace, previous_documents=compatible.store.load_documents(repository))
+        assert compatible.store.incremental_sync(delta).telemetry.to_mapping()[
+            "embedding_vectors_reused_from_projection"
+        ] > 0
+        snapshot_a = compatible.store.load_snapshot(repository)
+
+        changed = driver(pin_b, b, current)
+        for operation in ("plan", "status"):
+            assert changed.run(operation)["reason"] == "embedding_deployment_changed"
+        with pytest.raises(KnowledgeSearchError, match="Explicit Qdrant rebuild required"):
+            changed.run("sync")
+        with pytest.raises(KnowledgeSearchError, match="explicit rebuild required"):
+            changed.store.reconcile_projection(delta, expected_snapshot=snapshot_a)
+        assert changed.store.load_snapshot(repository) == snapshot_a
+
+        retrieval = RetrievalConfig.from_mapping({
+            "dense": {"enabled": True, "embedding": {
+                "provider": "ollama", "model": "sha256-4", "dimensions": 4, "deployment_identity": pin_b,
+            }},
+        })
+        backend = QdrantVectorBackend(embedding_factory=lambda settings, embedding: b)
+        scope = SearchScope(
+            workspace=workspace, repository=repository, revision=None,
+            knowledge_types=(), max_results=5, retrieval=retrieval,
+            settings={"url": settings.url, "collection": settings.collection,
+                      "embedding_model": "sha256-4", "vector_dimensions": 4},
+        )
+        with pytest.raises(KnowledgeSearchError) as stale:
+            backend.search(SearchIntent(canonical_query="exact_symbol"), scope, ())
+        assert stale.value.category == "index_stale"
+        assert b.vectors == 0
+        rebuilt = changed.store.full_rebuild(current.indexer.index(workspace))
+        assert rebuilt.snapshot.embedding_deployment == pin_b
+        assert b.vectors == rebuilt.snapshot.document_count
+        assert rebuilt.snapshot.active_collection != original.snapshot.active_collection
+        assert rebuilt.snapshot.active_collection is not None
+        points = tuple(changed.store._scroll_points(
+            rebuilt.snapshot.active_collection, repository, with_vector=True,
+        ))
+        assert len(points) == rebuilt.snapshot.document_count
+        assert all(point["vector"][""] == [0.0, 1.0, 0.0, 0.0] for point in points)
+        assert backend.search(SearchIntent(canonical_query="exact_symbol"), scope, ()).results
+    finally:
+        first.store.reset(repository)

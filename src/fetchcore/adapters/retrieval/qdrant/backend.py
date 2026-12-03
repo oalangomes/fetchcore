@@ -22,12 +22,15 @@ from fetchcore.retrieval.translation import validate_intent_translation, transla
 from fetchcore.retrieval.signals import QuerySignal
 from fetchcore.retrieval.evidence import EvidenceObservation, QueryMatchEvidence
 from fetchcore.retrieval.config import EmbeddingConfig
+from fetchcore.retrieval.document_embeddings import DocumentEmbeddingCache, embed_document_batch
 from fetchcore.retrieval.embedding import (
     VECTOR_EMBEDDING_SERIALIZATION_VERSION,
     EmbeddingProvider,
     ProjectionEmbeddingMode,
     ProjectionV3EmbeddingSerializer,
     validate_vector_dimensions as _validate_vector_dimensions,
+    read_vector_deployment,
+    require_vector_deployment,
 )
 from fetchcore.retrieval.fusion import (
     DEFAULT_RRF_K,
@@ -78,6 +81,7 @@ from fetchcore.application.index_store import (
 )
 from fetchcore.retrieval import RetrievalBackendCapabilities
 from fetchcore.telemetry import (
+    IndexEmbeddingTelemetry,
     IndexSyncTelemetry,
     RetrievalStageTelemetry,
     RetrievalTelemetry,
@@ -296,6 +300,8 @@ class QdrantVectorSnapshot:
     structural_coverage: str | None = None
     active_collection: str | None = field(default=None, compare=False, repr=False)
 
+    embedding_deployment: str | None = None
+
     @property
     def point_id(self) -> str:
         """Return the deterministic persisted snapshot point identifier."""
@@ -305,6 +311,8 @@ class QdrantVectorSnapshot:
         """Return a stable mapping representation of this value."""
         return {
             "id": self.point_id,
+            **({"embedding_deployment": self.embedding_deployment}
+               if self.embedding_deployment is not None else {}),
             "record_kind": "snapshot",
             "repository": self.repository,
             "branch": self.branch,
@@ -334,6 +342,9 @@ class QdrantVectorSnapshot:
         """Build the value from a mapping while validating its public contract."""
         try:
             return cls(
+                embedding_deployment=read_vector_deployment(
+                    value.get("embedding_deployment"),
+                ),
                 repository=str(value["repository"]),
                 branch=None if value.get("branch") is None else str(value["branch"]),
                 revision=str(value["snapshot_revision"]),
@@ -461,12 +472,18 @@ class QdrantVectorIndexStore:
         embedder: EmbeddingProvider,
         *,
         clock: Callable[[], str],
+        embedding_deployment: str | None = None,
+        document_embedding_cache: DocumentEmbeddingCache | None = None,
         timer: Callable[[], float] = time.monotonic,
     ) -> None:
         """Initialize QdrantVectorIndexStore with its explicit dependencies."""
         self.transport = transport
         self.settings = settings
         self.embedder = embedder
+        self.embedding_deployment = embedding_deployment
+        if document_embedding_cache is not None:
+            document_embedding_cache.require_deployment(self.embedding_deployment)
+        self.document_embedding_cache = document_embedding_cache
         self.compiler = ProjectionV3Compiler(settings.projection_version)
         self.reader = ProjectionV3CanonicalDocumentReader(settings.projection_version)
         self.serializer = ProjectionV3EmbeddingSerializer(
@@ -742,6 +759,8 @@ class QdrantVectorIndexStore:
 
     def embedding_snapshot_matches(self, snapshot: QdrantVectorSnapshot) -> bool:
         """Return whether persisted vectors match the configured provider contract."""
+        if self.embedding_deployment != snapshot.embedding_deployment:
+            return False
         return (
             snapshot.embedding_provider == self.embedder.provider_id
             and snapshot.embedding_model == self.embedder.model_id
@@ -1166,17 +1185,14 @@ class QdrantVectorIndexStore:
         started = self.timer()
         first_documents = result.documents[: self.settings.batch_size]
         first_records = tuple(self.compiler.compile(item) for item in first_documents)
-        embedding_started = self.timer()
-        first_vectors = self.embedder.embed(
-            tuple(self.serializer.serialize_record(item) for item in first_records)
+        embedding = IndexEmbeddingTelemetry()
+        first_vectors = embed_document_batch(
+            tuple(self.serializer.serialize_record(item) for item in first_records),
+            provider=self.embedder, dimensions=self.settings.vector_dimensions,
+            serializer=self.serializer, repository=result.repository,
+            timer=self.timer, metrics=embedding, cache=self.document_embedding_cache,
         )
-        first_embedding_ms = elapsed_ms(embedding_started, self.timer())
-        if len(first_vectors) != len(first_records):
-            raise KnowledgeSearchError(
-                "embedding provider returned an incomplete batch",
-                category="embedding_failed",
-            )
-        first_dimensions = _validate_vector_dimensions(first_vectors)
+        first_dimensions = len(first_vectors[0])
         self._validate_configured_dimensions(first_dimensions)
         lock_started = self.timer()
         with self._writer_lock(result.repository):
@@ -1186,7 +1202,7 @@ class QdrantVectorIndexStore:
                 started=started,
                 first_records=first_records,
                 first_vectors=first_vectors,
-                first_embedding_ms=first_embedding_ms,
+                embedding=embedding,
                 first_dimensions=first_dimensions,
                 lock_wait_ms=lock_wait_ms,
             )
@@ -1198,7 +1214,7 @@ class QdrantVectorIndexStore:
         started: float,
         first_records: tuple[ProjectedKnowledgeRecord, ...],
         first_vectors: tuple[tuple[float, ...], ...],
-        first_embedding_ms: int,
+        embedding: IndexEmbeddingTelemetry,
         first_dimensions: int,
         lock_wait_ms: int,
     ) -> QdrantVectorIndexSyncResult:
@@ -1221,9 +1237,6 @@ class QdrantVectorIndexStore:
 
         dimensions: int | None = None
         inserted = 0
-        embedding_requests = 1
-        embedding_vectors = len(first_vectors)
-        embedding_duration_ms = first_embedding_ms
         alias_switched = False
         staging_attempted = False
         collection_creation_ms = 0
@@ -1239,19 +1252,13 @@ class QdrantVectorIndexStore:
                     observed_dimensions = first_dimensions
                 else:
                     records = tuple(self.compiler.compile(item) for item in document_batch)
-                    embedding_started = self.timer()
-                    vectors = self.embedder.embed(
-                        tuple(self.serializer.serialize_record(item) for item in records)
+                    vectors = embed_document_batch(
+                        tuple(self.serializer.serialize_record(item) for item in records),
+                        provider=self.embedder, dimensions=first_dimensions,
+                        serializer=self.serializer, repository=result.repository,
+                        timer=self.timer, metrics=embedding, cache=self.document_embedding_cache,
                     )
-                    embedding_duration_ms += elapsed_ms(embedding_started, self.timer())
-                    embedding_requests += 1
-                    embedding_vectors += len(vectors)
-                    if len(vectors) != len(records):
-                        raise KnowledgeSearchError(
-                            "embedding provider returned an incomplete batch",
-                            category="embedding_failed",
-                        )
-                    observed_dimensions = _validate_vector_dimensions(vectors)
+                    observed_dimensions = len(vectors[0])
                 if dimensions is None:
                     dimensions = observed_dimensions
                     self._validate_configured_dimensions(dimensions)
@@ -1367,13 +1374,10 @@ class QdrantVectorIndexStore:
             raise
 
         duration_ms = elapsed_ms(started, self.timer())
-        telemetry = IndexSyncTelemetry(
+        telemetry = embedding.sync(
             duration_ms=duration_ms,
             backend_writes=inserted + 1,
             backend_deletes=0,
-            embedding_requests=embedding_requests,
-            embedding_vectors=embedding_vectors,
-            embedding_duration_ms=embedding_duration_ms,
         )
         return QdrantVectorIndexSyncResult(
             mode="full_rebuild",
@@ -1381,12 +1385,13 @@ class QdrantVectorIndexStore:
             added=inserted,
             duration_ms=duration_ms,
             telemetry=telemetry,
+            embedding_vectors_reused=embedding.inputs - embedding.generated,
             unchanged=0,
             collection_creations=2,
             collection_deletions=1,
             alias_promotions=1,
             stage_durations_ms=(
-                ("embedding", embedding_duration_ms),
+                ("embedding", telemetry.embedding_duration_ms),
                 ("writer_lock_wait", lock_wait_ms),
                 ("collection_creation", collection_creation_ms),
                 ("point_writes", point_write_ms),
@@ -1627,42 +1632,25 @@ class QdrantVectorIndexStore:
                     expected_dimensions=snapshot.vector_dimensions,
                 )
 
-        embedding_texts: dict[str, str] = {}
-        for document_id in changed_ids:
-            text = current_texts[document_id]
-            if text not in reusable_vectors:
-                embedding_texts.setdefault(text, text)
+        pending = tuple(
+            current_texts[document_id] for document_id in sorted(changed_ids)
+            if current_texts[document_id] not in reusable_vectors
+        )
+        # Preserve the existing generation-wide deduplication of changed inputs.
+        embedding_texts = tuple(dict.fromkeys(pending))
+        embedding = IndexEmbeddingTelemetry(
+            inputs=len(result.documents) - len(embedding_texts),
+            persisted_reused=len(result.documents) - len(pending),
+            batch_deduplicated=len(pending) - len(embedding_texts),
+        )
         generated_vectors: dict[str, tuple[float, ...]] = {}
-        embedding_requests = 0
-        embedding_vectors = 0
-        embedding_duration_ms = 0
-        for text_batch in _batches(
-            tuple(embedding_texts),
-            self.settings.batch_size,
-        ):
-            embedding_started = self.timer()
-            vectors = self.embedder.embed(text_batch)
-            embedding_duration_ms += elapsed_ms(embedding_started, self.timer())
-            embedding_requests += 1
-            if len(vectors) != len(text_batch):
-                raise KnowledgeSearchError(
-                    "embedding provider returned an incomplete incremental batch",
-                    category="embedding_failed",
-                )
-            observed_dimensions = _validate_vector_dimensions(vectors)
-            if observed_dimensions != snapshot.vector_dimensions:
-                raise KnowledgeSearchError(
-                    "Qdrant incremental embedding dimensions changed",
-                    category="schema_mismatch",
-                    metadata={
-                        "expected_dimensions": snapshot.vector_dimensions,
-                        "actual_dimensions": observed_dimensions,
-                        "rebuild_required": True,
-                    },
-                )
-            for text, vector in zip(text_batch, vectors, strict=True):
-                generated_vectors[text] = vector
-            embedding_vectors += len(vectors)
+        for text_batch in _batches(embedding_texts, self.settings.batch_size):
+            vectors = embed_document_batch(
+                text_batch, provider=self.embedder, dimensions=snapshot.vector_dimensions,
+                serializer=self.serializer, repository=result.repository,
+                timer=self.timer, metrics=embedding, cache=self.document_embedding_cache,
+            )
+            generated_vectors.update(zip(text_batch, vectors, strict=True))
 
         indexed_at = self.clock()
         next_snapshot = self._snapshot(
@@ -1892,13 +1880,10 @@ class QdrantVectorIndexStore:
 
         published = replace(next_snapshot, active_collection=concrete)
         duration_ms = elapsed_ms(started, self.timer())
-        telemetry = IndexSyncTelemetry(
+        telemetry = embedding.sync(
             duration_ms=duration_ms,
             backend_writes=copied_points + upserted_points + 1,
             backend_deletes=deleted_points,
-            embedding_requests=embedding_requests,
-            embedding_vectors=embedding_vectors,
-            embedding_duration_ms=embedding_duration_ms,
         )
         return QdrantVectorIndexSyncResult(
             mode="incremental",
@@ -1909,13 +1894,13 @@ class QdrantVectorIndexStore:
             unchanged=len(unchanged_ids),
             duration_ms=duration_ms,
             telemetry=telemetry,
-            embedding_vectors_reused=len(result.documents) - embedding_vectors,
+            embedding_vectors_reused=embedding.inputs - embedding.generated,
             collection_creations=2,
             collection_deletions=1,
             alias_promotions=1,
             stage_durations_ms=(
-                ("planning", max(0, elapsed_ms(started, lock_started) - embedding_duration_ms)),
-                ("embedding", embedding_duration_ms),
+                ("planning", max(0, elapsed_ms(started, lock_started) - telemetry.embedding_duration_ms)),
+                ("embedding", telemetry.embedding_duration_ms),
                 ("writer_lock_wait", lock_wait_ms),
                 ("collection_creation", collection_creation_ms),
                 ("generation_copy", copy_ms),
@@ -1936,6 +1921,7 @@ class QdrantVectorIndexStore:
         indexed_at: str,
     ) -> QdrantVectorSnapshot:
         return QdrantVectorSnapshot(
+            embedding_deployment=self.embedding_deployment,
             repository=result.repository,
             branch=result.branch,
             revision=result.revision,
@@ -2499,6 +2485,10 @@ class QdrantVectorBackend:
                     "snapshot_revision": snapshot.revision,
                 },
             )
+        require_vector_deployment(
+            None if scope.retrieval is None else scope.retrieval.dense.embedding.vector_deployment,
+            snapshot.embedding_deployment,
+        )
         embedding_started = self.timer()
         query_text = store.serializer.serialize_query(intent)
         vectors = embedder.embed((query_text,))

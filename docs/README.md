@@ -43,6 +43,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Explore benchmarks, acquisition tests and studies | [Experiment convention](benchmarks/protocol.md), [baseline v1 protocol](benchmarks/baseline-v1.md), [Markdown acceptance test](../tests/acceptance/acquisition/markdown/README.md), [Local-relations acceptance test](../tests/acceptance/acquisition/local-relations/README.md), [SearchIntent v2 experiment](benchmarks/search-intent-v2.md), and [repository-learning consumer study](../studies/repository-learning/STUDY.md) |
 | Review bounded structural lookup cost | [Structural lookup acquisition check](benchmarks/structural-lookup-2026-11-07.md) |
 | Verify incremental canonical indexing | [M1 OpenAPI baseline](benchmarks/incremental-canonical-m1.md) and [M2/M3 equivalence and resolver measurements](benchmarks/incremental-canonical-m2-m3.md) |
+| Verify document embedding reuse | [Controlled lifecycle comparison](benchmarks/document-embedding-reuse.md) |
 | Review the semantic digest follow-up | [Canonical corpus integrity](architecture/semantic-corpus-integrity.md) |
 | Understand a durable decision | [ADR index](adr/README.md) |
 | Understand the official retrieval backend policy | [Solr backend ADR](adr/ADR-0006-solr-official-backend.md) and [adapter architecture](architecture/adapters-and-composition.md) |
