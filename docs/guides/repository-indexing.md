@@ -255,31 +255,56 @@ when writers target different repositories. Execution rechecks snapshot
 compatibility and disables the synchronizer's implicit rebuild policy.
 
 `status` reports `current`, `stale`, `absent`, `incompatible`, or `unknown`.
-`current` requires compatible persisted state plus a clean same-revision Git delta,
-not mere presence of a workspace/mirror. Unknown local revisions remain unknown.
-Cheap status also reports unknown for dirty same-HEAD workspaces: Git differences
-from HEAD alone do not prove differences from indexed content. Plan performs the
-canonical comparison and can prove `canonical_noop` for already-indexed dirty
-content. Dirty workspaces follow the existing Git delta/content-checksum contract;
-a matching HEAD alone does not imply no-op or an immutable workspace snapshot.
+With a bound source revision, `index status`, `index plan`, and `index sync` use
+canonical comparison to establish a no-op in Solr, OpenSearch and Qdrant. Snapshot
+compatibility, matching repository/branch/revision and complete acquisition are
+required. If a sync observed dirty files, restoring those files at the same HEAD
+can require a new publication. An incomplete scan reports `unsafe_snapshot` and
+sync refuses publication. An unbound requested revision leaves status unknown.
+Runtime readiness still checks service and snapshot compatibility separately from
+the workspace comparison in explicit index status.
 
 `plan` modes are `initial`, `incremental`, `noop`, and `rebuild_required`. A full
 canonical **scan** may be necessary for document changes or unavailable Git history;
 it remains distinct from full projection **replacement**. The existing runtime
-reports that discovery reason and applies a canonical document diff. No-op sync
-performs zero backend writes, including snapshot writes.
+reports that discovery reason and applies a canonical document diff. A no-op sync
+leaves knowledge and snapshot records untouched.
 
-### Exact Git delta paths
+### Canonical text deltas
 
-Git delta extraction scans the exact changed repository-relative paths admitted by
-the existing include/exclude policy. Include patterns retain their normal basename
-matching semantics for full scans; they are not used as a substitute for exact
-delta paths. Changing a root `README.md` must not re-extract an unchanged nested
-`docs/README.md` and append it to the retained corpus. Unchanged documents retain
-their source provenance; backend snapshot validation still rejects duplicate IDs.
-This correction changes neither persisted identities nor indexing fingerprints.
+The generic Git delta uses the configured indexer and scans the current text
+corpus with the same path admission, sanitization and byte/file limits as a
+rebuild. It reuses prior chunks when the exact repository-relative path is still
+admitted and its raw source checksum matches. Editing a root `README.md` leaves
+the chunks and observation provenance of an unchanged `docs/README.md` intact.
+The import-bound resolver recomputes relations over the assembled corpus before
+the canonical diff. An incomplete acquisition blocks publication.
 
-A controlled read-only reproduction of the failed
+An enabled binary document policy or an extension with corpus-wide dependencies
+uses the full indexing pipeline. Standalone OpenAPI/Swagger retains its bounded
+source-local optimization. Incompatible Git history also uses a full scan.
+### Migrate a snapshot to indexing contract v30
+
+1. Run `fetchcore index plan <repo>` against the intended backend, source and revision.
+   An older indexing fingerprint reports `rebuild_required` with reason
+   `indexing_contract_changed`. A normal sync refuses that transition.
+2. Run `fetchcore index rebuild <repo>` after authorizing that target. Managed
+   backends validate a separate generation before activating it. Use a disposable
+   repository binding and collection for rehearsals.
+3. Check `fetchcore readiness --json` with the same serving configuration. Confirm
+   the expected indexing fingerprint and revision, then verify a search or a
+   structural lookup through the serving interface.
+4. If GraphProjection is enabled, publish it for the new active knowledge generation
+   and check graph status. The previous graph binding becomes unavailable after
+   knowledge promotion while lexical retrieval continues through the knowledge alias.
+
+Lexical rebuilds use no embedding provider. An explicit vector rebuild regenerates
+vectors through the configured provider. The existing Qdrant reconciliation path
+can retain proven compatible vectors while rewriting derived payloads. Cache reuse
+across rebuilds by serialized input remains tracked in #37. Document IDs and the
+Projection v3 schema retain their definitions. [Equivalence and measurements](../benchmarks/incremental-canonical-m2-m3.md)
+
+A historical read-only reproduction of the failed
 [OPERATIONAL Qdrant run](https://github.com/oalangomes/fetchcore/actions/runs/40044231851)
 used source revision `d5ac384bed6a4478c89002cd318c5ee918376bea` and the compatible
 5,188-document snapshot at `487cbb5bdac3d4e5dcb1c8797dee7fe13606ea0c`.
@@ -333,9 +358,12 @@ contract. The optional `stage_timings_ms` fields appear in registered
 Measurements are monotonic integer milliseconds and **only present when that
 phase executed and completed successfully**. Zero is a rounded measurement,
 not an invented unmeasured duration; absent means not executed or unmeasured.
-A same-revision fast no-op generally observes a snapshot but skips loading the
-entire corpus and skips persistence. The existing `execution.duration_ms` is
-the adapter's storage measurement; it need not equal `persistence_call_ms`.
+Solr plan and sync compare the acquired corpus with the active records before
+returning a no-op. This catches restoration of clean files after a sync recorded
+dirty files at the same Git revision. When the active corpus matches a clean
+same-revision workspace, SolrCloud skips the generation copy and publication.
+`execution.duration_ms` measures
+storage work, with the adapter call measured separately by `persistence_call_ms`.
 These phase spans do **not** add up to the total CLI/CI time: repository
 materialization, schema validation, repeated status/readiness checks, Git delta
 (which has its own measured discovery fields), startup and result rendering

@@ -12,6 +12,7 @@ from pathlib import Path
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from fetchcore.projection import corpus_checksum
 from fetchcore.repository.indexing import (
     KnowledgeDocument,
     RepositoryIndexer,
@@ -65,6 +66,24 @@ class IndexSnapshot(Protocol):
 
     @property
     def status(self) -> str: ...
+
+
+def complete_corpus_observation(result: RepositoryIndexResult) -> bool:
+    return result.changes.removal_detection_complete and result.telemetry.scan_traversal_complete
+
+
+def can_skip_publication(snapshot: IndexSnapshot, result: RepositoryIndexResult) -> bool:
+    """Check the corpus as well as Git identity, which can label dirty observations."""
+    changes = result.changes
+    return (
+        snapshot.repository == result.repository
+        and snapshot.revision == result.revision
+        and snapshot.branch == result.branch
+        and snapshot.document_count == len(result.documents)
+        and complete_corpus_observation(result)
+        and not (changes.added or changes.updated or changes.removed)
+        and snapshot.corpus_checksum == corpus_checksum(result.documents)
+    )
 
 
 class IndexSyncResult(Protocol):

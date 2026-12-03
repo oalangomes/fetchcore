@@ -646,6 +646,18 @@ class RepositoryIndexer:
         """Optionally reuse facts from an already verified compatible snapshot."""
         return None
 
+    def requires_full_scan_for_paths(
+        self, changed_paths: Sequence[str], removed_paths: Sequence[str] = (),
+    ) -> bool:
+        """Use the public indexing pipeline when it has custom corpus behavior."""
+        return type(self).index is not RepositoryIndexer.index
+
+    def resolve_delta_corpus(
+        self, documents: tuple[KnowledgeDocument, ...],
+    ) -> tuple[KnowledgeDocument, ...]:
+        """Finalize a safely assembled text corpus using the configured resolver."""
+        return documents
+
     def _index(
         self,
         workspace: Path,
@@ -653,6 +665,7 @@ class RepositoryIndexer:
         previous_documents: Iterable[KnowledgeDocument] = (),
         selected_paths: tuple[str, ...] | None = None,
         reuse_source: Callable[[SafeSource], tuple[KnowledgeDocument, ...] | None] | None = None,
+        refresh_reused_observation: bool = True,
     ) -> RepositoryIndexResult:
         """Share canonical extraction for full scans and exact Git delta paths."""
 
@@ -692,6 +705,9 @@ class RepositoryIndexer:
                     revision=revision,
                     indexed_at=indexed_at,
                 ))
+                continue
+            if not refresh_reused_observation:
+                indexed_documents.extend(retained)
                 continue
             indexed_documents.extend(
                 replace(

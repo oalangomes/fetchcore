@@ -11,7 +11,9 @@ from fetchcore.adapters.retrieval.qdrant.backend import (
     QdrantVectorIndexSyncResult,
     QdrantVectorSnapshot,
 )
-from fetchcore.application.index_store import RepositoryIndexRuntimeView
+from fetchcore.application.index_store import (
+    RepositoryIndexRuntimeView, can_skip_publication, complete_corpus_observation,
+)
 from fetchcore.projection import corpus_checksum
 from fetchcore.repository.incremental import (
     GitDeltaPlan,
@@ -163,10 +165,10 @@ class QdrantOperationalIndex:
             "snapshot": None if snapshot is None else _snapshot_identity(snapshot),
             "fingerprints": _fingerprints(snapshot, self.runtime.fingerprint),
         }
-        if operation == "status":
-            return result
-        if operation == "plan":
-            if observation.mode == "rebuild_required":
+        if operation in {"plan", "status"}:
+            if observation.mode == "rebuild_required" or (
+                operation == "status" and (snapshot is None or self.runtime.revision is None)
+            ):
                 return result
             started = self.timer()
             previous = self._load_previous(snapshot)
@@ -178,23 +180,20 @@ class QdrantOperationalIndex:
             indexed, discovery = self._index_changed(previous, snapshot)
             phase = "canonical_full_index_ms" if snapshot is None else "canonical_delta_index_ms"
             stage_timings_ms[phase] = elapsed_ms(started, self.timer())
+            if operation == "plan":
+                result["discovery"] = _discovery(discovery, include_timings=True)
             changes = indexed.changes
-            same = (
-                not (changes.added or changes.updated or changes.removed)
-                and (
-                    snapshot is None
-                    or (
-                        snapshot.revision == indexed.revision
-                        and snapshot.branch == indexed.branch
-                        and snapshot.corpus_checksum == corpus_checksum(indexed.documents)
-                    )
-                )
-            )
-            if snapshot is not None and same:
+            if snapshot is not None and can_skip_publication(snapshot, indexed):
+                self._require_same_snapshot(snapshot)
                 result.update(mode="noop", currentness="current", reason="canonical_noop")
+            elif not complete_corpus_observation(indexed):
+                result.update(currentness="unknown", reason="unsafe_snapshot")
+                if snapshot is not None:
+                    result["mode"] = "incremental"
             elif snapshot is not None:
-                result.update(mode="incremental", currentness="stale")
-            result["discovery"] = _discovery(discovery, include_timings=True)
+                result.update(mode="incremental", currentness="stale", reason="canonical_changes")
+            if operation == "status":
+                return result
             result["stage_timings_ms"] = IndexStageTelemetry.from_mapping(
                 stage_timings_ms,
             ).to_mapping()
@@ -226,41 +225,34 @@ class QdrantOperationalIndex:
                 previous_revision=snapshot.revision,
                 current_revision=self.runtime.revision,
             )
-            if observation.mode == "noop":
+            started = self.timer()
+            previous = self._load_previous(snapshot)
+            stage_timings_ms["previous_documents_load_ms"] = elapsed_ms(
+                started, self.timer(),
+            )
+            started = self.timer()
+            indexed, discovery = self._index_changed(previous, snapshot, discovery)
+            stage_timings_ms["canonical_delta_index_ms"] = elapsed_ms(
+                started, self.timer(),
+            )
+            if indexed.repository != snapshot.repository:
+                raise KnowledgeSearchError(
+                    "Qdrant repository binding changed",
+                    category="snapshot_revision_mismatch",
+                )
+            if can_skip_publication(snapshot, indexed):
                 self._require_same_snapshot(snapshot)
                 storage = QdrantVectorIndexSyncResult(
-                    "noop",
-                    snapshot,
-                    0,
-                    0,
+                    "noop", snapshot, 0, 0,
                     telemetry=IndexSyncTelemetry(0, 0, 0),
                     unchanged=snapshot.document_count,
                 )
-                noop = True
             else:
                 started = self.timer()
-                previous = self._load_previous(snapshot)
-                stage_timings_ms["previous_documents_load_ms"] = elapsed_ms(
-                    started, self.timer(),
-                )
-                started = self.timer()
-                indexed, discovery = self._index_changed(previous, snapshot, discovery)
-                stage_timings_ms["canonical_delta_index_ms"] = elapsed_ms(
-                    started, self.timer(),
-                )
-                if indexed.repository != snapshot.repository:
-                    raise KnowledgeSearchError(
-                        "Qdrant repository binding changed",
-                        category="snapshot_revision_mismatch",
-                    )
-                started = self.timer()
-                storage = self.store.incremental_sync(
-                    indexed,
-                    expected_snapshot=snapshot,
-                )
+                storage = self.store.incremental_sync(indexed, expected_snapshot=snapshot)
                 stage_timings_ms["persistence_call_ms"] = elapsed_ms(started, self.timer())
-                noop = storage.mode == "noop"
-                result["indexing_telemetry"] = indexed.telemetry.to_mapping()
+            noop = storage.mode == "noop"
+            result["indexing_telemetry"] = indexed.telemetry.to_mapping()
             execution = _execution_result(storage)
             execution["noop"] = noop
             execution["stage_timings_ms"] = IndexStageTelemetry.from_mapping(
@@ -270,6 +262,7 @@ class QdrantOperationalIndex:
             result["execution"] = execution
             result["discovery"] = _discovery(discovery, include_timings=True)
             result["mode"] = "noop" if noop else "incremental"
+            result["reason"] = "canonical_noop" if noop else "canonical_changes"
             result["previous_indexed_revision"] = result.pop("indexed_revision")
             result["previous_currentness"] = result.pop("currentness")
             return result
@@ -353,7 +346,6 @@ class QdrantOperationalIndex:
             )
             if delta is not None:
                 prior_by_id = {document.id: document for document in previous}
-                affected_paths = set(plan.changed_paths) | set(plan.removed_paths)
                 current_documents: list[KnowledgeDocument] = []
                 for document in delta.documents:
                     if document.revision == delta.revision:
@@ -366,8 +358,8 @@ class QdrantOperationalIndex:
                         continue
                     prior = prior_by_id.get(document.id)
                     if (
-                        prior != document
-                        or document.path in affected_paths
+                        prior is None
+                        or prior.provenance != document.provenance
                         or document.provenance.revision != document.revision
                     ):
                         raise KnowledgeSearchError(
@@ -386,6 +378,10 @@ class QdrantOperationalIndex:
                     documents=tuple(current_documents),
                     changes=replace(
                         delta.changes,
+                        updated=tuple(
+                            replace(update, document=current_by_id[update.document.id])
+                            for update in delta.changes.updated
+                        ),
                         unchanged=tuple(
                             current_by_id[document.id]
                             for document in delta.changes.unchanged

@@ -1230,7 +1230,9 @@ def test_application_driver_bootstrap_plan_rebuild_sync_and_noop(
     noop = service.run("sync", registered.repository)
     noop_execution = cast(dict[str, object], noop["execution"])
     assert noop_execution["noop"] is True
-    assert set(noop_execution["stage_timings_ms"]) == {"snapshot_load_ms"}
+    assert set(noop_execution["stage_timings_ms"]) == {
+        "snapshot_load_ms", "previous_documents_load_ms", "canonical_delta_index_ms",
+    }
     assert len(transport.writes) == writes_after_rebuild
     assert len(embedding_texts) == embeddings_after_rebuild
 
@@ -1260,6 +1262,14 @@ def test_application_driver_bootstrap_plan_rebuild_sync_and_noop(
     assert no_op_execution["noop"] is True
     assert len(transport.writes) == writes_after_sync
     assert len(embedding_texts) == embeddings_after_sync
+
+    source.write_text("value = 1\n")
+    assert service.run("plan", registered.repository)["mode"] == "incremental"
+    assert service.run("status", registered.repository)["currentness"] == "stale"
+    restored = service.run("sync", registered.repository)
+    assert restored["mode"] == "incremental"
+    assert restored["execution"]["snapshot"]["corpus_checksum"] == rebuild_snapshot["corpus_checksum"]
+    assert service.run("status", registered.repository)["currentness"] == "current"
 
     source.write_text("value = 3\n")
     subprocess.run([*git, "add", "service.py"], check=True)

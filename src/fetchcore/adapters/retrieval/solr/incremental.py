@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from fetchcore.application.index_store import can_skip_publication
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.repository.indexing import (
     KnowledgeDocument, RepositoryIndexResult, RepositoryIndexer,
@@ -113,39 +114,8 @@ class GitAwareSolrSynchronizer:
             previous_revision=snapshot.revision,
             current_revision=current_revision,
         )
-        current_branch = self.indexer.config.branch
-        if (
-            plan.mode == "git-delta"
-            and not plan.changed_paths
-            and not plan.removed_paths
-            and snapshot.revision == plan.current_revision
-            and (current_branch is None or snapshot.branch == current_branch)
-        ):
-            return RepositorySyncOutcome(
-                storage=SolrIndexSyncResult(
-                    mode="incremental",
-                    snapshot=snapshot,
-                    added=0,
-                    updated=0,
-                    deleted=0,
-                    unchanged=len(previous),
-                    duration_ms=0,
-                ),
-                discovery=plan,
-                indexing_duration_ms=0,
-                noop=True,
-            )
-
         started = self.timer()
-        if plan.mode == "git-delta":
-            delta_result = self._index_delta(workspace, previous, plan)
-            if delta_result is None:
-                plan = replace(plan, mode="full-scan", reason="delta_scan_unsafe")
-                result = self.indexer.index(workspace, previous_documents=previous)
-            else:
-                result = delta_result
-        else:
-            result = self.indexer.index(workspace, previous_documents=previous)
+        result, plan = self._index_for_plan(workspace, previous, plan)
 
         if result.repository != snapshot.repository:
             raise KnowledgeSearchError(
@@ -153,6 +123,21 @@ class GitAwareSolrSynchronizer:
                 category="snapshot_revision_mismatch",
             )
         indexing_duration_ms = max(0, round((self.timer() - started) * 1_000))
+        if can_skip_publication(snapshot, result):
+            return RepositorySyncOutcome(
+                storage=SolrIndexSyncResult(
+                    mode="incremental",
+                    snapshot=snapshot,
+                    added=0,
+                    updated=0,
+                    deleted=0,
+                    unchanged=snapshot.document_count,
+                    duration_ms=0,
+                ),
+                discovery=plan,
+                indexing_duration_ms=indexing_duration_ms,
+                noop=True,
+            )
         storage = self.store.incremental_sync(result)
         return RepositorySyncOutcome(
             storage=storage,
@@ -182,6 +167,19 @@ class GitAwareSolrSynchronizer:
             indexing_duration_ms=max(0, round((self.timer() - started) * 1_000)),
         )
 
+    def _index_for_plan(
+        self,
+        workspace: Path,
+        previous: tuple[KnowledgeDocument, ...],
+        plan: GitDeltaPlan,
+    ) -> tuple[RepositoryIndexResult, GitDeltaPlan]:
+        if plan.mode == "git-delta":
+            result = self._index_delta(workspace, previous, plan)
+            if result is not None:
+                return result, plan
+            plan = replace(plan, mode="full-scan", reason="delta_scan_unsafe")
+        return self.indexer.index(workspace, previous_documents=previous), plan
+
     def _index_delta(
         self,
         workspace: Path,
@@ -189,8 +187,6 @@ class GitAwareSolrSynchronizer:
         plan: GitDeltaPlan,
     ) -> RepositoryIndexResult | None:
         return index_repository_delta(self.indexer, workspace, previous, plan)
-
-
 
 # Stable historical import identities for callers that serialize Python classes.
 RepositorySyncOutcome.__module__ = "fetchcore.repository.incremental"
