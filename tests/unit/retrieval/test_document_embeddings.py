@@ -193,3 +193,19 @@ def test_configuration_requires_an_immutable_deployment_digest(tmp_path: Path) -
     assert EmbeddingConfig.from_mapping(settings).to_mapping() == {"provider": "ollama", **settings}
     with pytest.raises(RetrievalConfigurationError):
         EmbeddingConfig.from_mapping({**settings, "document_cache_deployment": "latest"})
+
+
+def test_eviction_precedes_new_writes_under_page_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(document_embeddings, "_MAX_ENTRIES", 4)
+    monkeypatch.setattr(document_embeddings, "_MAX_DATABASE_BYTES", 200 * 1024)
+    cache = _cache(tmp_path)
+    provider = RecordingProvider(dimensions=4096)
+    old = ("one", "two", "three", "four")
+    new = ("five", "six", "seven", "eight")
+    assert _run(provider, cache, old)[1].cache_unavailable == 0
+    _, report = _run(provider, cache, new)
+    assert (report.cache_misses, report.cache_unavailable) == (4, 0)
+    assert _run(provider, cache, new)[1].cache_hits == 4
+    assert _run(provider, cache, old)[1].cache_hits == 0
