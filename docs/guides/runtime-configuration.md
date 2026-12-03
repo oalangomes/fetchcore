@@ -85,6 +85,88 @@ ENV execution overrides are translated into `EmbeddingConfig` before
 composition, following the same source precedence. Qdrant's backend timeout
 controls only Qdrant transport; it does not override the embedding timeout.
 
+## Document embedding reuse
+
+Dense and hybrid indexing can reuse document vectors across sync, explicit
+rebuilds, and process restarts. Enable the local cache in the configuration
+passed to the **indexing** process:
+
+```yaml
+retrieval:
+  dense:
+    enabled: true
+    embedding:
+      provider: ollama
+      model: embeddinggemma
+      dimensions: 768
+      document_cache_directory: /var/lib/fetchcore/document-embeddings
+      document_cache_deployment: "sha256:<64 lowercase hexadecimal digits>"
+  hybrid:
+    enabled: true
+```
+
+Replace the placeholder with the digest of the deployment that owns the route.
+The deployment must pin the model artifact, runtime and vector-affecting
+options. For example, a versioned deployment manifest can record the resolved
+Ollama model digest, runtime image digest, and generation settings. FetchCore
+accepts that digest as an operator attestation. The operator must keep the alias
+bound to that deployment for the duration of indexing. Leave caching disabled
+for mutable aliases or deployments whose effective identity is unknown. On a
+deployment change, update the digest and run the usual explicit rebuild before
+syncing the existing projection. Built-in LiteLLM and Bifrost routes do not
+declare a stable generation fingerprint, so they continue to generate vectors
+with persistent reuse unavailable. A custom provider can expose
+`document_cache_fingerprint` when it can identify its endpoint, serialization
+to the provider, and all vector-affecting parameters.
+
+The key hashes the exact serialized document text, cache contract version,
+serializer and projection fingerprints, repository/source scope, provider,
+model, deployment, provider fingerprint, and expected vector dimensions.
+Changes to revision, timestamps or file checksums only affect reuse when the
+serializer changes its output. Query embeddings always use the serving
+provider directly. A rebuild still regenerates canonical knowledge and
+publishes through the backend's existing snapshot and validation flow. This
+also applies to snapshots incompatible with the v30 indexing contract.
+Qdrant continues using validated vectors from its active generation during
+incremental staging. Its cache lookup runs only for inputs left to generate.
+
+Use an absolute directory outside the indexed workspace, on a local POSIX
+filesystem. FetchCore can create the final directory when its parent exists.
+The directory must be owned by the indexing user with no group or other
+permissions. The SQLite file and its sidecars stay in that directory. The
+database holds hashed keys, vectors and integrity checksums. It stores neither
+serialized source text nor credentials. Repository ID and source identity
+partition lookup keys inside a user's database. Use independent directories
+and OS accounts for mutually untrusted indexers.
+
+The database retains up to 2,048 entries, evicts the oldest insertions first,
+and caps the main file at 128 MiB. SQLite may also use a transient rollback
+journal. Vectors above 4,096 dimensions bypass persistence. Writers use short
+transactions, and a process can regenerate an input while another process is
+generating it. Whole-file corruption, lock contention, missing storage or an
+unsupported provider bypass persistence and increment
+`embedding_cache_unavailable`. Invalid records are regenerated and
+replaced when storage is writable. Stop cooperating indexers before removing
+the database and its sidecar files to clear the cache. Future indexing then
+starts cold, and existing indexes and canonical knowledge remain usable.
+
+The execution report counts each document input exactly once as a generated
+vector, a duplicate, a cache hit, or a vector reused from the active Qdrant
+generation. Solr and OpenSearch count the inputs their materializers process,
+excluding unchanged backend records. `embedding_cache_misses` counts unique
+successful lookups without a usable record, including invalid entries.
+`embedding_cache_corrupt_entries` and `embedding_cache_incompatible_entries`
+explain invalid records. `embedding_cache_unavailable` counts skipped or
+failed cache operations. `embedding_requests` counts calls to the provider port.
+An adapter may split those into HTTP requests and retry them.
+`embedding_vectors` is the legacy generated-vector counter.
+`embedding_duration_ms`, `embedding_cache_lookup_ms`, and
+`embedding_cache_write_ms` report elapsed time at their respective boundaries.
+Provider failures surface as indexing failures and contribute no valid records
+from the failed batch. See the [controlled comparison](../benchmarks/document-embedding-reuse.md).
+
+## Runtime compatibility
+
 The Ollama embedding request timeout defaults to 30 seconds per attempt and can
 be set with `retrieval.dense.embedding.timeout_seconds`. The provider retries
 temporary transport failures and recognized transient Ollama HTTP 400 responses

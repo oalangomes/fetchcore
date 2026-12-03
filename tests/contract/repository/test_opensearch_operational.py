@@ -31,6 +31,7 @@ from fetchcore.repository.indexing import RepositoryIndexConfig, RepositoryIndex
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.retrieval.contracts import SearchIntent
 from fetchcore.retrieval.config import RetrievalConfig
+from fetchcore.retrieval.document_embeddings import DocumentEmbeddingCache
 
 
 class MemoryOpenSearch:
@@ -570,6 +571,7 @@ def test_dense_mapping_and_embedding_identity(tmp_path: Path) -> None:
     class Provider:
         provider_id = "ollama"
         model_id = "embeddinggemma"
+        document_cache_fingerprint = "fixture-wire-v1"
 
         def __init__(self) -> None:
             self.calls = 0
@@ -585,6 +587,9 @@ def test_dense_mapping_and_embedding_identity(tmp_path: Path) -> None:
         OpenSearchSettings(index="fetchcore-test"),
         clock=lambda: "2026-10-17T00:00:00+00:00",
         embedding_provider=provider,
+        document_embedding_cache=DocumentEmbeddingCache(
+            tmp_path / "vectors", source_scope="test-opensearch", deployment_identity="fixture-v1",
+        ),
     )
     persistence.repository = "acme/widgets"
     persistence.indexing_fingerprint = "test-indexing-contract"
@@ -602,6 +607,16 @@ def test_dense_mapping_and_embedding_identity(tmp_path: Path) -> None:
         == 0
     )
     assert provider.calls == calls
+    changed = tmp_path / "file.py"
+    changed.write_text("value = 2\n")
+    writer = OpenSearchKnowledgeIndex(persistence, indexer("rev-2"))
+    assert writer.sync(tmp_path).telemetry.embedding_vectors == 1
+    changed.write_text("value = 1\n")
+    restored = OpenSearchKnowledgeIndex(persistence, indexer("rev-3")).sync(tmp_path)
+    assert restored.telemetry.to_mapping()["embedding_cache_hits"] == 1
+    rebuilt = OpenSearchKnowledgeIndex(persistence, indexer("rev-3")).rebuild(tmp_path)
+    assert rebuilt.telemetry.to_mapping()["embedding_cache_hits"] == 1
+    assert provider.calls == calls + 1
     active = next(iter(transport.aliases.values()))
     method = transport.mappings[active]["properties"]["embedding_vector"]["method"]
     method["parameters"] = {}  # OpenSearch 3.8 normalizes this on GET _mapping.

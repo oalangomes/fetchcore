@@ -21,6 +21,7 @@ from fetchcore.retrieval.translation import validate_intent_translation, transla
 from fetchcore.adapters.retrieval.opensearch.query import (
     OPENSEARCH_VECTOR_FIELD, _EXACT_FIELDS, _search_body, _search_documents,
 )
+from fetchcore.retrieval.document_embeddings import DocumentEmbeddingCache, embed_document_batch
 from fetchcore.retrieval.embedding import (
     VECTOR_EMBEDDING_SERIALIZATION_VERSION,
     EmbeddingProvider,
@@ -38,6 +39,7 @@ from fetchcore.retrieval.fusion import (
 )
 from fetchcore.retrieval import RetrievalBackendCapabilities, RetrievalConfig
 from fetchcore.telemetry import (
+    IndexEmbeddingTelemetry,
     IndexSyncTelemetry,
     RetrievalStageTelemetry,
     RetrievalTelemetry,
@@ -557,6 +559,7 @@ class OpenSearchIndexStore:
         clock: Callable[[], str],
         timer: Callable[[], float] = time.monotonic,
         embedding_provider: EmbeddingProvider | None = None,
+        document_embedding_cache: DocumentEmbeddingCache | None = None,
     ) -> None:
         """Initialize OpenSearchIndexStore with its explicit dependencies."""
         self.transport = transport
@@ -567,6 +570,7 @@ class OpenSearchIndexStore:
             settings.projection_version
         )
         self.embedding_provider = embedding_provider
+        self.document_embedding_cache = document_embedding_cache
         self.embedding_serializer = (
             ProjectionV3EmbeddingSerializer(
                 settings.projection_version,
@@ -833,21 +837,17 @@ class OpenSearchIndexStore:
             old_indexes = self._alias_indexes(alias)
             self._validate_alias_ownership(old_indexes, result.repository)
             self.transport.request("PUT", concrete, self._generation_mapping(result.repository))
-            (projected, embedding_requests, embedding_vectors,
-             embedding_duration_ms) = self._project_documents_with_telemetry(result.documents)
+            projected, embedding = self._project_documents_with_telemetry(result.documents)
             self._bulk_upsert(concrete, (*projected, snapshot.to_mapping()))
             self.transport.request("POST", f"{concrete}/_refresh", {})
             self._validate_staged(concrete, snapshot)
             self._promote(alias, concrete, old_indexes, snapshot)
 
         duration_ms = elapsed_ms(started, self.timer())
-        telemetry = IndexSyncTelemetry(
+        telemetry = embedding.sync(
             duration_ms=duration_ms,
             backend_writes=len(result.documents),
             backend_deletes=0,
-            embedding_requests=embedding_requests,
-            embedding_vectors=embedding_vectors,
-            embedding_duration_ms=embedding_duration_ms,
         )
         return OpenSearchIndexSyncResult(
             mode="full_rebuild",
@@ -898,8 +898,7 @@ class OpenSearchIndexStore:
             copied_count = copied.get("created", 0)
             if not isinstance(copied_count, int) or copied_count != previous.document_count + 1:
                 raise KnowledgeSearchError("OpenSearch staging copy count is incomplete", category="index_update_failure")
-            (projected, embedding_requests, embedding_vectors,
-             embedding_duration_ms) = self._project_documents_with_telemetry(upserts)
+            projected, embedding = self._project_documents_with_telemetry(upserts)
             self._bulk_upsert(concrete, projected)
             self._bulk_delete(concrete, removed_ids)
             self._bulk_upsert(concrete, (snapshot.to_mapping(),))
@@ -912,13 +911,10 @@ class OpenSearchIndexStore:
             added=len(changes.added), updated=len(changes.updated),
             deleted=len(changes.removed), unchanged=len(changes.unchanged),
             duration_ms=duration_ms,
-            telemetry=IndexSyncTelemetry(
+            telemetry=embedding.sync(
                 duration_ms=duration_ms,
                 backend_writes=copied_count + len(upserts) + 1,
                 backend_deletes=len(removed_ids),
-                embedding_requests=embedding_requests,
-                embedding_vectors=embedding_vectors,
-                embedding_duration_ms=embedding_duration_ms,
             ),
         )
 
@@ -1145,20 +1141,24 @@ class OpenSearchIndexStore:
         self,
         documents: Iterable[KnowledgeDocument],
     ) -> tuple[dict[str, object], ...]:
-        projected, _, _, _ = self._project_documents_with_telemetry(documents)
+        projected, _ = self._project_documents_with_telemetry(documents)
         return projected
 
     def _project_documents_with_telemetry(
         self,
         documents: Iterable[KnowledgeDocument],
-    ) -> tuple[tuple[dict[str, object], ...], int, int, int]:
+    ) -> tuple[tuple[dict[str, object], ...], IndexEmbeddingTelemetry]:
         source = tuple(documents)
-        if not source:
-            return (), 0, 0, 0
+        repository = source[0].repository if source else ""
+        if self.document_embedding_cache is not None and any(
+            document.repository != repository for document in source
+        ):
+            raise KnowledgeSearchError(
+                "document embedding batch spans repository cache scopes",
+                category="unsafe_snapshot",
+            )
         projected: list[dict[str, object]] = []
-        embedding_requests = 0
-        embedding_vectors = 0
-        embedding_duration_ms = 0
+        embedding = IndexEmbeddingTelemetry()
         for offset in range(0, len(source), self.settings.batch_size):
             batch = source[offset : offset + self.settings.batch_size]
             records = tuple(self.compiler.compile(document) for document in batch)
@@ -1171,36 +1171,15 @@ class OpenSearchIndexStore:
                     self.embedding_serializer.serialize_record(record)
                     for record in records
                 )
-                embedding_started = self.timer()
-                vectors = self.embedding_provider.embed(texts)
-                embedding_duration_ms += elapsed_ms(embedding_started, self.timer())
-                embedding_requests += 1
-                embedding_vectors += len(vectors)
-                if len(vectors) != len(records):
-                    raise KnowledgeSearchError(
-                        "embedding provider returned an incomplete OpenSearch vector batch",
-                        category="embedding_failed",
-                    )
-                dimensions = validate_vector_dimensions(vectors)
-                if dimensions != OPENSEARCH_VECTOR_DIMENSIONS:
-                    raise KnowledgeSearchError(
-                        "OpenSearch embedding dimensions do not match the frozen vector mapping",
-                        category="schema_mismatch",
-                        metadata={
-                            "expected_dimensions": OPENSEARCH_VECTOR_DIMENSIONS,
-                            "actual_dimensions": dimensions,
-                            "rebuild_required": True,
-                        },
-                    )
+                vectors = embed_document_batch(
+                    texts, provider=self.embedding_provider, dimensions=OPENSEARCH_VECTOR_DIMENSIONS,
+                    serializer=self.embedding_serializer, repository=repository,
+                    timer=self.timer, metrics=embedding, cache=self.document_embedding_cache,
+                )
                 for payload, vector in zip(payloads, vectors, strict=True):
                     payload[OPENSEARCH_VECTOR_FIELD] = list(vector)
             projected.extend(payloads)
-        return (
-            tuple(projected),
-            embedding_requests,
-            embedding_vectors,
-            embedding_duration_ms,
-        )
+        return tuple(projected), embedding
 
     def _snapshot(
         self,

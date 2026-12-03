@@ -179,6 +179,7 @@ def bind_indexing_contract_store(
         store.transport,
         store.settings,
         embedding_provider=store.embedding_provider,
+        document_embedding_cache=store.document_embedding_cache,
         clock=store.clock,
         timer=store.timer,
     )

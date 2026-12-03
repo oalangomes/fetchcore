@@ -39,6 +39,7 @@ from fetchcore.repository.indexing import (
 )
 from fetchcore.retrieval.config import EmbeddingConfig, RetrievalConfig
 from fetchcore.retrieval.contracts import KnowledgeSearchError, SearchIntent, SearchScope
+from fetchcore.retrieval.document_embeddings import DocumentEmbeddingCache
 
 
 _REPOSITORY = "acme/widgets"
@@ -329,6 +330,7 @@ class MemoryQdrant:
 class DeterministicEmbedder:
     provider_id = "ollama"
     model_id = "embeddinggemma"
+    document_cache_fingerprint = "fixture-digest-v1"
 
     def __init__(self, dimensions: int = 4) -> None:
         self.dimensions = dimensions
@@ -501,7 +503,10 @@ def test_full_rebuild_is_explicit_and_keeps_prior_generation_on_failure(
     tmp_path: Path,
 ) -> None:
     transport = MemoryQdrant()
-    index, _ = store(transport)
+    index, embedder = store(transport)
+    index.document_embedding_cache = DocumentEmbeddingCache(
+        tmp_path / "cache", source_scope="test-qdrant", deployment_identity="fixture-v1",
+    )
     source = tmp_path / "service.py"
     source.write_text("value = 1\n")
     first = index.full_rebuild(index_result(tmp_path, "rev-1"))
@@ -525,7 +530,11 @@ def test_full_rebuild_is_explicit_and_keeps_prior_generation_on_failure(
     assert transport.aliases[alias] == prior_collection
     assert index.load_snapshot(_REPOSITORY) == first.snapshot
 
+    provider_inputs = tuple(embedder.texts)
     complete = index.full_rebuild(index_result(tmp_path, "rev-2"))
+    assert tuple(embedder.texts) == provider_inputs
+    assert complete.telemetry is not None
+    assert complete.telemetry.to_mapping()["embedding_cache_hits"] == 1
     assert complete.snapshot.revision == "rev-2"
     assert transport.aliases[alias] != prior_collection
     assert prior_collection in transport.collections
@@ -534,6 +543,9 @@ def test_full_rebuild_is_explicit_and_keeps_prior_generation_on_failure(
 def test_reconcile_structural_payload_reuses_proven_vectors(tmp_path: Path) -> None:
     transport = MemoryQdrant()
     index, embedder = store(transport)
+    index.document_embedding_cache = DocumentEmbeddingCache(
+        tmp_path / "cache", source_scope="test-qdrant", deployment_identity="fixture-v1",
+    )
     (tmp_path / "service.py").write_text("def service():\n    return 1\n")
     first = index.full_rebuild(index_result(tmp_path))
     assert first.snapshot.active_collection is not None
@@ -552,6 +564,9 @@ def test_reconcile_structural_payload_reuses_proven_vectors(tmp_path: Path) -> N
     assert upgraded.snapshot.indexing_fingerprint == "indexing-contract-v2"
     assert len(embedder.texts) == embeddings_before
     assert upgraded.embedding_vectors_reused == len(result.documents)
+    assert upgraded.telemetry is not None
+    assert upgraded.telemetry.to_mapping()["embedding_vectors_reused_from_projection"] == len(result.documents)
+    assert upgraded.telemetry.to_mapping()["embedding_cache_hits"] == 0
     assert active in transport.collections
     assert index.validate_schema(require_vectors=True) is None
     assert index.load_snapshot(_REPOSITORY) == upgraded.snapshot

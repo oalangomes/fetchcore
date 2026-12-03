@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import socket
@@ -23,6 +24,7 @@ from urllib.request import Request, urlopen
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 
 _OLLAMA_TRANSIENT_RETRY_DELAYS = (0.25, 1.0)
+_OLLAMA_TRUNCATE = True
 _TRANSIENT_CONNECTION_ERRNOS = frozenset(
     {
         EAGAIN,
@@ -52,6 +54,12 @@ class OllamaEmbeddingProvider:
     """Local Ollama embedding provider using POST /api/embed."""
 
     provider_id = "ollama"
+
+    @property
+    def document_cache_fingerprint(self) -> str:
+        """Identify the wire contract; the indexing operator pins the deployment."""
+        payload = json.dumps([1, self.url, "/api/embed", _OLLAMA_TRUNCATE])
+        return hashlib.sha256(payload.encode()).hexdigest()
 
     def __init__(
         self,
@@ -119,7 +127,7 @@ class OllamaEmbeddingProvider:
                 {
                     "model": self.model_id,
                     "input": list(texts),
-                    "truncate": True,
+                    "truncate": _OLLAMA_TRUNCATE,
                 },
                 separators=(",", ":"),
             ).encode("utf-8"),

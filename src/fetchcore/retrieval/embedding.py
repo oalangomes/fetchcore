@@ -84,7 +84,12 @@ def vector_embedding_serializer_fingerprint(
 
 
 class EmbeddingProvider(Protocol):
-    """Backend-neutral contract for deterministic text embedding providers."""
+    """Backend-neutral contract for deterministic, position-preserving text embeddings.
+
+    A provider may additionally expose a stable `document_cache_fingerprint`
+    for its generation route and vector-affecting options. Persistent document
+    reuse also requires an independently pinned deployment identity.
+    """
     provider_id: str
     model_id: str
 
