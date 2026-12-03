@@ -33,9 +33,14 @@ from fetchcore.application import (
 )
 from fetchcore.application.index_operations import prepare_repository_index_runtime
 from fetchcore.application.indexing import IndexContext
+from fetchcore.application.composition import EmbeddingProviderRegistry
 from fetchcore.application.reconciliation import reconcile_index_context
-from fetchcore.application.runtime_config import ReconciliationSettings
+from fetchcore.application.runtime_config import FetchCoreRuntimeConfig, ReconciliationSettings
+from fetchcore.application.runtime_inspection import RuntimeInspectionService
 from fetchcore.operational.solr_runtime import UrllibJsonClient
+from fetchcore.repository import index_fingerprint
+from fetchcore.repository.indexing import _canonical_payload
+from fetchcore.retrieval.config import RetrievalConfig
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 
 
@@ -74,6 +79,188 @@ def _source(root: Path, repository: str):
     return prepare_repository_index_runtime(
         root, repository=repository, branch=None, revision=revision,
     )
+
+
+def test_live_projection_integrity_after_a_same_head_restore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backend = os.environ["FETCHCORE_LIVE_RECONCILE_BACKEND"]
+    if backend not in {"opensearch", "qdrant"}:
+        pytest.skip("Solr parity is covered by its generation lifecycle smoke")
+    repository = "integration/parity"
+    token = uuid4().hex[:10]
+    (tmp_path / "page.html").write_text('<script type="module" src="app.js"></script>\n')
+    runtime = _source(tmp_path, repository)
+    embedder = DeterministicEmbedder()
+    embedder.provider_id = "ollama"
+
+    def bound_driver(purpose, current=runtime):
+        name = f"fetchcore-parity-{token}-{purpose}"
+        clock = lambda: datetime.now(UTC).isoformat()
+        if backend == "opensearch":
+            settings = OpenSearchSettings.from_mapping({
+                "url": os.environ["FETCHCORE_OPENSEARCH_URL"], "index": name,
+            })
+            store = OpenSearchIndexStore(UrllibOpenSearchTransport(settings), settings, clock=clock)
+            return OpenSearchOperationalIndex(store, current)
+        settings_q = QdrantVectorSettings.from_mapping({
+            "url": os.environ["FETCHCORE_QDRANT_URL"], "collection": name,
+            "embedding_model": "sha256-4", "vector_dimensions": 4,
+        })
+        store_q = QdrantVectorIndexStore(UrllibQdrantTransport(settings_q), settings_q,
+                                         embedder, clock=clock)
+        return QdrantOperationalIndex(store_q, current)
+
+    driver = bound_driver("active")
+    store = driver.store
+    if backend == "opensearch":
+        backend_settings = {"url": store.settings.url, "index": store.settings.index}
+        retrieval = None
+    else:
+        backend_settings = {
+            "url": store.settings.url, "collection": store.settings.collection,
+            "embedding_model": "sha256-4", "vector_dimensions": 4,
+        }
+        retrieval = RetrievalConfig.from_mapping({
+            "mode": "dense", "dense": {"enabled": True, "embedding": {
+                "provider": "ollama", "model": "sha256-4", "dimensions": 4,
+            }},
+        })
+    serving = RuntimeInspectionService(
+        FetchCoreRuntimeConfig(
+            backend="qdrant-vector" if backend == "qdrant" else backend,
+            backend_settings=backend_settings, retrieval=retrieval,
+            workspace=tmp_path, repository=repository, revision=runtime.revision,
+        ),
+        providers=EmbeddingProviderRegistry(factories={"ollama": lambda *_: embedder}),
+    )
+    with monkeypatch.context() as legacy:
+        legacy.setattr(index_fingerprint, "INDEXING_CONTRACT_VERSION", "29")
+        store.indexing_fingerprint = index_fingerprint.indexing_contract_fingerprint(runtime.indexer)
+    old_snapshot = store.full_rebuild(runtime.indexer.index(tmp_path)).snapshot
+    store.indexing_fingerprint = runtime.fingerprint
+    assert driver.run("plan")["mode"] == "rebuild_required"
+    assert serving.readiness()["checks"]["indexing_fingerprint"]["state"] == "incompatible"
+    with pytest.raises(KnowledgeSearchError) as incompatible:
+        driver.run("sync")
+    assert incompatible.value.category == "rebuild_required"
+    assert store.load_snapshot(repository) == old_snapshot
+    driver.run("rebuild")
+    report = serving.readiness()
+    assert report["status"] == "ready", report
+    baseline = store.load_snapshot(repository)
+    previous = store.load_documents(repository)
+    stable = next(doc.id for doc in previous if doc.path == "page.html")
+
+    target = tmp_path / "target.py"
+    original = target.read_bytes()
+    target.write_bytes(original + b"\n")
+    updated = driver.run("sync")["execution"]
+    assert updated["updated"] == 1
+    assert updated["snapshot"]["corpus_checksum"] == baseline.corpus_checksum
+    assert updated["snapshot"]["revision"] == baseline.revision
+    target.write_bytes(original)
+    planned = driver.run("plan")
+    assert planned["planned_mutations"]["updated"] == 1
+    assert driver.run("status")["mode"] == planned["mode"] == "incremental"
+    restored = driver.run("sync")
+    assert restored["execution"]["updated"] == 1
+    terminal = store.load_snapshot(repository)
+    assert terminal.indexing_fingerprint == runtime.fingerprint
+    assert terminal.projection_fingerprint == baseline.projection_fingerprint
+
+    clean = bound_driver("clean")
+    clean.run("rebuild")
+    persisted = store.load_documents(repository)
+    assert {_canonical_payload(doc) for doc in persisted} == {
+        _canonical_payload(doc) for doc in clean.store.load_documents(repository)
+    }
+    html = next(doc for doc in persisted if doc.id == stable)
+    assert html.evidence.structure.imports[0].kind == "html-module-script"
+    assert driver.run("status")["mode"] == driver.run("plan")["mode"] == "noop"
+    unchanged = driver.run("sync")["execution"]
+    assert unchanged["noop"] is True
+    assert unchanged["telemetry"]["backend_writes"] == 0
+    assert unchanged["telemetry"]["embedding_requests"] == 0
+    assert store.load_snapshot(repository) == terminal
+
+    broken = tmp_path / "unsafe.py"
+    broken.symlink_to(tmp_path / "target.py")
+    assert driver.run("plan")["reason"] == "unsafe_snapshot"
+    assert driver.run("status")["reason"] == "unsafe_snapshot"
+    with pytest.raises(KnowledgeSearchError) as incomplete:
+        driver.run("sync")
+    assert incomplete.value.category == "unsafe_snapshot"
+    assert store.load_snapshot(repository) == terminal
+    broken.unlink()
+
+    other_branch = prepare_repository_index_runtime(
+        tmp_path, repository=repository, branch="other", revision=runtime.revision,
+    )
+    assert type(driver)(store, other_branch).run("plan")["mode"] == "incremental"
+
+    old_target = next(doc for doc in previous if doc.path == "target.py")
+    symbol = old_target.evidence.declarations[0].identity
+    assert symbol is not None and runtime.revision is not None
+    assert store.lookup_structural_documents(
+        repository, runtime.revision, selector="incoming_identity", value=symbol.key, limit=8,
+    ).documents
+    target.rename(tmp_path / "renamed.py")
+    git = ["git", "-C", str(tmp_path)]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "rename target"], check=True)
+    revision = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    renamed = prepare_repository_index_runtime(tmp_path, repository=repository, branch=None,
+                                               revision=revision)
+    changed_driver = type(driver)(store, renamed)
+    assert changed_driver.run("plan")["planned_mutations"]["deleted"] == 1
+    assert changed_driver.run("sync")["execution"]["deleted"] == 1
+    assert not store.lookup_structural_documents(
+        repository, revision, selector="incoming_identity", value=symbol.key, limit=8,
+    ).documents
+    assert any(doc.id == stable for doc in store.load_documents(repository))
+
+
+def test_live_solr_stage_reuse_checks_canonical_evidence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    if os.environ["FETCHCORE_LIVE_RECONCILE_BACKEND"] != "solr":
+        pytest.skip("requires a disposable standalone Solr core")
+    repository = "integration/stage-parity"
+    runtime = _source(tmp_path, repository)
+    configset = os.environ["FETCHCORE_SOLR_RECONCILE_CONFIGSET"]
+    settings = SolrSettings.from_mapping({
+        "url": os.environ["FETCHCORE_SOLR_URL"],
+        "collection": f"fetchcore-stage-parity-{uuid4().hex[:10]}",
+    })
+    UrllibJsonClient().request(
+        "GET", f"{settings.url}/admin/cores", timeout=settings.timeout_seconds,
+        params={"action": "CREATE", "name": settings.collection, "configSet": configset, "wt": "json"},
+    )
+    store = bind_indexing_contract_store(
+        SolrIndexStore(UrllibSolrTransport(settings), settings), runtime.indexer,
+    )
+    anchor = runtime.indexer.index(tmp_path)
+    variant_file = tmp_path / "target.py"
+    variant_file.write_bytes(variant_file.read_bytes() + b"\n")
+    variant = runtime.indexer.index(tmp_path, previous_documents=anchor.documents)
+    assert len(variant.changes.updated) == 1
+    from fetchcore.projection import corpus_checksum
+    assert corpus_checksum(variant.documents) == corpus_checksum(anchor.documents)
+    rebuild = type(store).full_rebuild
+
+    def interrupt(store, result):
+        rebuild(store, result)
+        raise RuntimeError("stage complete before activation")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(type(store), "full_rebuild", interrupt)
+        with pytest.raises(RuntimeError, match="stage complete before activation"):
+            rebuild_with_swap(store, variant, configset=configset)
+    cutover = rebuild_with_swap(store, anchor, configset=configset)
+    assert cutover["reused_staged_generation"] is False
+    assert {_canonical_payload(doc) for doc in store.load_documents(repository)} == {
+        _canonical_payload(doc) for doc in anchor.documents
+    }
 
 
 def test_live_old_generation_reconciles_without_losing_prior(

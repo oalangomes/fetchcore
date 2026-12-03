@@ -6,7 +6,9 @@ from dataclasses import dataclass, replace
 from collections.abc import Callable
 import time
 
-from fetchcore.application.index_store import RepositoryIndexRuntimeView
+from fetchcore.application.index_store import (
+    RepositoryIndexRuntimeView, can_skip_publication, complete_corpus_observation,
+)
 from fetchcore.repository.indexing import KnowledgeDocument, RepositoryIndexResult
 from fetchcore.adapters.retrieval.opensearch.backend import (
     OpenSearchIndexSnapshot,
@@ -151,10 +153,10 @@ class OpenSearchOperationalIndex:
                 if snapshot is None else snapshot.projection_fingerprint
             ),
         }
-        if operation == "status":
-            return result
-        if operation == "plan":
-            if observation.mode == "rebuild_required":
+        if operation in {"plan", "status"}:
+            if observation.mode == "rebuild_required" or (
+                operation == "status" and (snapshot is None or self.runtime.revision is None)
+            ):
                 return result
             previous: tuple[KnowledgeDocument, ...] = ()
             if snapshot is not None:
@@ -168,13 +170,19 @@ class OpenSearchOperationalIndex:
             indexed, discovery = self._index_changed(previous, snapshot)
             phase = "canonical_full_index_ms" if snapshot is None else "canonical_delta_index_ms"
             stage_timings_ms[phase] = elapsed_ms(started, self.timer())
-            result["discovery"] = _discovery(discovery)
             changes = indexed.changes
-            same = not (changes.added or changes.updated or changes.removed)
-            if snapshot is not None and same and snapshot.revision == indexed.revision:
+            if snapshot is not None and can_skip_publication(snapshot, indexed):
+                self._require_same_snapshot(snapshot)
                 result.update(mode="noop", currentness="current", reason="canonical_noop")
+            elif not complete_corpus_observation(indexed):
+                result.update(currentness="unknown", reason="unsafe_snapshot")
+                if snapshot is not None:
+                    result["mode"] = "incremental"
             elif snapshot is not None:
-                result.update(mode="incremental", currentness="stale")
+                result.update(mode="incremental", currentness="stale", reason="canonical_changes")
+            if operation == "status":
+                return result
+            result["discovery"] = _discovery(discovery)
             result["stage_timings_ms"] = IndexStageTelemetry.from_mapping(
                 stage_timings_ms,
             ).to_mapping()
@@ -204,7 +212,23 @@ class OpenSearchOperationalIndex:
                 previous_revision=snapshot.revision,
                 current_revision=self.runtime.revision,
             )
-            if observation.mode == "noop":
+            started = self.timer()
+            previous = self.store.load_documents(self.runtime.repository)
+            self._validate_previous(snapshot, previous)
+            stage_timings_ms["previous_documents_load_ms"] = elapsed_ms(
+                started, self.timer(),
+            )
+            started = self.timer()
+            indexed, discovery = self._index_changed(previous, snapshot, discovery)
+            stage_timings_ms["canonical_delta_index_ms"] = elapsed_ms(
+                started, self.timer(),
+            )
+            if indexed.repository != snapshot.repository:
+                raise KnowledgeSearchError(
+                    "OpenSearch repository binding changed",
+                    category="snapshot_revision_mismatch",
+                )
+            if can_skip_publication(snapshot, indexed):
                 self._require_same_snapshot(snapshot)
                 storage = OpenSearchIndexSyncResult(
                     "incremental",
@@ -219,45 +243,9 @@ class OpenSearchOperationalIndex:
                 noop = True
             else:
                 started = self.timer()
-                previous = self.store.load_documents(self.runtime.repository)
-                self._validate_previous(snapshot, previous)
-                stage_timings_ms["previous_documents_load_ms"] = elapsed_ms(
-                    started, self.timer(),
-                )
-                started = self.timer()
-                indexed, discovery = self._index_changed(previous, snapshot, discovery)
-                stage_timings_ms["canonical_delta_index_ms"] = elapsed_ms(
-                    started, self.timer(),
-                )
-                if indexed.repository != snapshot.repository:
-                    raise KnowledgeSearchError(
-                        "OpenSearch repository binding changed",
-                        category="snapshot_revision_mismatch",
-                    )
-                if (
-                    not (
-                        indexed.changes.added or indexed.changes.updated or indexed.changes.removed
-                    )
-                    and snapshot.revision == indexed.revision
-                    and (indexed.branch is None or snapshot.branch == indexed.branch)
-                ):
-                    self._require_same_snapshot(snapshot)
-                    storage = OpenSearchIndexSyncResult(
-                        "incremental",
-                        snapshot,
-                        0,
-                        0,
-                        0,
-                        snapshot.document_count,
-                        0,
-                        IndexSyncTelemetry(0, 0, 0),
-                    )
-                    noop = True
-                else:
-                    started = self.timer()
-                    storage = self.store.incremental_sync(indexed, expected_snapshot=snapshot)
-                    stage_timings_ms["persistence_call_ms"] = elapsed_ms(started, self.timer())
-                    noop = False
+                storage = self.store.incremental_sync(indexed, expected_snapshot=snapshot)
+                stage_timings_ms["persistence_call_ms"] = elapsed_ms(started, self.timer())
+                noop = False
             execution = _execution_result(storage)
             execution["noop"] = noop
             execution["stage_timings_ms"] = IndexStageTelemetry.from_mapping(
@@ -266,6 +254,7 @@ class OpenSearchOperationalIndex:
             result["execution"] = execution
             result["discovery"] = _discovery(discovery)
             result["mode"] = "noop" if noop else "incremental"
+            result["reason"] = "canonical_noop" if noop else "canonical_changes"
             result["previous_indexed_revision"] = result.pop("indexed_revision")
             result["previous_currentness"] = result.pop("currentness")
             return result

@@ -9,9 +9,8 @@ from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.adapters.retrieval.solr.document_incremental import (
     DocumentAwareGitSolrSynchronizer,
 )
-from fetchcore.adapters.retrieval.solr.incremental import (
-    RepositorySyncOutcome, can_skip_publication,
-)
+from fetchcore.adapters.retrieval.solr.incremental import RepositorySyncOutcome
+from fetchcore.application.index_store import can_skip_publication
 from fetchcore.adapters.retrieval.solr.index_contract import snapshot_indexing_fingerprint
 from fetchcore.repository.indexing import KnowledgeDocument, RepositoryIndexResult
 from fetchcore.telemetry import IndexSyncTelemetry, elapsed_ms

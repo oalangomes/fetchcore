@@ -15,7 +15,9 @@ from datetime import UTC, datetime
 import time
 
 from fetchcore.application.composition import EmbeddingProviderRegistry
-from fetchcore.application.index_store import OperationalIndexDriver, OperationalIndexStore
+from fetchcore.application.index_store import (
+    OperationalIndexDriver, OperationalIndexStore, complete_corpus_observation,
+)
 from fetchcore.application.runtime_config import ReconciliationSettings
 from fetchcore.application.index_operations import (
     RepositoryIndexRuntime, dry_run_repository_index, prepare_repository_index_runtime,
@@ -162,7 +164,7 @@ class IndexContext:
                 result["embedding_probe"] = _probe_embedding_provider(solr)
             return result
         if operation == "status":
-            return repository_index_status(solr, self.runtime)
+            return repository_index_status(solr, self.runtime, verify_workspace=True)
         if operation == "dry-run":
             return dry_run_repository_index(solr, self.runtime)
         if operation == "sync":
@@ -368,7 +370,7 @@ class IndexObservation:
     snapshot_projection_fingerprint: str | None = None
 
 
-def _observe(context: IndexContext) -> IndexObservation:
+def _observe(context: IndexContext, *, verify_workspace: bool = False) -> IndexObservation:
     store, runtime = cast(SolrIndexStore, context.store), context.runtime
     try:
         store.validate_schema(require_vectors=context.require_vectors)
@@ -403,10 +405,13 @@ def _observe(context: IndexContext) -> IndexObservation:
                                 snapshot.revision, projection_compatible=True,
                                 snapshot_indexing_fingerprint=snapshot_indexing_fingerprint(snapshot),
                                 snapshot_projection_fingerprint=snapshot.projection_fingerprint)
-    status = repository_index_status(store, runtime)
+    status = repository_index_status(store, runtime, verify_workspace=verify_workspace)
     currentness: Literal["current", "stale", "unknown"] = (
         "current" if status["state"] == "ready" else
-        "unknown" if runtime.revision is None or runtime.revision == snapshot.revision else "stale"
+        "unknown" if (
+            runtime.revision is None or status["reason"] == "unsafe_snapshot"
+            or (not verify_workspace and runtime.revision == snapshot.revision)
+        ) else "stale"
     )
     return IndexObservation(
         "noop" if status["state"] == "ready" else "incremental",
@@ -450,6 +455,8 @@ class SolrCloudOperationalIndex:
             if operation == "graph-status":
                 return publisher.inspect(self.runtime.repository)
             indexed = self.runtime.indexer.index(self.runtime.workspace)
+            if not complete_corpus_observation(indexed):
+                raise KnowledgeSearchError("graph source observation is incomplete", category="unsafe_snapshot")
             projection = project_graph(
                 indexed.documents, generation="graph-" + uuid4().hex,
                 indexing_fingerprint=self.runtime.fingerprint,
@@ -488,7 +495,7 @@ class SolrCloudOperationalIndex:
             self.store,
             driver=None,
         )
-        observation = _observe(context)
+        observation = _observe(context, verify_workspace=operation == "status")
         result = {
             "indexed_revision": observation.indexed_revision,
             "mode": observation.mode,
@@ -511,8 +518,15 @@ class SolrCloudOperationalIndex:
             if observation.mode != "rebuild_required":
                 preview = dry_run_repository_index(self.store, self.runtime)
                 result["reason"] = preview["reason"]
-                result["mode"] = preview["mode"]
+                result["mode"] = "noop" if preview["noop"] else preview["mode"]
                 result["noop"] = preview["noop"]
+                if preview["noop"]:
+                    result["currentness"] = "current"
+                elif observation.mode != "initial":
+                    result["currentness"] = (
+                        "unknown" if preview["reason"] == "unsafe_snapshot"
+                        or self.runtime.revision is None else "stale"
+                    )
                 for key in ("planned_mutations", "discovery", "indexing_telemetry",
                             "stage_timings_ms", "snapshot_error"):
                     if key in preview:
@@ -688,7 +702,7 @@ class RepositoryIndexApplicationService:
                 store,
                 context.retrieval,
             )
-            observation = _observe(context)
+            observation = _observe(context, verify_workspace=True) if operation == "status" else _observe(context)
             result: dict[str, object] = {
                 "repository": source.repository, "provider": source.provider,
                 "source": registered.source, "source_ref": source.source_ref,
@@ -724,7 +738,8 @@ class RepositoryIndexApplicationService:
                         result["mode"] = "noop" if preview["noop"] else "incremental"
                         result["currentness"] = (
                             "current" if preview["noop"] else
-                            "unknown" if source.revision is None else "stale"
+                            "unknown" if source.revision is None or preview["reason"] == "unsafe_snapshot"
+                            else "stale"
                         )
                     # Only expose runtime-proven quantities. Full-scan path counts are
                     # discovery placeholders, not measured changed/deleted file counts.
