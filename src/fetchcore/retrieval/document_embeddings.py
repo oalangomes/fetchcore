@@ -42,10 +42,15 @@ class DocumentEmbeddingCache:
 
     def __init__(
         self, directory: Path, *, source_scope: str, deployment_identity: str,
+        max_entries: int | None = None, max_mib: int | None = None,
     ) -> None:
         self.directory = directory
         self.source_scope = source_scope
         self.deployment_identity = deployment_identity
+        self.max_entries = _MAX_ENTRIES if max_entries is None else max_entries
+        self.max_database_bytes = _MAX_DATABASE_BYTES if max_mib is None else max_mib * 1024**2
+        if not 1 <= self.max_entries <= 65_536 or not 1 <= self.max_database_bytes <= 1024**3:
+            raise ValueError("document embedding cache limits are out of range")
 
     def key(
         self, text: str, *, repository: str, provider: EmbeddingProvider,
@@ -65,6 +70,13 @@ class DocumentEmbeddingCache:
             "deployment": self.deployment_identity,
             "dimensions": dimensions,
         })
+
+    def require_deployment(self, expected: str | None) -> None:
+        if self.deployment_identity != expected:
+            raise KnowledgeSearchError(
+                "document cache and vector generation require the same deployment identity",
+                category="schema_mismatch",
+            )
 
     @staticmethod
     def _check_private(path: Path, *, directory: bool) -> None:
@@ -106,7 +118,7 @@ class DocumentEmbeddingCache:
         connection = sqlite3.connect(path, timeout=0.25)
         try:
             page_size = connection.execute("PRAGMA page_size").fetchone()[0]
-            limit = _MAX_DATABASE_BYTES // page_size
+            limit = self.max_database_bytes // page_size
             actual_limit = connection.execute(f"PRAGMA max_page_count={limit}").fetchone()[0]
             if actual_limit > limit:
                 raise OSError("embedding cache database exceeds its size limit")
@@ -148,13 +160,22 @@ class DocumentEmbeddingCache:
                 found[key] = vector
         return found
 
-    def write(self, entries: Mapping[str, Vector]) -> None:
-        latest = tuple(entries.items())[-_MAX_ENTRIES:]
+    def write(self, entries: Mapping[str, Vector]) -> int:
+        """Commit a bounded FIFO batch and return the number of evictions."""
+        latest = tuple(entries.items())[-self.max_entries:]
+        evicted = 0
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            available = _MAX_ENTRIES - connection.execute(
-                "SELECT COUNT(*) FROM vectors"
-            ).fetchone()[0]
+            count = connection.execute("SELECT COUNT(*) FROM vectors").fetchone()[0]
+            if count > self.max_entries:
+                evicted = connection.execute(
+                    "DELETE FROM vectors WHERE sequence IN "
+                    "(SELECT sequence FROM vectors ORDER BY sequence LIMIT ?)",
+                    (count - self.max_entries,),
+                ).rowcount
+                count -= evicted
+            page_size = connection.execute("PRAGMA page_size").fetchone()[0]
+            page_limit = self.max_database_bytes // page_size
             for key, vector in latest:
                 payload = struct.pack(f">{len(vector)}d", *vector)
                 checksum = hashlib.sha256(key.encode() + payload).digest()
@@ -164,14 +185,24 @@ class DocumentEmbeddingCache:
                 )
                 if updated.rowcount:
                     continue
-                if available > 0:
-                    available -= 1
-                else:
+                # Leave room for row and index B-tree growth as well as the blob.
+                required_pages = (len(payload) + page_size - 1) // page_size + 8
+                while count >= self.max_entries or (
+                    connection.execute("PRAGMA page_count").fetchone()[0]
+                    - connection.execute("PRAGMA freelist_count").fetchone()[0]
+                    + required_pages > page_limit
+                ):
+                    if not count:
+                        raise OSError("document embedding does not fit the SQLite page budget")
                     connection.execute("DELETE FROM vectors WHERE sequence=(SELECT MIN(sequence) FROM vectors)")
+                    count -= 1
+                    evicted += 1
                 connection.execute(
                     "INSERT INTO vectors(key, payload, checksum) VALUES (?, ?, ?)",
                     (key, payload, checksum),
                 )
+                count += 1
+        return evicted
 
 
 def embed_document_batch(
@@ -189,6 +220,7 @@ def embed_document_batch(
     found: dict[str, Vector] = {}
     keys: dict[str, str] = {}
     if cache is not None:
+        metrics.cache_capacity_entries = cache.max_entries
         fingerprint = getattr(provider, "document_cache_fingerprint", None)
         if (
             not isinstance(fingerprint, str) or not fingerprint.strip()
@@ -251,7 +283,7 @@ def embed_document_batch(
         if cache is not None and keys:
             started = timer()
             try:
-                cache.write({keys[text]: vector for text, vector in generated.items()})
+                metrics.cache_evictions += cache.write({keys[text]: vector for text, vector in generated.items()})
             except (OSError, sqlite3.Error):
                 metrics.cache_unavailable += 1
             finally:

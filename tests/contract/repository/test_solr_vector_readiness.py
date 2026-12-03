@@ -618,12 +618,12 @@ def test_document_embedding_cache_controlled_lifecycle(
         transport = VectorLifecycleTransport()
         provider = ContentProvider()
         settings = _retrieval(hybrid=True).to_mapping()
+        dense = cast(dict[str, object], settings["dense"])
+        embedding = cast(dict[str, object], dense["embedding"])
+        embedding["deployment_identity"] = "sha256:" + "a" * 64
         if cache:
-            dense = cast(dict[str, object], settings["dense"])
-            embedding = cast(dict[str, object], dense["embedding"])
             embedding.update(
                 document_cache_directory=str(cache_path),
-                document_cache_deployment="sha256:" + "a" * 64,
             )
         retrieval = RetrievalConfig.from_mapping(settings)
         service, repository = _service(
@@ -718,8 +718,9 @@ def test_document_cache_follows_projected_text_and_ignores_bookkeeping(
     transport = VectorLifecycleTransport()
     store = SolrIndexStore(
         transport, SolrSettings(), embedding_provider=CacheProvider(),
+        embedding_deployment="sha256:" + "a" * 64,
         document_embedding_cache=DocumentEmbeddingCache(
-            tmp_path / "cache", source_scope=workspace.as_uri(), deployment_identity="fixture-v1",
+            tmp_path / "cache", source_scope=workspace.as_uri(), deployment_identity="sha256:" + "a" * 64,
         ),
     )
     runtime = indexing.prepare_repository_index_runtime(
@@ -751,3 +752,99 @@ def test_document_cache_follows_projected_text_and_ignores_bookkeeping(
     ))
     _, relation_change = store._project_documents_with_telemetry((related,))
     assert relation_change.generated == 1
+
+
+def test_vector_deployment_change_blocks_sync_and_query(
+    workspace: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class PinnedProvider(CountingEmbeddingProvider):
+        document_cache_fingerprint = "fixture-wire-v1"
+
+        def __init__(self, coordinate: int) -> None:
+            super().__init__()
+            self.coordinate = coordinate
+
+        def embed(self, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+            self.calls.append(texts)
+            return tuple(tuple(float(i == self.coordinate) for i in range(self.dimensions))
+                         for _ in texts)
+
+    cache = tmp_path / "vectors"
+
+    def retrieval(pin: str, directory: Path | None) -> RetrievalConfig:
+        raw = _retrieval(hybrid=True).to_mapping()
+        embedding = cast(dict[str, object], cast(dict[str, object], raw["dense"])["embedding"])
+        if directory is not None:
+            embedding.update(document_cache_directory=str(directory), document_cache_deployment=pin)
+            if directory.name == "other":
+                embedding["document_cache_max_entries"] = 8192
+        else:
+            embedding["deployment_identity"] = pin
+        return RetrievalConfig.from_mapping(raw)
+
+    transport = VectorLifecycleTransport()
+    a, b = PinnedProvider(0), PinnedProvider(1)
+    a_config, b_config = (retrieval("sha256:" + value * 64, cache) for value in ("a", "b"))
+    service, repository = _service(
+        workspace, tmp_path, transport, retrieval=a_config, provider=a, monkeypatch=monkeypatch,
+    )
+    legacy, _ = _service(
+        workspace, tmp_path, transport, retrieval=_retrieval(hybrid=True), provider=a, monkeypatch=monkeypatch,
+    )
+    legacy.run("rebuild", repository)
+    assert legacy.run("status", repository)["mode"] == "noop"
+    assert service.run("plan", repository)["reason"] == "embedding_deployment_changed"
+    with pytest.raises(KnowledgeSearchError, match="Explicit rebuild required"):
+        service.run("sync", repository)
+    a.calls.clear()
+    service.run("rebuild", repository)
+    assert a.calls
+    a.calls.clear()
+    service.run("rebuild", repository)
+    assert not a.calls
+    first_records = copy.deepcopy(transport.documents)
+
+    def service_for(config: RetrievalConfig, provider: PinnedProvider) -> indexing.RepositoryIndexApplicationService:
+        return indexing.RepositoryIndexApplicationService(
+            service.repositories, retrieval=config, providers=_providers(provider),
+        )
+
+    pin_a = "sha256:" + "a" * 64
+    assert service_for(retrieval(pin_a, tmp_path / "other"), a).run("status", repository)["mode"] == "noop"
+
+    source = workspace / "a.py"
+    source.write_text("def first():\n    return 37\n", encoding="utf-8")
+    revision = _commit(workspace, "change a single vector input")
+    refreshed = service_for(b_config, b)
+    assert refreshed.run("status", repository)["mode"] == "rebuild_required"
+    assert refreshed.run("plan", repository)["mode"] == "rebuild_required"
+    with pytest.raises(KnowledgeSearchError) as blocked:
+        refreshed.run("sync", repository)
+    assert blocked.value.category == "rebuild_required"
+
+    backend = SolrBackend(
+        transport_factory=lambda _: transport, embedding_factory=lambda _: b,
+    )
+    scope = SearchScope(
+        workspace=workspace, repository=repository, knowledge_types=(), max_results=5,
+        settings={}, retrieval=b_config, revision=None,
+    )
+    with pytest.raises(KnowledgeSearchError) as stale:
+        backend.search(SearchIntent(canonical_query="first"), scope, ())
+    assert stale.value.category == "index_stale"
+    assert transport.documents == first_records and not b.calls
+
+    refreshed.run("rebuild", repository)
+    assert len(b.calls) == 1
+    assert {
+        tuple(cast(list[float], record["embedding_vector"])[:2])
+        for record in transport.documents.values() if record.get("record_kind") == "knowledge"
+    } == {(0.0, 1.0)}
+    response = backend.search(
+        SearchIntent(canonical_query="first"), replace(scope, revision=revision), (),
+    )
+    assert response.results
+
+    without_cache = service_for(retrieval("sha256:" + "b" * 64, None), b)
+    assert without_cache.run("status", repository)["mode"] == "noop"
+    assert legacy.run("plan", repository)["reason"] == "embedding_deployment_changed"

@@ -29,6 +29,8 @@ from fetchcore.retrieval.embedding import (
     ProjectionEmbeddingMode,
     ProjectionV3EmbeddingSerializer,
     validate_vector_dimensions as _validate_vector_dimensions,
+    read_vector_deployment,
+    require_vector_deployment,
 )
 from fetchcore.retrieval.fusion import (
     DEFAULT_RRF_K,
@@ -298,6 +300,8 @@ class QdrantVectorSnapshot:
     structural_coverage: str | None = None
     active_collection: str | None = field(default=None, compare=False, repr=False)
 
+    embedding_deployment: str | None = None
+
     @property
     def point_id(self) -> str:
         """Return the deterministic persisted snapshot point identifier."""
@@ -307,6 +311,8 @@ class QdrantVectorSnapshot:
         """Return a stable mapping representation of this value."""
         return {
             "id": self.point_id,
+            **({"embedding_deployment": self.embedding_deployment}
+               if self.embedding_deployment is not None else {}),
             "record_kind": "snapshot",
             "repository": self.repository,
             "branch": self.branch,
@@ -336,6 +342,9 @@ class QdrantVectorSnapshot:
         """Build the value from a mapping while validating its public contract."""
         try:
             return cls(
+                embedding_deployment=read_vector_deployment(
+                    value.get("embedding_deployment"),
+                ),
                 repository=str(value["repository"]),
                 branch=None if value.get("branch") is None else str(value["branch"]),
                 revision=str(value["snapshot_revision"]),
@@ -463,6 +472,7 @@ class QdrantVectorIndexStore:
         embedder: EmbeddingProvider,
         *,
         clock: Callable[[], str],
+        embedding_deployment: str | None = None,
         document_embedding_cache: DocumentEmbeddingCache | None = None,
         timer: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -470,6 +480,9 @@ class QdrantVectorIndexStore:
         self.transport = transport
         self.settings = settings
         self.embedder = embedder
+        self.embedding_deployment = embedding_deployment
+        if document_embedding_cache is not None:
+            document_embedding_cache.require_deployment(self.embedding_deployment)
         self.document_embedding_cache = document_embedding_cache
         self.compiler = ProjectionV3Compiler(settings.projection_version)
         self.reader = ProjectionV3CanonicalDocumentReader(settings.projection_version)
@@ -746,6 +759,8 @@ class QdrantVectorIndexStore:
 
     def embedding_snapshot_matches(self, snapshot: QdrantVectorSnapshot) -> bool:
         """Return whether persisted vectors match the configured provider contract."""
+        if self.embedding_deployment != snapshot.embedding_deployment:
+            return False
         return (
             snapshot.embedding_provider == self.embedder.provider_id
             and snapshot.embedding_model == self.embedder.model_id
@@ -1906,6 +1921,7 @@ class QdrantVectorIndexStore:
         indexed_at: str,
     ) -> QdrantVectorSnapshot:
         return QdrantVectorSnapshot(
+            embedding_deployment=self.embedding_deployment,
             repository=result.repository,
             branch=result.branch,
             revision=result.revision,
@@ -2469,6 +2485,10 @@ class QdrantVectorBackend:
                     "snapshot_revision": snapshot.revision,
                 },
             )
+        require_vector_deployment(
+            None if scope.retrieval is None else scope.retrieval.dense.embedding.vector_deployment,
+            snapshot.embedding_deployment,
+        )
         embedding_started = self.timer()
         query_text = store.serializer.serialize_query(intent)
         vectors = embedder.embed((query_text,))

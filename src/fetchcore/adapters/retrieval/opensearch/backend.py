@@ -28,6 +28,9 @@ from fetchcore.retrieval.embedding import (
     ProjectionEmbeddingMode,
     ProjectionV3EmbeddingSerializer,
     validate_vector_dimensions,
+    read_vector_deployment,
+    require_vector_deployment,
+    vector_snapshot_payload,
 )
 from fetchcore.retrieval.fusion import (
     DEFAULT_RRF_K,
@@ -290,6 +293,8 @@ class OpenSearchIndexSnapshot:
     indexing_fingerprint: str | None = None
     structural_coverage: str | None = None
 
+    embedding_deployment: str | None = None
+
     @property
     def id(self) -> str:
         """Return the deterministic persisted snapshot identifier."""
@@ -300,6 +305,8 @@ class OpenSearchIndexSnapshot:
         """Return a stable mapping representation of this value."""
         return {
             "id": self.id,
+            **({"canonical_payload": json.dumps({"embedding_deployment": self.embedding_deployment})}
+               if self.embedding_deployment is not None else {}),
             "record_kind": "snapshot",
             "repository": self.repository,
             "branch": self.branch,
@@ -349,6 +356,9 @@ class OpenSearchIndexSnapshot:
         """Build the value from a mapping while validating its public contract."""
         try:
             return cls(
+                embedding_deployment=read_vector_deployment(
+                    vector_snapshot_payload(value.get("canonical_payload")).get("embedding_deployment"),
+                ),
                 repository=str(value["repository"]),
                 branch=None if value.get("branch") is None else str(value["branch"]),
                 revision=str(value["snapshot_revision"]),
@@ -559,6 +569,7 @@ class OpenSearchIndexStore:
         clock: Callable[[], str],
         timer: Callable[[], float] = time.monotonic,
         embedding_provider: EmbeddingProvider | None = None,
+        embedding_deployment: str | None = None,
         document_embedding_cache: DocumentEmbeddingCache | None = None,
     ) -> None:
         """Initialize OpenSearchIndexStore with its explicit dependencies."""
@@ -570,6 +581,9 @@ class OpenSearchIndexStore:
             settings.projection_version
         )
         self.embedding_provider = embedding_provider
+        self.embedding_deployment = embedding_deployment if embedding_provider is not None else None
+        if document_embedding_cache is not None:
+            document_embedding_cache.require_deployment(self.embedding_deployment)
         self.document_embedding_cache = document_embedding_cache
         self.embedding_serializer = (
             ProjectionV3EmbeddingSerializer(
@@ -675,6 +689,8 @@ class OpenSearchIndexStore:
             raise KnowledgeSearchError("OpenSearch k-NN index setting is disabled", category="schema_mismatch")
 
     def embedding_snapshot_matches(self, snapshot: OpenSearchIndexSnapshot) -> bool:
+        if self.embedding_deployment != snapshot.embedding_deployment:
+            return False
         provider, serializer = self.embedding_provider, self.embedding_serializer
         if provider is None:
             return snapshot.embedding_provider is None
@@ -1190,6 +1206,7 @@ class OpenSearchIndexStore:
         serializer = self.embedding_serializer
         provider = self.embedding_provider
         return OpenSearchIndexSnapshot(
+            embedding_deployment=self.embedding_deployment,
             repository=result.repository,
             branch=result.branch,
             revision=result.revision,
@@ -1843,7 +1860,6 @@ def _prepare_dense_query(
     tuple[float, ...],
     str,
 ]:
-    embedder = backend.embedding_factory(retrieval)
     requested = retrieval.dense.embedding
     if requested.dimensions is not None and requested.dimensions != OPENSEARCH_VECTOR_DIMENSIONS:
         raise KnowledgeSearchError(
@@ -1855,6 +1871,8 @@ def _prepare_dense_query(
                 "rebuild_required": True,
             },
         )
+    require_vector_deployment(requested.vector_deployment, snapshot.embedding_deployment)
+    embedder = backend.embedding_factory(retrieval)
     if embedder.provider_id != requested.provider:
         raise KnowledgeSearchError(
             "configured embedding provider is not supported by OpenSearch dense retrieval",

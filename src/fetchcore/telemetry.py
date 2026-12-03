@@ -169,6 +169,8 @@ class IndexEmbeddingTelemetry:
     cache_corrupt_entries: int = 0
     cache_incompatible_entries: int = 0
     cache_unavailable: int = 0
+    cache_evictions: int = 0
+    cache_capacity_entries: int = 0
     provider_seconds: float = 0.0
     cache_lookup_seconds: float = 0.0
     cache_write_seconds: float = 0.0
@@ -194,6 +196,11 @@ class IndexEmbeddingTelemetry:
             "embedding_cache_corrupt_entries": self.cache_corrupt_entries,
             "embedding_cache_incompatible_entries": self.cache_incompatible_entries,
             "embedding_cache_unavailable": self.cache_unavailable,
+            "embedding_cache_evictions": self.cache_evictions,
+            "embedding_cache_capacity_entries": self.cache_capacity_entries,
+            "embedding_cache_lookups_over_capacity": max(
+                0, self.cache_misses + self.cache_hits - self.cache_capacity_entries,
+            ),
             "embedding_cache_lookup_ms": elapsed_ms(0, self.cache_lookup_seconds),
             "embedding_cache_write_ms": elapsed_ms(0, self.cache_write_seconds),
         }

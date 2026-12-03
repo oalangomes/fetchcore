@@ -188,6 +188,8 @@ def rebuild_with_swap(
         candidate = type(store)(
             UrllibSolrTransport(settings), settings,
             embedding_provider=store.embedding_provider,
+            embedding_deployment=store.embedding_deployment,
+            document_embedding_cache=store.document_embedding_cache,
             clock=store.clock, timer=store.timer,
         )
         if isinstance(store, IndexContractSolrIndexStore):
