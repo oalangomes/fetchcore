@@ -149,13 +149,9 @@ class DocumentRepositoryIndexer(HtmlRepositoryIndexer):
         changed_paths: Sequence[str],
         removed_paths: Sequence[str] = (),
     ) -> bool:
-        """Document deltas currently fall back to the proven full-scan lifecycle."""
-
-        if not self.document_policy.enabled:
-            return False
-        return any(
-            self._document_path_eligible(path)
-            for path in (*changed_paths, *removed_paths)
+        """Retain corpus-wide binary admission and extraction when enabled."""
+        return (
+            self.document_policy.enabled or type(self).index is not DocumentRepositoryIndexer.index
         )
 
     def index(
