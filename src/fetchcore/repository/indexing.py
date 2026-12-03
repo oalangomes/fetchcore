@@ -635,12 +635,24 @@ class RepositoryIndexer:
 
         return self._index(workspace, previous_documents=previous_documents)
 
+    def _index_source_local_delta(
+        self,
+        workspace: Path,
+        previous: tuple[KnowledgeDocument, ...],
+        *,
+        changed_paths: tuple[str, ...],
+        removed_paths: tuple[str, ...],
+    ) -> RepositoryIndexResult | None:
+        """Optionally reuse facts from an already verified compatible snapshot."""
+        return None
+
     def _index(
         self,
         workspace: Path,
         *,
         previous_documents: Iterable[KnowledgeDocument] = (),
         selected_paths: tuple[str, ...] | None = None,
+        reuse_source: Callable[[SafeSource], tuple[KnowledgeDocument, ...] | None] | None = None,
     ) -> RepositoryIndexResult:
         """Share canonical extraction for full scans and exact Git delta paths."""
 
@@ -669,18 +681,29 @@ class RepositoryIndexer:
         revision = revision or _working_tree_revision(scan.sources)
         indexed_at = self.clock()
 
-        indexed_sources = tuple(
-            self._documents_for_source(
-                source,
-                repository=repository,
-                branch=branch or None,
-                revision=revision,
-                indexed_at=indexed_at,
+        indexed_documents: list[KnowledgeDocument] = []
+        for source in scan.sources:
+            retained = reuse_source(source) if reuse_source is not None else None
+            if retained is None:
+                indexed_documents.extend(self._documents_for_source(
+                    source,
+                    repository=repository,
+                    branch=branch or None,
+                    revision=revision,
+                    indexed_at=indexed_at,
+                ))
+                continue
+            indexed_documents.extend(
+                replace(
+                    document,
+                    branch=branch or None,
+                    revision=revision,
+                    provenance=replace(document.provenance, revision=revision),
+                    indexed_at=indexed_at,
+                )
+                for document in retained
             )
-            for source in scan.sources
-        )
-        documents = tuple(document for indexed in indexed_sources for document in indexed)
-        documents = tuple(sorted(documents, key=_document_order))
+        documents = tuple(sorted(indexed_documents, key=_document_order))
         _validate_document_uniqueness(documents, repository=repository, corpus="current")
         previous = tuple(previous_documents)
         foreign = sorted({item.repository for item in previous if item.repository != repository})

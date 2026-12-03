@@ -37,7 +37,7 @@ The source rendition is an *allowlist* of safe structural tokens — **never sum
 - Schema/reference traversal is shallow and bounded. Recursive JSON Schema, composition/anyOf/allOf/oneOf, nested examples and external refs are not interpreted. S5 adds safe relative local reference observations at this sanitizer boundary; see [S5](local-reference-resolution.md).
 - Only local `$ref` *observations* (not resolved links). No HTTP I/O, code execution, spec validation-as-a-service, generated API clients or agent orchestration.
 - Indexing is opt-in through `OpenApiRepositoryIndexer`. Semantic interpreter changes trigger explicit indexing fingerprint incompatibility/rebuild; no silent reuse of old search projections.
-- Existing semantic interpreters cause full-scan behavior on changes. S2 does **not** claim incremental indexing efficiency improvements.
+- The standalone OpenAPI/Swagger indexer supports a [source-local extraction delta](../benchmarks/incremental-canonical-m1.md) when Git reports only edits to previously indexed API files and the snapshot fingerprint is compatible. The current corpus still goes through safe scanning and sanitization. Canonical API chunks can be reused when the raw source checksum and sanitized units match. Other semantic extension stacks retain their existing full-scan policies.
 - Not all valid OpenAPI path/header/schema shapes are admitted by this deliberately bounded sanitizer. The benchmark tracks useful evidence recovery, not normative conformance.
 
 ## Usage
