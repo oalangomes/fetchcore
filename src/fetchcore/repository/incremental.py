@@ -66,10 +66,15 @@ def index_repository_delta(
     previous: tuple[KnowledgeDocument, ...],
     plan: GitDeltaPlan,
 ) -> RepositoryIndexResult | None:
-    """Index only safely changed paths, preserving the complete canonical corpus."""
+    """Reuse canonical facts from a compatible snapshot when the delta is safe."""
+    if plan.mode != "git-delta":
+        return None
     raw_policy = getattr(indexer, "requires_full_scan_for_paths", None)
     if callable(raw_policy) and raw_policy(plan.changed_paths, plan.removed_paths):
-        return None
+        return indexer._index_source_local_delta(
+            workspace, previous,
+            changed_paths=plan.changed_paths, removed_paths=plan.removed_paths,
+        )
     affected_paths = set(plan.changed_paths) | set(plan.removed_paths)
     eligible_changed = tuple(
         path for path in plan.changed_paths

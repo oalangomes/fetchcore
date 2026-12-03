@@ -6,12 +6,19 @@ units. Generic text scanning and raw source serving retain S0 quarantine.
 
 from __future__ import annotations
 
+from collections import defaultdict
+from pathlib import Path
+
 from fetchcore.repository.api_contracts import (
     ApiEvidenceV1,
     ApiSourceLocatorV1,
     attach_api_evidence,
 )
-from fetchcore.repository.indexing import KnowledgeDocument, RepositoryIndexConfig
+from fetchcore.repository.indexing import (
+    KnowledgeDocument,
+    RepositoryIndexConfig,
+    RepositoryIndexResult,
+)
 from fetchcore.repository.openapi_extraction import sanitize_openapi
 from fetchcore.repository.safe_scan import SafeSource
 from fetchcore.repository.semantic_indexing import (
@@ -93,3 +100,52 @@ class OpenApiRepositoryIndexer(SemanticDocumentRepositoryIndexer):
             semantic_enrichers=(OpenApiEvidenceEnricher(),),
         )
         self._api_sanitizer = sanitize_openapi
+
+    def _index_source_local_delta(
+        self,
+        workspace: Path,
+        previous: tuple[KnowledgeDocument, ...],
+        *,
+        changed_paths: tuple[str, ...],
+        removed_paths: tuple[str, ...],
+    ) -> RepositoryIndexResult | None:
+        # The standalone stack interprets and enriches each API file independently.
+        # Other compositions may resolve references or admit document sources.
+        if (
+            type(self) is not OpenApiRepositoryIndexer
+            or not changed_paths
+            or removed_paths
+            or self.corpus_resolvers
+            or self.document_policy.enabled
+            or tuple(type(item) for item in self.source_interpreters)
+            != (OpenApiSourceInterpreter, OpenApiSourceInterpreter)
+            or tuple(type(item) for item in self.semantic_enrichers) != (OpenApiEvidenceEnricher,)
+        ):
+            return None
+
+        by_path: dict[str, list[KnowledgeDocument]] = defaultdict(list)
+        for document in previous:
+            if (
+                document.source_type == "repository"
+                and document.metadata.get("chunk_strategy") == "sanitized-api-contract"
+            ):
+                by_path[document.path].append(document)
+        if any(path not in by_path for path in changed_paths):
+            return None
+
+        def reuse(source: SafeSource) -> tuple[KnowledgeDocument, ...] | None:
+            retained = by_path.get(source.relative)
+            if not source.api_units or not retained or len(retained) != len(source.api_units):
+                return None
+            expected = {f"{unit.kind}:{unit.pointer}": unit.content for unit in source.api_units}
+            observed = {
+                str(document.metadata.get("chunk_discriminator")): document.content
+                for document in retained
+                if document.provenance.source_checksum == source.checksum
+            }
+            return tuple(retained) if len(expected) == len(retained) and observed == expected else None
+
+        result = self._index(workspace, previous_documents=previous, reuse_source=reuse)
+        if not result.changes.removal_detection_complete or not result.telemetry.scan_traversal_complete:
+            return None
+        return result
