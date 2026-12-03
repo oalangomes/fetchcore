@@ -63,6 +63,8 @@ The lexical fixture builds 120 independent Python pairs, 120 TypeScript pairs an
 
 Relation observation counts come from resolver inputs. Declaration visits sum the candidate lists of instrumented calls, including revisits. Changed edges are the symmetric difference across revisions. An empty rebuild has no previous corpus comparison. Scan, extraction, resolution and comparison are substeps of canonical indexing, and instrumented lookup timing is included within resolution. This sample measures synthetic lexical work. There is no memory measurement or operational latency claim.
 
+An isolated timing of the resolver's `defaultdict(list)` grouping loop over the same 721-document fixture and 481 paths measured a median of 0.054 ms per build (0.051–0.074 ms across 11 batches of 100 runs). This measures just the path index in an already loaded corpus. The resolver timings in the table include index construction and candidate resolution.
+
 M1 retains eight reads in both paths, reduces extraction from eight sources to two and materialization from 75 chunks to three, and keeps the final 75 documents with two upserts and one delete. Both paths make zero embedding requests in that lexical fixture.
 
 ```sh
@@ -70,6 +72,8 @@ M1 retains eight reads in both paths, reduces extraction from eight sources to t
   tests/contract/repository/test_repository_incremental_persistence.py \
   -k 'generic_delta or mixed_corpus or structural_delta or resolution_cost or source_local_delta or openapi_source_delta or same_head_sync'
 ```
+
+The [SolrCloud lifecycle smoke](../../tests/integration/test_solrcloud_operational_lifecycle.py) compares a real incremental generation with an isolated rebuild and exercises rollback, lexical search, structural lookups and source reads. The [graph publication smoke](../../tests/integration/test_graph_publication_live.py) checks that switching the physical knowledge generation invalidates the graph binding while lexical retrieval continues through the knowledge alias.
 
 ## Remaining issue #41 criteria
 
