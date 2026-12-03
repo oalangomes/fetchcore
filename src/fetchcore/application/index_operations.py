@@ -10,12 +10,13 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import re
 import time
 from pathlib import Path
 
 from fetchcore.adapters.retrieval.solr.backend import SolrIndexSnapshot, SolrIndexStore
+from fetchcore.application.index_store import can_skip_publication, complete_corpus_observation
 from fetchcore.repository.corpus_diagnostics import analyze_corpus_duplication
 from fetchcore.repository.cross_file_relations import ImportBoundRelationResolver
 from fetchcore.repository.default_knowledge_packs import (
@@ -278,8 +279,9 @@ def repository_index_status(
     runtime: RepositoryIndexRuntime,
     *,
     detector: GitRepositoryChangeDetector | None = None,
+    verify_workspace: bool = False,
 ) -> dict[str, object]:
-    """Return a cheap repository/snapshot compatibility and freshness view."""
+    """Observe compatibility, optionally verifying workspace equivalence for index status."""
 
     bound = bind_indexing_contract_store(store, runtime.indexer)
     snapshot, snapshot_error = _load_snapshot_optional(bound, runtime.repository)
@@ -341,12 +343,22 @@ def repository_index_status(
         current_revision=runtime.revision,
     )
     clean = _is_clean_same_snapshot(snapshot, runtime, plan)
+    unsafe = False
+    if verify_workspace and runtime.revision is not None:
+        previous = bound.load_documents(snapshot.repository)
+        planner = DocumentAwareGitSolrSynchronizer(bound, runtime.indexer)
+        indexed, plan = planner._index_for_plan(runtime.workspace, previous, plan)
+        if bound.load_snapshot(snapshot.repository) != snapshot:
+            raise KnowledgeSearchError("Solr snapshot changed during status", category="concurrent_write")
+        clean = can_skip_publication(snapshot, indexed)
+        unsafe = not complete_corpus_observation(indexed)
     payload.update(
         {
             "state": "ready" if clean else "changes_pending",
-            "reason": "up_to_date" if clean else (
+            "reason": "unsafe_snapshot" if unsafe else "up_to_date" if clean else (
                 "snapshot_revision_mismatch" if snapshot.revision != runtime.revision
                 else "worktree_changes" if plan.mode == "git-delta" and plan.targeted_paths
+                else "canonical_changes" if verify_workspace and plan.mode == "git-delta"
                 else plan.reason
             ),
             "sync_mode": "incremental",
@@ -444,30 +456,7 @@ def dry_run_repository_index(
         previous_revision=snapshot.revision,
         current_revision=runtime.revision,
     )
-    if _is_clean_same_snapshot(snapshot, runtime, plan):
-        payload = runtime.to_mapping()
-        payload.update(
-            {
-                "mode": "incremental",
-                "noop": True,
-                "reason": "up_to_date",
-                "snapshot": snapshot_mapping(snapshot),
-                "discovery": _discovery_mapping(plan),
-                "stage_timings_ms": IndexStageTelemetry.from_mapping(
-                    stage_timings_ms,
-                ).to_mapping(),
-                "planned_mutations": {
-                    "added": 0,
-                    "updated": 0,
-                    "deleted": 0,
-                    "unchanged": snapshot.document_count,
-                    "upsert_documents": 0,
-                    "resulting_document_count": snapshot.document_count,
-                    "replace_repository": False,
-                },
-            }
-        )
-        return payload
+    same_git_revision = _is_clean_same_snapshot(snapshot, runtime, plan)
 
     stage_started = timer()
     previous = bound.load_documents(snapshot.repository)
@@ -478,21 +467,7 @@ def dry_run_repository_index(
         detector=change_detector,
     )
     stage_started = timer()
-    if plan.mode == "git-delta":
-        delta_result = planner._index_delta(runtime.workspace, previous, plan)
-        if delta_result is None:
-            plan = replace(plan, mode="full-scan", reason="delta_scan_unsafe")
-            result = runtime.indexer.index(
-                runtime.workspace,
-                previous_documents=previous,
-            )
-        else:
-            result = delta_result
-    else:
-        result = runtime.indexer.index(
-            runtime.workspace,
-            previous_documents=previous,
-        )
+    result, plan = planner._index_for_plan(runtime.workspace, previous, plan)
 
     stage_timings_ms["canonical_delta_index_ms"] = elapsed_ms(stage_started, timer())
     if result.repository != snapshot.repository:
@@ -502,18 +477,17 @@ def dry_run_repository_index(
         )
 
     changes = result.changes
-    noop = (
-        plan.mode == "git-delta"
-        and not (changes.added or changes.updated or changes.removed)
-        and snapshot.revision == result.revision
-        and (result.branch is None or snapshot.branch == result.branch)
-    )
+    noop = can_skip_publication(snapshot, result)
     payload = runtime.to_mapping()
     payload.update(
         {
             "mode": "incremental",
             "noop": noop,
-            "reason": "canonical_noop" if noop else plan.reason,
+            "reason": (
+                ("up_to_date" if same_git_revision else "canonical_noop") if noop
+                else "unsafe_snapshot" if not complete_corpus_observation(result)
+                else plan.reason
+            ),
             "snapshot": snapshot_mapping(snapshot),
             "discovery": _discovery_mapping(plan),
             "planned_mutations": {

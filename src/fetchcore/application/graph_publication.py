@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from fetchcore.adapters.retrieval.solr.backend import SolrIndexSnapshot, SolrSettings
 from fetchcore.adapters.retrieval.solr.cloud_lifecycle import (
@@ -26,7 +26,7 @@ from fetchcore.adapters.retrieval.solr.index_contract import snapshot_indexing_f
 from fetchcore.knowledge.graph_projection import (
     GRAPH_PROJECTION_FINGERPRINT,
     GRAPH_PROJECTION_VERSION,
-    GraphProjection,
+    GraphProjection, project_graph,
 )
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 
@@ -155,6 +155,19 @@ class GraphPublicationService:
             ):
                 raise KnowledgeSearchError(
                     "graph projection does not match the active knowledge snapshot",
+                    category="snapshot_revision_mismatch",
+                )
+            documents = self.knowledge_manager.store_factory(knowledge_collection).load_documents(
+                projection.repository,
+            )
+            active_projection = project_graph(
+                tuple(replace(document, revision=knowledge_snapshot.revision) for document in documents),
+                generation=projection.generation,
+                indexing_fingerprint=projection.indexing_fingerprint,
+            )
+            if active_projection != projection:
+                raise KnowledgeSearchError(
+                    "graph edges do not match the active canonical evidence",
                     category="snapshot_revision_mismatch",
                 )
             previous = self._graph_target(allow_missing=True)

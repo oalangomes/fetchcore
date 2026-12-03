@@ -1490,10 +1490,26 @@ class QdrantVectorIndexStore:
                 "Qdrant incremental result contains duplicate document identities",
                 category="unsafe_snapshot",
             )
+        added_ids = set(current_by_id) - set(previous_by_id)
+        deleted_ids = set(previous_by_id) - set(current_by_id)
+        updated_ids = {
+            document_id
+            for document_id in set(previous_by_id) & set(current_by_id)
+            if (
+                not _same_canonical_document(
+                    previous_by_id[document_id],
+                    current_by_id[document_id],
+                )
+                or previous_by_id[document_id].revision
+                != current_by_id[document_id].revision
+                or previous_by_id[document_id].branch
+                != current_by_id[document_id].branch
+            )
+        }
         if (
             snapshot.revision == result.revision
             and snapshot.branch == result.branch
-            and snapshot.corpus_checksum == current_checksum
+            and not (added_ids or updated_ids or deleted_ids)
             and not allow_indexing_upgrade
         ):
             if not _same_snapshot_generation(
@@ -1539,22 +1555,6 @@ class QdrantVectorIndexStore:
             document_id: self.serializer.serialize_record(record)
             for document_id, record in current_records.items()
         }
-        added_ids = set(current_by_id) - set(previous_by_id)
-        deleted_ids = set(previous_by_id) - set(current_by_id)
-        updated_ids = {
-            document_id
-            for document_id in set(previous_by_id) & set(current_by_id)
-            if (
-                not _same_canonical_document(
-                    previous_by_id[document_id],
-                    current_by_id[document_id],
-                )
-                or previous_by_id[document_id].revision
-                != current_by_id[document_id].revision
-                or previous_by_id[document_id].branch
-                != current_by_id[document_id].branch
-            )
-        }
         if allow_indexing_upgrade:
             # Old structural lookup keys may be absent even when canonical content
             # and its embedding input are identical. Rebuild every derived payload.
@@ -1563,7 +1563,8 @@ class QdrantVectorIndexStore:
             set(previous_by_id) & set(current_by_id)
         ) - updated_ids
         changed_ids = added_ids | updated_ids
-        if not changed_ids and snapshot.branch == result.branch and current_checksum != previous_checksum:
+        if (not changed_ids and not deleted_ids and snapshot.branch == result.branch
+                and current_checksum != previous_checksum):
             raise KnowledgeSearchError(
                 "Qdrant content checksum changed without a document-level delta",
                 category="unsafe_snapshot",

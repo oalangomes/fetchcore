@@ -2,26 +2,22 @@
 
 from __future__ import annotations
 
-import fnmatch
-import json
 import os
 import subprocess
 import time
-from collections import Counter
+from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from fetchcore.repository.indexing import (
-    DocumentUpdate,
     KnowledgeDocument,
-    RemovedKnowledgeDocument,
     RepositoryIndexer,
     RepositoryIndexResult,
-    RepositoryIndexChanges,
-    RepositoryIndexTelemetry,
+    _diff_documents,
+    _validate_document_uniqueness,
 )
-from fetchcore.repository.source_coverage import RepositorySourceCoverage
+from fetchcore.repository.safe_scan import SafeSource
 
 
 @dataclass(frozen=True)
@@ -69,55 +65,50 @@ def index_repository_delta(
     """Reuse canonical facts from a compatible snapshot when the delta is safe."""
     if plan.mode != "git-delta":
         return None
-    raw_policy = getattr(indexer, "requires_full_scan_for_paths", None)
-    if callable(raw_policy) and raw_policy(plan.changed_paths, plan.removed_paths):
+    if indexer.requires_full_scan_for_paths(plan.changed_paths, plan.removed_paths):
         return indexer._index_source_local_delta(
             workspace, previous,
             changed_paths=plan.changed_paths, removed_paths=plan.removed_paths,
         )
-    affected_paths = set(plan.changed_paths) | set(plan.removed_paths)
-    eligible_changed = tuple(
-        path for path in plan.changed_paths
-        if _eligible_path(path, indexer.config.include_patterns, indexer.config.exclude_patterns)
-    )
-    if len(eligible_changed) > indexer.config.max_files:
+
+    by_path: dict[str, list[KnowledgeDocument]] = defaultdict(list)
+    for document in previous:
+        by_path[document.path].append(document)
+
+    def reuse(source: SafeSource) -> tuple[KnowledgeDocument, ...] | None:
+        retained = by_path.get(source.relative)
+        if retained and all(
+            document.provenance.source_checksum == source.checksum for document in retained
+        ):
+            return tuple(retained)
         return None
-    delta_documents: tuple[KnowledgeDocument, ...] = ()
-    delta_telemetry: RepositoryIndexTelemetry | None = None
-    if eligible_changed:
-        delta_indexer = RepositoryIndexer(
-            indexer.config,
-            symbol_extractors=indexer.symbol_extractors,
-            clock=indexer.clock,
-            timer=indexer.timer,
-        )
-        # Include patterns intentionally match both basenames and relative paths.
-        # They cannot express a literal root path: README.md also matches nested
-        # README.md files. Bound discovery explicitly before merging retained data.
-        delta = delta_indexer._index(workspace, selected_paths=eligible_changed)
-        if not delta.changes.removal_detection_complete or not delta.telemetry.scan_traversal_complete:
-            return None
-        delta_documents = delta.documents
-        delta_telemetry = delta.telemetry
-    retained = tuple(item for item in previous if item.path not in affected_paths)
-    documents = tuple(sorted(
-        (*retained, *delta_documents),
-        key=lambda item: (item.path, item.line_start, item.line_end, item.chunk_ref),
-    ))
-    resolver = getattr(indexer, "resolve_delta_corpus", None)
-    if callable(resolver):
-        documents = resolver(documents)
-    changes = _diff_documents(documents, previous)
-    repository = indexer.config.repository or indexer.resolve_repository_identity(workspace)
-    revision = plan.current_revision or indexer.config.revision or "unknown"
-    telemetry = _delta_telemetry(
-        repository=repository, revision=revision, documents=documents,
-        changes=changes, delta=delta_telemetry,
+
+    # Git describes changes, while the configured scanner decides admission.
+    # Run it across the workspace so unchanged and quarantined bytes still
+    # consume the same global budgets as a clean rebuild.
+    result = indexer._index(
+        workspace, reuse_source=reuse, refresh_reused_observation=False,
     )
-    return RepositoryIndexResult(
-        repository=repository, branch=indexer.config.branch, revision=revision,
-        documents=documents, changes=changes, telemetry=telemetry,
+    if not result.changes.removal_detection_complete or not result.telemetry.scan_traversal_complete:
+        return None
+    if any(document.repository != result.repository for document in previous):
+        raise ValueError("previous documents belong to another repository")
+    _validate_document_uniqueness(previous, repository=result.repository, corpus="previous")
+    documents = indexer.resolve_delta_corpus(result.documents)
+    changes = _diff_documents(documents, previous, removal_detection_complete=True)
+    telemetry = replace(
+        result.telemetry,
+        files_changed=len({
+            *(item.path for item in changes.added),
+            *(item.document.path for item in changes.updated),
+            *(item.path for item in changes.removed),
+        }),
+        added=len(changes.added),
+        updated=len(changes.updated),
+        removed=len(changes.removed),
+        unchanged=len(changes.unchanged),
     )
+    return replace(result, documents=documents, changes=changes, telemetry=telemetry)
 
 
 class GitRepositoryChangeDetector:
@@ -334,156 +325,6 @@ def _safe_relative_path(path: str) -> bool:
     candidate = Path(path)
     return bool(path) and not candidate.is_absolute() and ".." not in candidate.parts
 
-
-def _eligible_path(
-    relative: str,
-    includes: tuple[str, ...],
-    excludes: tuple[str, ...],
-) -> bool:
-    parts = relative.split("/")
-    if any(
-        exclude in parts
-        or fnmatch.fnmatch(relative, exclude)
-        or fnmatch.fnmatch(relative, f"**/{exclude}/**")
-        for exclude in excludes
-    ):
-        return False
-    name = Path(relative).name
-    return any(
-        fnmatch.fnmatch(name, pattern) or fnmatch.fnmatch(relative, pattern)
-        for pattern in includes
-    )
-
-
-def _logical_key(document: KnowledgeDocument) -> tuple[str, str, str]:
-    discriminator = str(document.metadata.get("chunk_discriminator", document.chunk_ref))
-    return document.repository, document.path, discriminator
-
-
-def _canonical_payload(document: KnowledgeDocument) -> str:
-    payload = document.to_mapping()
-    for field in ("branch", "revision", "indexed_at"):
-        payload.pop(field, None)
-    provenance = payload.get("provenance")
-    if isinstance(provenance, dict):
-        provenance.pop("revision", None)
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
-
-
-def _diff_documents(
-    current: tuple[KnowledgeDocument, ...],
-    previous: tuple[KnowledgeDocument, ...],
-) -> RepositoryIndexChanges:
-    previous_by_key = {_logical_key(item): item for item in previous}
-    added: list[KnowledgeDocument] = []
-    updated: list[DocumentUpdate] = []
-    unchanged: list[KnowledgeDocument] = []
-    matched_previous: set[str] = set()
-    for document in current:
-        prior = previous_by_key.get(_logical_key(document))
-        if prior is None:
-            added.append(document)
-            continue
-        matched_previous.add(prior.id)
-        if _canonical_payload(prior) == _canonical_payload(document):
-            unchanged.append(document)
-        else:
-            updated.append(DocumentUpdate(previous_document_id=prior.id, document=document))
-    removed = tuple(
-        RemovedKnowledgeDocument.from_document(item)
-        for item in sorted(previous, key=lambda value: (value.path, value.chunk_ref))
-        if item.id not in matched_previous
-    )
-    return RepositoryIndexChanges(
-        added=tuple(added),
-        updated=tuple(updated),
-        removed=removed,
-        unchanged=tuple(unchanged),
-        removal_detection_complete=True,
-    )
-
-
-def _delta_telemetry(
-    *,
-    repository: str,
-    revision: str,
-    documents: tuple[KnowledgeDocument, ...],
-    changes: RepositoryIndexChanges,
-    delta: RepositoryIndexTelemetry | None,
-) -> RepositoryIndexTelemetry:
-    by_type = Counter(item.knowledge_type for item in documents)
-    by_role = Counter(item.technical_role or "unknown" for item in documents)
-    per_source = Counter(item.source_ref for item in documents)
-    base = delta or RepositoryIndexTelemetry(
-        repository=repository,
-        revision=revision,
-        files_discovered=0,
-        files_evaluated=0,
-        files_eligible=0,
-        files_read=0,
-        files_indexed=0,
-        files_changed=0,
-        files_skipped=0,
-        files_unvisited_due_to_truncation=0,
-        skip_reasons={},
-        documents_produced=0,
-        documents_by_knowledge_type={},
-        documents_by_technical_role={},
-        documents_per_source={},
-        source_coverage=RepositorySourceCoverage(
-            files_read=0,
-            files_indexed=0,
-            files_without_documents=0,
-            implementation_files_read=0,
-            implementation_files_indexed=0,
-            implementation_files_structural_capability=0,
-            implementation_files_textual_only=0,
-            implementation_files_with_symbol_chunks=0,
-            knowledge_files_read=0,
-            by_language={},
-            discovered_by_source_kind={},
-            eligible_by_source_kind={},
-            read_by_source_kind={},
-            files_without_documents_by_source_kind={},
-            not_included_by_source_kind={},
-            excluded_by_source_kind={},
-            unvisited_by_source_kind={},
-        ),
-        truncated_files=0,
-        scan_truncated=False,
-        scan_traversal_complete=True,
-        truncation_reasons=(),
-        added=0,
-        updated=0,
-        removed=0,
-        unchanged=0,
-        removal_detection_complete=True,
-        removal_detection_blockers=(),
-        duration_ms=0,
-    )
-    return replace(
-        base,
-        repository=repository,
-        revision=revision,
-        documents_produced=len(documents),
-        documents_by_knowledge_type=dict(sorted(by_type.items())),
-        documents_by_technical_role=dict(sorted(by_role.items())),
-        documents_per_source=dict(sorted(per_source.items())),
-        files_changed=len(
-            {
-                *(item.path for item in changes.added),
-                *(item.document.path for item in changes.updated),
-                *(item.path for item in changes.removed),
-            }
-        ),
-        added=len(changes.added),
-        updated=len(changes.updated),
-        removed=len(changes.removed),
-        unchanged=len(changes.unchanged),
-        removal_detection_complete=True,
-        removal_detection_blockers=(),
-        scan_traversal_complete=True,
-    )
 
 
 def __getattr__(name: str) -> object:

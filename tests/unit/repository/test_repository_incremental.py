@@ -17,6 +17,7 @@ from fetchcore.repository.index_contract import (
     indexing_contract_fingerprint,
 )
 from fetchcore.repository.indexing import RepositoryIndexConfig, RepositoryIndexer
+from fetchcore.repository.safe_scan import SafeSource
 from fetchcore.backends.solr import SolrIndexSnapshot, SolrIndexSyncResult
 from fetchcore.projection import corpus_checksum
 
@@ -71,7 +72,9 @@ def test_git_detector_combines_committed_and_working_tree_changes(tmp_path: Path
 
 
 @pytest.mark.parametrize("name", ["README.md", "pyproject.toml", "service.py", "file[1].py"])
-def test_delta_root_path_does_not_reindex_nested_same_basename(tmp_path: Path, name: str) -> None:
+def test_delta_root_path_does_not_reindex_nested_same_basename(
+    tmp_path: Path, name: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     _repository(tmp_path)
     (tmp_path / "docs").mkdir()
     source = tmp_path / name
@@ -86,15 +89,24 @@ def test_delta_root_path_does_not_reindex_nested_same_basename(tmp_path: Path, n
     indexer = RepositoryIndexer(replace(config, revision=head))
     plan = GitRepositoryChangeDetector().plan(tmp_path, previous_revision=base, current_revision=head)
 
-    delta = index_repository_delta(indexer, tmp_path, previous.documents, plan)
     full = indexer.index(tmp_path, previous_documents=previous.documents)
+    extracted = []
+    extract = indexer._documents_for_source
+
+    def observe(source: SafeSource, **identity):
+        extracted.append(source.relative)
+        return extract(source, **identity)
+
+    monkeypatch.setattr(indexer, "_documents_for_source", observe)
+    delta = index_repository_delta(indexer, tmp_path, previous.documents, plan)
 
     assert delta is not None
     assert len(delta.documents) == len({d.id for d in delta.documents}) == len(full.documents) == 2
     assert corpus_checksum(delta.documents) == corpus_checksum(full.documents)
     assert len(delta.changes.updated) == 1
     assert len(delta.changes.unchanged) == 1
-    assert delta.telemetry.files_read == delta.telemetry.files_evaluated == 1
+    assert delta.telemetry.files_read == delta.telemetry.files_evaluated == 2
+    assert extracted == [name]
     assert next(d for d in delta.documents if d.path == "docs/" + name) == next(
         d for d in previous.documents if d.path == "docs/" + name
     )
@@ -242,7 +254,7 @@ def test_git_aware_sync_is_true_noop_for_clean_same_revision(tmp_path: Path) -> 
         repository="acme/widgets",
         branch="main",
         revision=head,
-        corpus_checksum="same",
+        corpus_checksum=corpus_checksum(previous),
         document_count=len(previous),
         projection_version="2",
         indexed_at="before",

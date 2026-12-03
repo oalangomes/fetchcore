@@ -184,14 +184,16 @@ class SemanticDocumentRepositoryIndexer(DocumentRepositoryIndexer):
     ) -> bool:
         """Use a full scan until deltas can safely replay every active extension."""
 
-        if (
-            self.source_interpreters
-            or self.semantic_enrichers
-            or any(not isinstance(item, ImportBoundRelationResolver)
-                   for item in self.corpus_resolvers)
-        ) and (changed_paths or removed_paths):
-            return True
-        return super().requires_full_scan_for_paths(changed_paths, removed_paths)
+        indexer_type = type(self)
+        return (
+            indexer_type.index is not SemanticDocumentRepositoryIndexer.index
+            or indexer_type.resolve_delta_corpus
+            is not SemanticDocumentRepositoryIndexer.resolve_delta_corpus
+            or self.document_policy.enabled
+            or bool(self.source_interpreters)
+            or bool(self.semantic_enrichers)
+            or any(type(item) is not ImportBoundRelationResolver for item in self.corpus_resolvers)
+        )
 
     def resolve_delta_corpus(
         self, documents: tuple[KnowledgeDocument, ...],
@@ -221,11 +223,8 @@ class SemanticDocumentRepositoryIndexer(DocumentRepositoryIndexer):
 
         current = base.documents
         for resolver in self.corpus_resolvers:
-            candidate = resolver.resolve(current)
             current = _validate_corpus_resolution(
-                current,
-                candidate,
-                resolver=resolver,
+                current, resolver.resolve(current), resolver=resolver,
             )
 
         changes = _diff_documents(

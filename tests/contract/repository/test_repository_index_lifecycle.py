@@ -139,8 +139,8 @@ def test_registered_lifecycle_initial_noop_incremental_rebuild(workspace, tmp_pa
     assert noop_sync["mode"] == "noop"
     assert noop_plan["stage_timings_ms"]["snapshot_load_ms"] >= 0
     assert noop_sync["execution"]["stage_timings_ms"]["snapshot_load_ms"] >= 0
-    assert "previous_documents_load_ms" not in noop_plan["stage_timings_ms"]
-    assert "previous_documents_load_ms" not in noop_sync["execution"]["stage_timings_ms"]
+    assert "previous_documents_load_ms" in noop_plan["stage_timings_ms"]
+    assert "previous_documents_load_ms" in noop_sync["execution"]["stage_timings_ms"]
     assert "persistence_call_ms" not in noop_sync["execution"]["stage_timings_ms"]
     assert backend.post_calls == []
 
@@ -334,16 +334,23 @@ def test_dirty_workspace_same_head_is_not_noop(workspace, tmp_path, backend, inv
     register(workspace, tmp_path)
     invoke("rebuild")
     backend.post_calls.clear()
+    original = (workspace / "a.py").read_bytes()
     (workspace / "a.py").write_text("def first():\n    return 999\n")
     plan = invoke("plan")["result"]
     assert plan["mode"] == "incremental"
     status = invoke("status")["result"]
-    assert status["currentness"] == "unknown"
+    assert status["currentness"] == "stale"
     assert status["reason"] == "worktree_changes"
     assert status["discovery"]["changed_path_values"] == ["a.py"]
     assert plan["currentness"] == "stale"
     assert plan["planned_mutations"]["updated"] == 1
     assert backend.post_calls == []
+    assert invoke("sync")["result"]["mode"] == "incremental"
+    (workspace / "a.py").write_bytes(original)
+    assert invoke("status")["result"]["currentness"] == "stale"
+    assert invoke("plan")["result"]["mode"] == "incremental"
+    assert invoke("sync")["result"]["mode"] == "incremental"
+    assert invoke("status")["result"]["currentness"] == "current"
 
 
 def test_non_git_revision_is_unknown_not_current(workspace, tmp_path, backend, invoke):
