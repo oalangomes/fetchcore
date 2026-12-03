@@ -58,6 +58,34 @@ remain path-safe and bounded by the serving limits. A mutable local workspace
 reports its observed current revision; registered Git repositories are read at
 their pinned revision through a temporary cached worktree without fetching.
 
+### Open a search result in Bash or a POSIX shell
+
+Run `fetchcore search`, choose a result, and paste its `Open source` command
+into Bash or a POSIX shell. Use the same FetchCore environment so that any
+environment-based runtime and cache settings still apply. The command carries
+the canonical repository, exact `source_ref`, full revision when available,
+and usable line bounds. It makes explicit `--config`, `--cache-root`, and
+`--allowed-root` paths absolute and pins the search directory as the allowed root
+when no root was supplied.
+
+For example, a search for `Repository source retrieval provenance` in
+`oalangomes/fetchcore` returned `AGENTS.md:365-397` at
+`6b1af8eff057710b755e7793557192dcedf291dd`. Both workflows take two commands.
+
+| Workflow | Manual steps after `search` |
+| --- | --- |
+| Before | Choose the hit, assemble `source` from its reference, repository, revision, line bounds and runtime flags, then run it. |
+| With `Open source` | Choose the hit, then copy and run its command to read lines 365–397. |
+
+A valid start with no usable end requests one line. Without a usable start,
+`source` uses its default bounded window. A result without a revision supplies
+no revision precondition of its own. The follow-up leaves out `--checksum`
+because search checksums may describe an evidence slice and `source --checksum`
+verifies the whole file. Results without a usable reference display a message
+in place of a command. A stale revision or a missing file is reported by
+`source` as `source_revision_mismatch` or `source_missing`, respectively.
+`search --json` continues to emit the retrieval response.
+
 ## Exact structural navigation
 
 `find-symbol` and `get-related` share `--repo`, `--revision`, `--limit` (1..100),

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+import re
+import shlex
 from collections.abc import Callable
+from pathlib import Path, PurePosixPath
 from typing import TypeVar, cast
+from urllib.parse import unquote
 
 import click
 import yaml
@@ -26,7 +29,7 @@ from fetchcore.application.indexing import (
 )
 from fetchcore.application.index_operations import inspect_local_corpus
 from fetchcore.application.index_artifacts import IndexFailureDiagnostics
-from fetchcore.retrieval.contracts import KnowledgeSearchError, KnowledgeSearchResponse
+from fetchcore.retrieval.contracts import KnowledgeSearchError, KnowledgeSearchResponse, SearchResult
 from fetchcore.repository.index_policy import RepositoryIndexPolicyError
 from fetchcore.application.repositories import RepositoryApplicationService
 from fetchcore.application.runtime_inspection import (
@@ -196,7 +199,10 @@ def search(
             "repository": outcome[0],
             **outcome[1].to_mapping(),
         },
-        lambda outcome: _render_search(outcome[1], outcome[0]),
+        lambda outcome: _render_search(
+            outcome[1], outcome[0], config_path=config_path, cache_root=cache_root,
+            allowed_roots=allowed_root,
+        ),
     )
 
 
@@ -465,7 +471,14 @@ def _execute_search(
     return canonical_repository, response
 
 
-def _render_search(response: KnowledgeSearchResponse, repository: str) -> None:
+def _render_search(
+    response: KnowledgeSearchResponse,
+    repository: str,
+    *,
+    config_path: Path | None,
+    cache_root: Path | None,
+    allowed_roots: tuple[Path, ...],
+) -> None:
     click.echo(
         f"search: backend={response.backend} status={response.status} "
         f"repository={repository}"
@@ -473,8 +486,16 @@ def _render_search(response: KnowledgeSearchResponse, repository: str) -> None:
     if not response.results:
         click.echo("No evidence returned.")
         return
+    command = ["fetchcore", "source", "--repo", repository]
+    if config_path is not None:
+        command.extend(["--config", str(config_path.absolute())])
+    if cache_root is not None:
+        command.extend(["--cache-root", str(cache_root.expanduser().absolute())])
+    for root in allowed_roots or (Path.cwd(),):
+        command.extend(["--allowed-root", str(root.absolute())])
+
     for rank, result in enumerate(response.results, start=1):
-        location = result.source or result.source_ref
+        location = result.source or result.source_ref or "(source unavailable)"
         if result.line_start is not None:
             location += f":{result.line_start}"
             if result.line_end is not None:
@@ -486,11 +507,52 @@ def _render_search(response: KnowledgeSearchResponse, repository: str) -> None:
         click.echo(f"   knowledge_type: {result.knowledge_type}")
         click.echo(f"   score: {result.score:g}")
         click.echo(f"   source_ref: {result.source_ref}")
+        source_command = _source_follow_up(command, repository, result)
+        if source_command is None:
+            click.echo("   Open source: no copyable source command available.")
+        else:
+            click.echo(f"   Open source:\n   {source_command}")
         preview = result.content[:1000]
         if len(result.content) > len(preview):
             preview += "..."
         if preview:
             click.echo(f"   evidence:\n{preview}")
+
+
+def _source_follow_up(command: list[str], repository: str, result: SearchResult) -> str | None:
+    source_ref = result.source_ref
+    if not source_ref or source_ref != source_ref.strip():
+        return None
+    # Source reads decode before stripping fragments. A '#' encoded in the path
+    # would direct the read to a different file.
+    try:
+        path = unquote(source_ref.partition("#")[0], errors="strict")
+    except UnicodeDecodeError:
+        return None
+    if "#" in path or "\x00" in path:
+        return None
+    if path.startswith("repository://"):
+        prefix = f"repository://{repository}/"
+        if not path.startswith(prefix):
+            return None
+        path = path.removeprefix(prefix)
+    elif re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", path):
+        return None
+    relative = PurePosixPath(path)
+    if not path.strip() or not relative.parts or relative.is_absolute() or ".." in relative.parts:
+        return None
+
+    args = command.copy()
+    if result.revision:
+        args.extend(["--revision", result.revision])
+    if result.line_start is not None and result.line_start >= 1:
+        args.extend(["--line-start", str(result.line_start)])
+        if result.line_end is not None and result.line_end >= result.line_start:
+            args.extend(["--line-end", str(result.line_end)])
+    args.extend(["--", source_ref])
+    if not all(arg.isprintable() for arg in args):
+        return None
+    return shlex.join(args)
 
 
 def _render_source(result: SourceReadResult) -> None:
