@@ -15,3 +15,5 @@ dist/
 .codex/
 .coverage
 .coverage.*
+.ai-memory.toml
+CONTRIBUTING.md
