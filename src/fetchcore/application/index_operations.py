@@ -60,6 +60,7 @@ from fetchcore.repository.knowledge_pack import (
     source_interpreters_from_packs,
 )
 from fetchcore.repository.semantic_indexing import (
+    AdmittedSourceCorpusResolver,
     SemanticDocumentRepositoryIndexer,
 )
 from fetchcore.repository.safe_scan import SafeScanResult, scan_repository_text
@@ -155,6 +156,7 @@ def prepare_repository_index_runtime(
         packs,
         apply_defaults=policy.source is None,
     )
+    resolvers = corpus_resolvers_from_packs(packs)
     indexer = SemanticDocumentRepositoryIndexer(
         config,
         symbol_extractors=extractors,
@@ -162,8 +164,11 @@ def prepare_repository_index_runtime(
         source_interpreters=source_interpreters_from_packs(packs),
         semantic_enrichers=semantic_enrichers_from_packs(packs),
         corpus_resolvers=(
-            *corpus_resolvers_from_packs(packs),
+            *(resolver for resolver in resolvers
+              if not isinstance(resolver, AdmittedSourceCorpusResolver)),
             ImportBoundRelationResolver(),
+            *(resolver for resolver in resolvers
+              if isinstance(resolver, AdmittedSourceCorpusResolver)),
         ),
     )
     if policy.enabled_extractors is not None:

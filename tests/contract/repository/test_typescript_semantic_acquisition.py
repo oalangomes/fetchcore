@@ -196,11 +196,11 @@ def test_mongoose_explicit_collection_and_shadowed_model_without_express(tmp_pat
     (tmp_path / "model.js").write_text(
         'import mongoose from "mongoose";\n'
         'const schema = new mongoose.Schema({}, { collection: "records" });\n'
-        'const Record = mongoose.model("Record", schema);\n'
+        'export const Record = mongoose.model("Record", schema);\n'
         'export default Record;\n',
     )
     (tmp_path / "writer.js").write_text(
-        'import Record from "./model.js";\n'
+        'import { Record } from "./model.js";\n'
         'export function persist(input) {\n'
         '  return Record.create(input);\n'
         '}\n'
@@ -217,11 +217,16 @@ def test_mongoose_explicit_collection_and_shadowed_model_without_express(tmp_pat
     assert model_use.target_identity == collection.source_identity
     assert collection.target_identity.startswith("collection:v1:")
     assert collection.target_text == "records"
+    assert any(
+        edge.relation_kind == "imports" and edge.target_path == "model.js"
+        and edge.evidence_basis == "import-path-and-declaration"
+        for edge in graph.edges
+    )
 
     (tmp_path / "model.js").write_text(
         'import mongoose from "mongoose";\n'
         'const schema = new mongoose.Schema({});\n'
-        'const Record = mongoose.model("Record", schema);\n'
+        'export const Record = mongoose.model("Record", schema);\n'
         'export default Record;\n',
     )
     result = runtime.indexer.index(tmp_path)
