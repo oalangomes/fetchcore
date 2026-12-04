@@ -30,6 +30,11 @@ def _indexer(revision: str) -> SemanticDocumentRepositoryIndexer:
             "def caller():\n    execute()\n",
         ),
         (
+            ".js", "import { run as execute } from './target.js';",
+            "export function run() { return 1; }\n",
+            "export function caller() { execute(); }\n",
+        ),
+        (
             ".ts", "import { run as execute } from './target';",
             "export function run() { return 1; }\n",
             "export function caller() { execute(); }\n",
@@ -65,6 +70,45 @@ def test_import_bound_call_has_precise_target_and_reverse_key(
     ).incoming_identities
     assert source.path == target.path
     assert get_related(documents, caller, relation_types=("calls",), require_resolution=True) == outgoing
+
+
+@pytest.mark.parametrize(
+    ("import_statement", "call", "local_declaration"),
+    [
+        ("import service from './target.js';", "service.run()", ""),
+        ("import { service } from './target.js';", "service.run()", ""),
+        ("import service from './target.js';", "new service.run()", ""),
+        ("import * as service from './target.js';", "service.run()", ""),
+        (
+            "import * as service from './target.js';", "service.run()",
+            "const service = { run() {} };",
+        ),
+    ],
+)
+def test_js_imported_member_calls_without_receiver_proof_remain_unresolved(
+    tmp_path: Path, import_statement: str, call: str, local_declaration: str,
+) -> None:
+    (tmp_path / "target.js").write_text(
+        "export function run() {}\n"
+        "export const service = { run() {} };\n"
+        "export default service;\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "consumer.js").write_text(
+        f"{import_statement}\n"
+        f"export function caller() {{\n    {local_declaration}\n    {call};\n}}\n",
+        encoding="utf-8",
+    )
+    documents = _indexer("rev-a").index(tmp_path).documents
+    caller = find_symbol(documents, "caller")[0]
+    target = find_symbol(documents, "run")[0]
+    outgoing = get_related(documents, caller, relation_types=("calls",))
+    assert len(outgoing) == 1
+    assert outgoing[0].line == 4
+    assert outgoing[0].status == "unresolved"
+    assert outgoing[0].target_identity is None
+    assert outgoing[0].target_document_id is None
+    assert get_related(documents, target, relation_types=("calls",), direction="incoming") == ()
 
 
 def test_ambiguous_declaration_is_never_resolved_and_target_removal_clears_edge(

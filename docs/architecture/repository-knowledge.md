@@ -56,8 +56,14 @@ verified fact capabilities. Producers declare `declarations`, `imports`,
 `cross_file_resolution` only when implemented. The import-bound corpus resolver
 adds that capability for Python and JavaScript/TypeScript during explicit indexing;
 it resolves calls and proven test targets only when an import identifies one
-repository-local file and one declaration. Dynamic or ambiguous targets remain
-unresolved. An unregistered/undeclared producer
+repository-local file and one declaration. JavaScript/TypeScript calls through
+a member expression, including constructors, retain their call observation
+without a resolved destination. The native evidence identifies an import, but
+does not establish the identity of the receiver at the call site. Direct named
+imports still participate in call resolution. Dynamic or ambiguous targets
+remain unresolved. The resolver version enters the indexing fingerprint, so
+snapshots produced with the old member resolution require an explicit rebuild.
+An unregistered/undeclared producer
 is `source_only`; legacy documents retain unknown coverage, not invented metadata.
 New adapters normalize into these same contracts before projection; no parser,
 SCIP index, tags tool or graph database is required.
