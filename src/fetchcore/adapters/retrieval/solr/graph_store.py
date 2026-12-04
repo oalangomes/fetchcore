@@ -74,6 +74,11 @@ class GraphStore:
     ) -> None:
         """Write a complete generation into an empty physical collection."""
 
+        if manifest.get("semantic_corpus_digest") != projection.semantic_corpus_digest:
+            raise KnowledgeSearchError(
+                "graph manifest and projection describe different semantic corpora",
+                category="schema_mismatch",
+            )
         self.validate_schema(collection)
         transport = self._transport(collection)
         existing = self._select(collection, {"q": "*:*", "rows": 0})

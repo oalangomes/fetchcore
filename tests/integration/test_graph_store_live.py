@@ -57,11 +57,12 @@ def test_two_shard_graph_projection_round_trip(tmp_path: Path) -> None:
         "generation": projection.generation, "graph_collection": collection,
         "graph_alias": "fc_graph_test_alias", "knowledge_collection": "knowledge-physical",
         "knowledge_alias": "knowledge-alias", "corpus_checksum": projection.corpus_checksum,
+        "semantic_corpus_digest": projection.semantic_corpus_digest,
         "indexing_fingerprint": projection.indexing_fingerprint,
         "knowledge_projection_version": "3", "knowledge_projection_fingerprint": "test-v3",
         "projection_version": projection.version, "projection_fingerprint": projection.fingerprint,
         "edge_count": len(projection.edges), "edges_checksum": edge_checksum(projection.edges),
-        "publication_state": "eligible", "manifest_version": 1,
+        "publication_state": "eligible", "manifest_version": 2,
     }
     settings = SolrSettings(
         url=base, collection=collection, deployment_mode="solrcloud",

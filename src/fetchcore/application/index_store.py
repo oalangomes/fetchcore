@@ -13,6 +13,11 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from fetchcore.projection import corpus_checksum
+from fetchcore.knowledge.semantic_digest import (
+    is_semantic_corpus_digest_v1,
+    semantic_corpus_digest_v1,
+)
+from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.repository.incremental import GitDeltaPlan, GitRepositoryChangeDetector
 from fetchcore.repository.indexing import (
     KnowledgeDocument,
@@ -57,6 +62,9 @@ class IndexSnapshot(Protocol):
     def corpus_checksum(self) -> str: ...
 
     @property
+    def semantic_corpus_digest(self) -> str | None: ...
+
+    @property
     def document_count(self) -> int: ...
 
     @property
@@ -90,6 +98,47 @@ def complete_corpus_observation(result: RepositoryIndexResult) -> bool:
     return result.changes.removal_detection_complete and result.telemetry.scan_traversal_complete
 
 
+def read_semantic_corpus_digest(value: object) -> str | None:
+    """Preserve the persisted identity for readers and explicit rebuilds."""
+    if value is not None and not isinstance(value, str):
+        raise ValueError("semantic corpus digest must be a versioned string")
+    return value
+
+
+def require_semantic_corpus_digest(value: object) -> str:
+    if not is_semantic_corpus_digest_v1(value):
+        raise KnowledgeSearchError(
+            "Snapshot requires a supported semantic corpus digest",
+            category="rebuild_required",
+            metadata={"reason": "semantic_corpus_digest_missing" if value is None
+                      else "semantic_corpus_digest_incompatible", "rebuild_required": True},
+        )
+    assert isinstance(value, str)
+    return value
+
+
+def validate_semantic_corpus(
+    snapshot: IndexSnapshot, documents: tuple[KnowledgeDocument, ...], *,
+    required: bool = False, category: str = "index_stale",
+) -> None:
+    """Validate already hydrated canonical records at a lifecycle boundary."""
+    expected = snapshot.semantic_corpus_digest
+    if expected is None and not required:
+        return
+    require_semantic_corpus_digest(expected)
+    try:
+        actual = semantic_corpus_digest_v1(documents)
+    except (TypeError, ValueError) as exc:
+        raise KnowledgeSearchError(
+            "Persisted canonical facts cannot be hashed", category=category,
+        ) from exc
+    if actual != expected or any(document.repository != snapshot.repository for document in documents):
+        raise KnowledgeSearchError(
+            "Persisted canonical facts do not match the semantic corpus digest",
+            category=category, metadata={"reason": "semantic_corpus_digest_mismatch"},
+        )
+
+
 def can_skip_publication(snapshot: IndexSnapshot, result: RepositoryIndexResult) -> bool:
     """Check the corpus as well as Git identity, which can label dirty observations."""
     changes = result.changes
@@ -101,6 +150,8 @@ def can_skip_publication(snapshot: IndexSnapshot, result: RepositoryIndexResult)
         and complete_corpus_observation(result)
         and not (changes.added or changes.updated or changes.removed)
         and snapshot.corpus_checksum == corpus_checksum(result.documents)
+        and (snapshot.semantic_corpus_digest is None
+             or snapshot.semantic_corpus_digest == semantic_corpus_digest_v1(result.documents))
     )
 
 

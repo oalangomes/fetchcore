@@ -25,6 +25,8 @@ from fetchcore.adapters.retrieval.solr.backend import (
 from fetchcore.adapters.retrieval.solr.schema_validation import (
     validate_projection_v3_schema,
 )
+from fetchcore.application.index_store import validate_semantic_corpus
+from fetchcore.knowledge.semantic_digest import is_semantic_corpus_digest_v1
 from fetchcore.repository.indexing import RepositoryIndexResult
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.telemetry import elapsed_ms
@@ -276,7 +278,7 @@ class SolrCloudGenerationManager:
         repository = result.repository
         with self.writer_lock(repository):
             prior_name = self.active_collection()
-            prior = self._inspect_generation(prior_name, repository)
+            prior = self._inspect_generation(prior_name, repository, verify_semantics=False)
             generation_name = _generation_collection(alias)
             if generation_name in self.api.list_collections():
                 raise KnowledgeSearchError(
@@ -312,6 +314,8 @@ class SolrCloudGenerationManager:
                 or expected.snapshot.revision != result.revision
                 or expected.snapshot.document_count != len(result.documents)
                 or expected.snapshot.corpus_checksum != corpus_checksum(result.documents)
+                or expected.snapshot != storage.snapshot
+                or not is_semantic_corpus_digest_v1(expected.snapshot.semantic_corpus_digest)
             ):
                 raise KnowledgeSearchError(
                     "Staging generation snapshot does not match canonical repository knowledge",
@@ -428,7 +432,8 @@ class SolrCloudGenerationManager:
                     )
 
                 expected = self._inspect_generation(generation_name, repository)
-                if expected.snapshot is None or expected.snapshot != storage.snapshot:
+                if (expected.snapshot is None or expected.snapshot != storage.snapshot
+                        or not is_semantic_corpus_digest_v1(expected.snapshot.semantic_corpus_digest)):
                     raise KnowledgeSearchError(
                         "Staged incremental snapshot differs from its storage result",
                         category="index_update_failure",
@@ -567,8 +572,9 @@ class SolrCloudGenerationManager:
         lock_present = lock_name in collections
         snapshot = generation.snapshot
         return {
-            "action": "recovery_required" if lock_present else "none",
-            "ready": snapshot is not None,
+            "action": ("recovery_required" if lock_present else "rebuild_required"
+                       if snapshot is not None and snapshot.semantic_corpus_digest is None else "none"),
+            "ready": snapshot is not None and snapshot.semantic_corpus_digest is not None and not lock_present,
             "alias": self.settings.collection,
             "active_collection": active,
             "retained_generations": retained,
@@ -580,6 +586,7 @@ class SolrCloudGenerationManager:
                     "revision": snapshot.revision,
                     "document_count": snapshot.document_count,
                     "corpus_checksum": snapshot.corpus_checksum,
+                    "semantic_corpus_digest": snapshot.semantic_corpus_digest,
                     "projection_fingerprint": snapshot.projection_fingerprint,
                 }
             ),
@@ -604,7 +611,9 @@ class SolrCloudGenerationManager:
                 },
             )
 
-    def _inspect_generation(self, collection: str, repository: str) -> SolrCloudGeneration:
+    def _inspect_generation(
+        self, collection: str, repository: str, *, verify_semantics: bool = True,
+    ) -> SolrCloudGeneration:
         physical_collection = (
             self.active_collection()
             if collection == self.settings.collection
@@ -648,6 +657,8 @@ class SolrCloudGenerationManager:
                     "collection_documents": total,
                 },
             )
+        if verify_semantics:
+            validate_semantic_corpus(snapshot, documents)
         return SolrCloudGeneration(self.settings.collection, collection, snapshot)
 
     def _restore_prior_alias(

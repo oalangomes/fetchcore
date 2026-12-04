@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +22,7 @@ from fetchcore.application import (
     RetrievalApplicationService, SourceReadRequest,
 )
 from fetchcore.application.index_operations import prepare_repository_index_runtime
+from fetchcore.retrieval.contracts import KnowledgeSearchError
 
 
 pytestmark = pytest.mark.skipif(
@@ -62,6 +64,41 @@ def _store(backend: str):
             UrllibQdrantTransport(settings), settings, embedder, clock=clock,
         ), embedder
     raise ValueError("unknown live structural backend")
+
+
+def test_live_staging_rejects_persisted_evidence_only_change(tmp_path, monkeypatch):
+    backend = os.environ["FETCHCORE_LIVE_STRUCTURAL_BACKEND"]
+    repository = "integration/digest-staging"
+    (tmp_path / "source.py").write_text("def answer():\n    return 42\n")
+    runtime = prepare_repository_index_runtime(tmp_path, repository=repository, branch=None, revision="rev")
+    result = runtime.indexer.index(tmp_path)
+    store, _ = _store(backend)
+    store.indexing_fingerprint = runtime.fingerprint
+    initial = store.full_rebuild(result).snapshot
+    validate_stage = store._validate_staged
+
+    def tamper_payload(record):
+        payload = json.loads(record["canonical_payload"])
+        payload["metadata"]["staging_probe"] = {"line": 1}
+        record["canonical_payload"] = json.dumps(payload)
+
+    def tamper_before_validation(stage, snapshot):
+        if backend == "opensearch":
+            record = store._project_documents(result.documents)[0]
+            tamper_payload(record)
+            store._bulk_upsert(stage, (record,))
+            store.transport.request("POST", f"{stage}/_refresh", {})
+        else:
+            point = next(iter(store._scroll_points(stage, repository, with_vector=True)))
+            tamper_payload(point["payload"])
+            store._upsert_points(stage, [point])
+        validate_stage(stage, snapshot)
+
+    monkeypatch.setattr(store, "_validate_staged", tamper_before_validation)
+    with pytest.raises(KnowledgeSearchError) as error:
+        store.full_rebuild(result)
+    assert error.value.metadata.get("reason") == "semantic_corpus_digest_mismatch"
+    assert store.load_snapshot(repository) == initial
 
 
 def test_live_structural_index_navigation_and_incremental_removal(tmp_path: Path) -> None:

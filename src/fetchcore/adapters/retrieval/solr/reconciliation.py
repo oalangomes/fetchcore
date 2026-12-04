@@ -20,6 +20,8 @@ from fetchcore.adapters.retrieval.solr.backend import (
 from fetchcore.adapters.retrieval.solr.index_contract import (
     IndexContractSolrIndexStore, IndexContractSolrSnapshot,
 )
+from fetchcore.application.index_store import validate_semantic_corpus
+from fetchcore.knowledge.semantic_digest import semantic_corpus_digest_v1
 from fetchcore.operational.solr_runtime import (
     DeploymentMode, UrllibJsonClient, probe_solr_service,
 )
@@ -99,6 +101,7 @@ def inspect_snapshot_identity(store: SolrIndexStore, repository: str) -> dict[st
         return {}
     snapshot = IndexContractSolrSnapshot.from_solr(docs[0])
     return {"indexed_revision": snapshot.revision,
+            "semantic_corpus_digest": snapshot.semantic_corpus_digest,
             "snapshot_indexing_fingerprint": snapshot.indexing_fingerprint,
             "snapshot_projection_fingerprint": snapshot.projection_fingerprint}
 
@@ -165,8 +168,13 @@ def rebuild_with_swap(
         timeout=store.settings.timeout_seconds, client=UrllibJsonClient(),
     )
     original = inspect_ownership(store, result.repository)
+    original_digest = (
+        inspect_snapshot_identity(store, result.repository).get("semantic_corpus_digest")
+        if original.snapshot_records else None
+    )
+    semantic_digest = semantic_corpus_digest_v1(result.documents)
     identity = sha256(
-        f"{result.repository}\0{result.revision}\0{corpus_checksum(result.documents)}\0{getattr(store, 'indexing_fingerprint', '')}".encode()
+        f"{result.repository}\0{result.revision}\0{semantic_digest}\0{getattr(store, 'indexing_fingerprint', '')}".encode()
     ).hexdigest()[:16]
     active = store.settings.collection
     stage = f"{active}-fc-reconcile-{identity}"
@@ -209,12 +217,14 @@ def rebuild_with_swap(
                 and snapshot.branch == result.branch
                 and snapshot.document_count == len(result.documents)
                 and snapshot.corpus_checksum == checksum
+                and snapshot.semantic_corpus_digest == semantic_digest
                 and snapshot_indexing_fingerprint(snapshot)
                 == getattr(store, "indexing_fingerprint", None)
                 and candidate.embedding_snapshot_matches(snapshot)
             ):
                 return False
             prior = candidate.load_documents(result.repository)
+            validate_semantic_corpus(snapshot, prior, required=True)
         except KnowledgeSearchError:
             return False
         changes = _diff_documents(result.documents, prior, removal_detection_complete=True)
@@ -298,6 +308,10 @@ def rebuild_with_swap(
         if published != staged or pair() != (staged_ownership, original):
             raise KnowledgeSearchError("Solr published snapshot differs from stage",
                                        category="index_update_failure")
+        validate_semantic_corpus(
+            published, store.load_documents(result.repository),
+            required=True, category="index_update_failure",
+        )
     except Exception:
         try:
             if pair() != (staged_ownership, original):
@@ -311,6 +325,9 @@ def rebuild_with_swap(
             if pair() != (original, staged_ownership):
                 raise KnowledgeSearchError("Solr rollback is unverified",
                                            category="publication_indeterminate") from rollback_response_error
+            if original_digest is not None:
+                restored = store.load_snapshot(result.repository)
+                validate_semantic_corpus(restored, store.load_documents(result.repository))
         except Exception as rollback_error:
             raise KnowledgeSearchError("Solr rollback is unverified",
                                        category="publication_indeterminate") from rollback_error

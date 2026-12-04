@@ -6,6 +6,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
 
+from fetchcore.knowledge.semantic_digest import (
+    SEMANTIC_CORPUS_DIGEST_FIELD, semantic_corpus_digest_v1,
+)
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.retrieval.embedding import vector_snapshot_payload
 from fetchcore.repository.index_fingerprint import indexing_contract_fingerprint
@@ -34,6 +37,8 @@ class IndexContractSolrSnapshot(SolrIndexSnapshot):
         payload.pop("canonical_payload", None)
         if self.embedding_deployment is not None:
             payload["embedding_deployment"] = self.embedding_deployment
+        if self.semantic_corpus_digest is not None:
+            payload[SEMANTIC_CORPUS_DIGEST_FIELD] = self.semantic_corpus_digest
         payload["indexing_fingerprint"] = self.indexing_fingerprint
         payload["structural_coverage"] = self.structural_coverage
         return payload
@@ -54,6 +59,7 @@ class IndexContractSolrSnapshot(SolrIndexSnapshot):
             branch=base.branch,
             revision=base.revision,
             corpus_checksum=base.corpus_checksum,
+            semantic_corpus_digest=base.semantic_corpus_digest,
             document_count=base.document_count,
             projection_version=base.projection_version,
             indexed_at=base.indexed_at,
@@ -117,6 +123,7 @@ class IndexContractSolrIndexStore(SolrIndexStore):
             branch=result.branch,
             revision=result.revision,
             corpus_checksum=corpus_checksum(result.documents),
+            semantic_corpus_digest=semantic_corpus_digest_v1(result.documents),
             document_count=len(result.documents),
             projection_version=self.settings.projection_version,
             indexed_at=self.clock(),

@@ -45,7 +45,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Reproduce automatic route and persistence maps | [Automatic Knowledge Mapping benchmark](benchmarks/automatic-knowledge-mapping.md) |
 | Verify incremental canonical indexing | [M1 OpenAPI baseline](benchmarks/incremental-canonical-m1.md) and [M2/M3 equivalence and resolver measurements](benchmarks/incremental-canonical-m2-m3.md) |
 | Verify document embedding reuse | [Controlled lifecycle comparison](benchmarks/document-embedding-reuse.md) |
-| Review the semantic digest follow-up | [Canonical corpus integrity](architecture/semantic-corpus-integrity.md) |
+| Verify canonical corpus integrity | [Canonical corpus integrity](architecture/semantic-corpus-integrity.md) |
 | Understand a durable decision | [ADR index](adr/README.md) |
 | Understand the official retrieval backend policy | [Solr backend ADR](adr/ADR-0006-solr-official-backend.md) and [adapter architecture](architecture/adapters-and-composition.md) |
 | Follow a migration or inspect extraction provenance | [Namespace migration](migrations/fetchcore-namespace.md) and [historical extraction](history/extraction/README.md) |

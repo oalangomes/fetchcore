@@ -23,6 +23,7 @@ from fetchcore.adapters.retrieval.solr.cloud_lifecycle import (
 )
 from fetchcore.adapters.retrieval.solr.graph_store import GraphStore, edge_checksum
 from fetchcore.adapters.retrieval.solr.index_contract import snapshot_indexing_fingerprint
+from fetchcore.application.index_store import require_semantic_corpus_digest
 from fetchcore.knowledge.graph_projection import (
     GraphProjection, compatible_graph_projection, project_graph,
 )
@@ -41,6 +42,7 @@ class GraphPublicationManifest:
     knowledge_collection: str
     knowledge_alias: str
     corpus_checksum: str
+    semantic_corpus_digest: str
     indexing_fingerprint: str
     knowledge_projection_version: str
     knowledge_projection_fingerprint: str
@@ -49,20 +51,23 @@ class GraphPublicationManifest:
     edge_count: int
     edges_checksum: str
     publication_state: str = "eligible"
-    manifest_version: int = 1
+    manifest_version: int = 2
 
     def to_mapping(self) -> dict[str, object]:
         return dict(vars(self))
 
     @classmethod
     def from_mapping(cls, raw: Mapping[str, object]) -> GraphPublicationManifest:
+        if type(raw.get("manifest_version")) is not int or raw["manifest_version"] != 2:
+            raise KnowledgeSearchError("Graph publication requires a manifest rebuild",
+                                       category="rebuild_required")
         if set(raw) != set(cls.__dataclass_fields__):
             raise KnowledgeSearchError("graph manifest fields are incompatible", category="schema_mismatch")
         texts = set(cls.__dataclass_fields__) - {"edge_count", "manifest_version"}
         if any(not isinstance(raw[key], str) or not raw[key] for key in texts):
             raise KnowledgeSearchError("graph manifest identity is invalid", category="schema_mismatch")
+        require_semantic_corpus_digest(raw["semantic_corpus_digest"])
         if (type(raw["edge_count"]) is not int or raw["edge_count"] < 0
-                or raw["manifest_version"] != 1
                 or raw["publication_state"] != "eligible"
                 or not compatible_graph_projection(
                     raw["projection_version"], raw["projection_fingerprint"],
@@ -133,6 +138,7 @@ class GraphPublicationService:
             snapshot.repository == manifest.repository
             and snapshot.revision == manifest.revision
             and snapshot.corpus_checksum == manifest.corpus_checksum
+            and snapshot.semantic_corpus_digest == manifest.semantic_corpus_digest
             and snapshot.projection_version == manifest.knowledge_projection_version
             and snapshot.projection_fingerprint == manifest.knowledge_projection_fingerprint
             and snapshot_indexing_fingerprint(snapshot) == manifest.indexing_fingerprint
@@ -147,6 +153,7 @@ class GraphPublicationService:
                 projection.repository,
             )
             knowledge_snapshot = self._knowledge_snapshot(knowledge_collection, projection.repository)
+            digest = require_semantic_corpus_digest(knowledge_snapshot.semantic_corpus_digest)
             if (
                 knowledge_snapshot.revision != projection.revision
                 or knowledge_snapshot.corpus_checksum != projection.corpus_checksum
@@ -154,6 +161,11 @@ class GraphPublicationService:
             ):
                 raise KnowledgeSearchError(
                     "graph projection does not match the active knowledge snapshot",
+                    category="snapshot_revision_mismatch",
+                )
+            if digest != projection.semantic_corpus_digest:
+                raise KnowledgeSearchError(
+                    "graph projection does not match the active canonical evidence",
                     category="snapshot_revision_mismatch",
                 )
             documents = self.knowledge_manager.store_factory(knowledge_collection).load_documents(
@@ -182,6 +194,7 @@ class GraphPublicationService:
                 knowledge_collection=knowledge_collection,
                 knowledge_alias=self.knowledge_manager.settings.collection,
                 corpus_checksum=projection.corpus_checksum,
+                semantic_corpus_digest=digest,
                 indexing_fingerprint=projection.indexing_fingerprint,
                 knowledge_projection_version=knowledge_snapshot.projection_version,
                 knowledge_projection_fingerprint=knowledge_snapshot.projection_fingerprint or "",
@@ -317,6 +330,7 @@ class GraphPublicationService:
     ) -> Iterator[GraphReadSession]:
         """Pin exact physical generations and recheck activation after a read."""
 
+        require_semantic_corpus_digest(knowledge_snapshot.semantic_corpus_digest)
         graph_collection = self._graph_target()
         assert graph_collection is not None
         store = self.store_factory(graph_collection)

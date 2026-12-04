@@ -14,6 +14,7 @@ from typing import Any
 from collections.abc import Mapping
 
 from fetchcore.telemetry import IndexStageTelemetry
+from fetchcore.knowledge.semantic_digest import is_semantic_corpus_digest_v1
 
 MAX_ARTIFACT_BYTES = 2_000_000
 OPERATIONS = {"status", "plan", "sync", "rebuild"}
@@ -242,6 +243,9 @@ def _validate_result(value: object, repository: str, operation: str) -> None:
             if snapshot.get(key) != result[key]:
                 raise ValueError("Snapshot fingerprint mismatch")
         _text(snapshot.get("corpus_checksum"), "corpus_checksum")
+        if (snapshot.get("semantic_corpus_digest") is not None
+                and not is_semantic_corpus_digest_v1(snapshot["semantic_corpus_digest"])):
+            raise ValueError("Snapshot semantic corpus digest is incompatible")
         for key in (
             "embedding_provider",
             "embedding_model",

@@ -162,10 +162,10 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
         def fail_after_promotion(
             manager: SolrCloudGenerationManager,
             collection: str,
-            selected_repository: str,
+            selected_repository: str, *, verify_semantics: bool = True,
         ) -> SolrCloudGeneration:
             nonlocal validation_failed
-            generation = original_inspect(manager, collection, selected_repository)
+            generation = original_inspect(manager, collection, selected_repository, verify_semantics=verify_semantics)
             if (
                 collection == alias
                 and manager.active_collection() != seed
@@ -402,6 +402,8 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
         active_snapshot = active_store.load_snapshot(repository)
         assert active_snapshot.revision == clean.revision == revision_b
         assert active_snapshot.corpus_checksum == clean.corpus_checksum
+        assert active_snapshot.semantic_corpus_digest == clean.semantic_corpus_digest
+        assert active_snapshot.semantic_corpus_digest is not None
         assert active_snapshot.projection_fingerprint == clean.projection_fingerprint
         assert active_snapshot.to_mapping()["indexing_fingerprint"] == (
             clean.to_mapping()["indexing_fingerprint"]
@@ -620,8 +622,9 @@ def test_live_solrcloud_hybrid_document_embedding_cache(
 
         def fail_promoted_generation(
             manager: SolrCloudGenerationManager, collection: str, selected_repository: str,
+            *, verify_semantics: bool = True,
         ) -> SolrCloudGeneration:
-            generation = inspect_generation(manager, collection, selected_repository)
+            generation = inspect_generation(manager, collection, selected_repository, verify_semantics=verify_semantics)
             if collection == alias and api.list_aliases()[alias] != previous:
                 raise RuntimeError("injected failure after warm generation promotion")
             return generation
