@@ -39,6 +39,26 @@ def validate_reference(value: str) -> str:
     return value
 
 
+def normalize_sync_branch(value: str) -> str:
+    """Accept a branch name or its exact refs/heads spelling."""
+    branch = value.removeprefix("refs/heads/")
+    try:
+        validate_reference(branch)
+    except RepositoryRegistryError as exc:
+        raise RepositoryRegistryError("invalid_branch", "Invalid Git branch name") from exc
+    if (
+        branch.startswith("refs/") or ".." in branch or branch.endswith(".")
+        or any(part.startswith(".") or part.endswith(".lock") for part in branch.split("/"))
+    ):
+        raise RepositoryRegistryError("invalid_branch", "Invalid Git branch name")
+    return branch
+
+
+def validate_sync_revision(value: str) -> None:
+    if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", value):
+        raise RepositoryRegistryError("invalid_branch_revision", "A scoped operation requires a full Git commit SHA")
+
+
 def _safe_text(value: str) -> None:
     if not value or value != value.strip() or any(ord(c) < 32 or ord(c) == 127 for c in value):
         raise RepositoryRegistryError("unsafe_source", "Source contains unsafe characters")
@@ -128,9 +148,13 @@ class RegisteredRepository:
     revision: str | None
     workspace: str | None
     cache_path: str | None
+    sync_branch: str | None = None
 
     def to_mapping(self) -> dict[str, object]:
-        return asdict(self)
+        fields = asdict(self)
+        if self.sync_branch is None:
+            fields.pop("sync_branch")
+        return fields
 
     def source_request(self) -> RepositorySourceRequest:
         """Pin Git snapshots; let a mutable local workspace re-observe its current HEAD."""
@@ -143,11 +167,12 @@ class RegisteredRepository:
 
     @classmethod
     def from_mapping(cls, raw: object) -> RegisteredRepository:
-        if not isinstance(raw, Mapping) or set(raw) != set(cls.__dataclass_fields__):
+        required = set(cls.__dataclass_fields__) - {"sync_branch"}
+        if not isinstance(raw, Mapping) or set(raw) - {"sync_branch"} != required:
             raise ValueError("Invalid registry record fields")
         values: dict[str, str | None] = {}
         for key in cls.__dataclass_fields__:
-            value = raw[key]
+            value = raw.get(key)
             if value is not None and (not isinstance(value, str) or not value):
                 raise ValueError("Invalid registry field type")
             values[key] = value
@@ -156,6 +181,8 @@ class RegisteredRepository:
                 raise ValueError("Missing registry field")
         record = cls(**values)  # type: ignore[arg-type]
         validate_reference(record.repository)
+        if record.sync_branch is not None and normalize_sync_branch(record.sync_branch) != record.sync_branch:
+            raise ValueError("Noncanonical registered sync branch")
         if record.provider not in {"local-workspace", "git"}:
             raise ValueError("Unsupported persisted provider")
         if record.provider == "local-workspace":

@@ -7,7 +7,7 @@ from collections.abc import Callable
 import time
 
 from fetchcore.application.index_store import (
-    RepositoryIndexRuntimeView, can_skip_publication, complete_corpus_observation,
+    RepositoryIndexRuntimeView, branch_sync_problem, can_skip_publication, complete_corpus_observation,
 )
 from fetchcore.repository.indexing import KnowledgeDocument, RepositoryIndexResult
 from fetchcore.adapters.retrieval.opensearch.backend import (
@@ -51,11 +51,12 @@ class OpenSearchOperationalIndex:
         self.store.repository = runtime.repository
 
     def observe(self) -> OpenSearchObservation:
+        absent_mode = "rebuild_required" if getattr(self.runtime, "branch_scoped", False) else "initial"
         try:
             self.store.validate_schema(require_vectors=False)
         except KnowledgeSearchError as exc:
             if exc.category == "index_missing":
-                return OpenSearchObservation("initial", "absent", "index_missing")
+                return OpenSearchObservation(absent_mode, "absent", "index_missing")
             if exc.category == "schema_mismatch":
                 return OpenSearchObservation(
                     "rebuild_required", "incompatible", "schema_mismatch", schema_compatible=False
@@ -70,7 +71,7 @@ class OpenSearchOperationalIndex:
                 None,
                 0,
             ):
-                return OpenSearchObservation("initial", "absent", "snapshot_missing")
+                return OpenSearchObservation(absent_mode, "absent", "snapshot_missing")
             if exc.category in {
                 "snapshot_missing",
                 "schema_mismatch",
@@ -114,6 +115,12 @@ class OpenSearchOperationalIndex:
             previous_revision=snapshot.revision,
             current_revision=self.runtime.revision,
         )
+        branch_problem = branch_sync_problem(self.runtime, snapshot, plan)
+        if branch_problem is not None:
+            return OpenSearchObservation(
+                "rebuild_required", "incompatible", branch_problem, snapshot,
+                projection_compatible=True, snapshot_load_ms=snapshot_load_ms,
+            )
         clean = (
             plan.mode == "git-delta"
             and not plan.changed_paths

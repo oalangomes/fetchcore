@@ -317,6 +317,7 @@ class SearchScope:
     result_namespace: str = "fetchcore-search"
     settings: dict[str, object] = field(default_factory=dict)
     retrieval: RetrievalConfig | None = None
+    branch: str | None = None
 
     def to_mapping(self) -> dict[str, object]:
         return {
@@ -328,12 +329,22 @@ class SearchScope:
             "mode": self.mode,
             "repository_paths": list(self.repository_paths),
             "result_namespace": self.result_namespace,
+            **({"branch": self.branch} if self.branch is not None else {}),
             **(
                 {"retrieval": self.retrieval.to_mapping()}
                 if self.retrieval is not None
                 else {}
             ),
         }
+
+
+def require_snapshot_branch(expected: str | None, actual: str | None) -> None:
+    if expected is not None and expected != actual:
+        raise KnowledgeSearchError(
+            "The active snapshot belongs to a different branch",
+            category="snapshot_branch_mismatch",
+            metadata={"requested_branch": expected, "indexed_branch": actual},
+        )
 
 
 @dataclass(frozen=True)

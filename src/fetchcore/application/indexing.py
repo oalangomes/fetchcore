@@ -16,7 +16,7 @@ import time
 
 from fetchcore.application.composition import EmbeddingProviderRegistry
 from fetchcore.application.index_store import (
-    OperationalIndexDriver, OperationalIndexStore, complete_corpus_observation,
+    OperationalIndexDriver, OperationalIndexStore, branch_sync_problem, complete_corpus_observation,
 )
 from fetchcore.application.runtime_config import ReconciliationSettings
 from fetchcore.application.index_operations import (
@@ -52,7 +52,7 @@ from fetchcore.adapters.retrieval.qdrant.backend import (
 )
 from fetchcore.adapters.retrieval.qdrant.operational import QdrantOperationalIndex
 from fetchcore.repository.sources import LocalWorkspaceSourceProvider
-from fetchcore.repository.registry import RepositoryRegistryError
+from fetchcore.repository.registry import RepositoryRegistryError, normalize_sync_branch, validate_sync_revision
 from fetchcore.retrieval.document_embeddings import DocumentEmbeddingCache
 from fetchcore.retrieval.config import EmbeddingConfig, RetrievalConfig
 from fetchcore.retrieval.contracts import KnowledgeSearchError
@@ -181,12 +181,15 @@ def build_index_context(
     retrieval: RetrievalConfig | None = None,
     providers: EmbeddingProviderRegistry | None = None,
     source_scope: str | None = None,
+    branch_scoped: bool = False,
 ) -> IndexContext:
     indexing_capabilities(backend)
     root = workspace.expanduser().resolve(strict=True)
     runtime = prepare_repository_index_runtime(
         root, repository=repository.strip(), branch=branch or None, revision=revision or None,
     )
+    if branch_scoped:
+        runtime = replace(runtime, branch_scoped=True)
     document_cache = None
     embedding_deployment = None
     if retrieval is not None and retrieval.mode in {"dense", "hybrid"}:
@@ -394,7 +397,7 @@ class IndexObservation:
 def _observe(context: IndexContext, *, verify_workspace: bool = False) -> IndexObservation:
     store, runtime = cast(SolrIndexStore, context.store), context.runtime
     try:
-        store.validate_schema(require_vectors=context.require_vectors)
+        store.validate_schema(require_vectors=store.embedding_provider is not None)
     except KnowledgeSearchError as exc:
         if exc.category != "schema_mismatch":
             raise
@@ -404,7 +407,9 @@ def _observe(context: IndexContext, *, verify_workspace: bool = False) -> IndexO
         snapshot = store.load_snapshot(runtime.repository)
     except KnowledgeSearchError as exc:
         if exc.category == "snapshot_missing" and "snapshot_count" not in exc.metadata:
-            return IndexObservation("initial", "absent", "snapshot_missing")
+            return IndexObservation(
+                "rebuild_required" if runtime.branch_scoped else "initial", "absent", "snapshot_missing",
+            )
         if exc.category in {"snapshot_missing", "schema_mismatch", "index_stale",
                             "response_parsing_failure"}:
             actual_fingerprint = exc.metadata.get("actual_projection_fingerprint")
@@ -416,7 +421,14 @@ def _observe(context: IndexContext, *, verify_workspace: bool = False) -> IndexO
                 ),
             )
         raise
-    if context.require_vectors and store.embedding_deployment != snapshot.embedding_deployment:
+    branch_problem = branch_sync_problem(runtime, snapshot)
+    if branch_problem is not None:
+        return IndexObservation("rebuild_required", "incompatible", branch_problem,
+                                indexed_revision=snapshot.revision, projection_compatible=True,
+                                snapshot_indexing_fingerprint=snapshot_indexing_fingerprint(snapshot),
+                                snapshot_projection_fingerprint=snapshot.projection_fingerprint)
+    check_vectors = store.embedding_provider is not None or runtime.branch_scoped
+    if check_vectors and store.embedding_deployment != snapshot.embedding_deployment:
         return IndexObservation("rebuild_required", "incompatible", "embedding_deployment_changed",
                                 indexed_revision=snapshot.revision,
                                 snapshot_indexing_fingerprint=snapshot_indexing_fingerprint(snapshot),
@@ -426,7 +438,7 @@ def _observe(context: IndexContext, *, verify_workspace: bool = False) -> IndexO
                                 snapshot.revision, projection_compatible=True,
                                 snapshot_indexing_fingerprint=snapshot_indexing_fingerprint(snapshot),
                                 snapshot_projection_fingerprint=snapshot.projection_fingerprint)
-    if context.require_vectors and not store.embedding_snapshot_matches(snapshot):
+    if check_vectors and not store.embedding_snapshot_matches(snapshot):
         return IndexObservation("rebuild_required", "incompatible", "embedding_identity_changed",
                                 snapshot.revision, projection_compatible=True,
                                 snapshot_indexing_fingerprint=snapshot_indexing_fingerprint(snapshot),
@@ -466,7 +478,6 @@ class SolrCloudOperationalIndex:
         }:
             raise ValueError("Unsupported SolrCloud indexing operation")
         if operation in {"graph-rebuild", "graph-status"}:
-            from dataclasses import replace
             from uuid import uuid4
 
             from fetchcore.application.graph_publication import GraphPublicationService
@@ -513,7 +524,25 @@ class SolrCloudOperationalIndex:
                 result["embedding_probe"] = _probe_embedding_provider(self.store)
             return result
 
-        self.manager.require_active_generation(self.runtime.repository)
+        try:
+            self.manager.require_active_generation(self.runtime.repository)
+        except KnowledgeSearchError as exc:
+            absent_alias = exc.category == "repository_resource_collision" and exc.metadata.get("targets") == ()
+            if not self.runtime.branch_scoped or not (absent_alias or exc.category == "schema_mismatch"):
+                raise
+            reason = "snapshot_missing" if absent_alias else "schema_mismatch"
+            if operation in {"plan", "status"}:
+                return {
+                    "mode": "rebuild_required", "currentness": "absent" if absent_alias else "incompatible",
+                    "reason": reason,
+                    "indexed_revision": None, "incremental_possible": False,
+                }
+            if operation == "sync":
+                raise KnowledgeSearchError(
+                    "Explicit rebuild required: " + reason,
+                    category="rebuild_required", metadata={"reason": reason},
+                ) from exc
+            raise
         context = IndexContext(
             self.runtime.workspace,
             "solr",
@@ -574,6 +603,13 @@ class SolrCloudOperationalIndex:
 
             def no_op(active_store: SolrIndexStore) -> SolrIndexSyncResult | None:
                 nonlocal noop_outcome
+                if self.runtime.branch_scoped:
+                    locked = _observe(replace(context, store=active_store))
+                    if locked.mode == "rebuild_required":
+                        raise KnowledgeSearchError(
+                            "Explicit rebuild required: " + locked.reason,
+                            category="rebuild_required", metadata={"reason": locked.reason},
+                        )
                 noop_outcome = TargetedGitAwareSolrSynchronizer(
                     active_store,
                     self.runtime.indexer,
@@ -672,7 +708,9 @@ class RepositoryIndexApplicationService:
         self.providers = providers
         self.reconciliation = reconciliation or ReconciliationSettings()
 
-    def run(self, operation: str, reference: str) -> dict[str, object]:
+    def run(
+        self, operation: str, reference: str, *, branch: str | None = None, revision: str | None = None,
+    ) -> dict[str, object]:
         if operation not in {"plan", "status", "sync", "rebuild", "reconcile",
                              "graph-rebuild", "graph-status"}:
             raise ValueError("Unsupported indexing operation")
@@ -686,15 +724,33 @@ class RepositoryIndexApplicationService:
         if operation == "rebuild" and not capabilities.rebuild:
             raise KnowledgeSearchError("Rebuild unavailable", category="unsupported_backend")
         registered = self.repositories.inspect(reference)
+        if branch is not None and normalize_sync_branch(branch) != registered.sync_branch:
+            raise RepositoryRegistryError("branch_not_authorized", "The selected branch is not authorized for sync")
+        scoped = registered.sync_branch is not None
+        if revision is not None:
+            if not scoped:
+                raise RepositoryRegistryError(
+                    "branch_not_authorized", "Authorize a sync branch before pinning a registered revision",
+                )
+            validate_sync_revision(revision)
+        if scoped and operation not in {"plan", "status", "sync", "rebuild"}:
+            raise RepositoryRegistryError(
+                "unsupported_branch_operation", "Use plan, status, sync or explicit rebuild for an authorized branch",
+            )
         request = registered.source_request()
+        scope_facts = ({} if registered.sync_branch is None
+                       else {"selected_ref": f"refs/heads/{registered.sync_branch}"})
         with ExitStack() as stack:
             try:
-                materialization = (
-                    self.repositories.git.materialize(request, refresh=False)
-                    if registered.provider == "git"
-                    else LocalWorkspaceSourceProvider().materialize(request)
-                )
+                if scoped:
+                    materialization = self.repositories.materialize_branch(registered, revision=revision)
+                elif registered.provider == "git":
+                    materialization = self.repositories.git.materialize(request, refresh=False)
+                else:
+                    materialization = LocalWorkspaceSourceProvider().materialize(request)
                 source = stack.enter_context(materialization)
+            except RepositoryRegistryError:
+                raise
             except (OSError, ValueError) as exc:
                 raise RepositoryRegistryError(
                     "materialization_failure", "Registered source could not be materialized",
@@ -704,6 +760,7 @@ class RepositoryIndexApplicationService:
                 revision=source.revision, backend=self.backend, backend_settings=self.backend_settings,
                 retrieval=self.retrieval, providers=self.providers,
                 source_scope=registered.source,
+                branch_scoped=scoped,
             )
             if operation == "reconcile":
                 from fetchcore.application.reconciliation import reconcile_index_context
@@ -713,7 +770,8 @@ class RepositoryIndexApplicationService:
                     **reconcile_index_context(context, self.reconciliation),
                 }
             if context.driver is not None:
-                return {
+                driver_result = {
+                    **scope_facts,
                     "repository": source.repository, "provider": source.provider,
                     "source": registered.source, "source_ref": source.source_ref,
                     "branch": source.branch, "registered_revision": registered.revision,
@@ -721,6 +779,7 @@ class RepositoryIndexApplicationService:
                     "retrieval_mode": context.retrieval_mode,
                     **context.driver.run(operation),
                 }
+                return _branch_publication_facts(driver_result) if scoped else driver_result
             store = bind_indexing_contract_store(
                 cast(SolrIndexStore, context.store), context.runtime.indexer,
             )
@@ -731,8 +790,12 @@ class RepositoryIndexApplicationService:
                 store,
                 context.retrieval,
             )
+            if scoped and operation in {"sync", "rebuild"}:
+                from fetchcore.application.reconciliation import _resource_lock
+                stack.enter_context(_resource_lock(context))
             observation = _observe(context, verify_workspace=True) if operation == "status" else _observe(context)
             result: dict[str, object] = {
+                **scope_facts,
                 "repository": source.repository, "provider": source.provider,
                 "source": registered.source, "source_ref": source.source_ref,
                 "branch": source.branch, "registered_revision": registered.revision,
@@ -838,8 +901,21 @@ class RepositoryIndexApplicationService:
             result["previous_indexed_revision"] = result.pop("indexed_revision")
             result["previous_currentness"] = result.pop("currentness")
             result["reason"] = "explicit_rebuild" if operation == "rebuild" else observation.reason
-            return result
+            return _branch_publication_facts(result) if scoped else result
         raise AssertionError("indexing operation did not return a result")
+
+
+def _branch_publication_facts(result: dict[str, object]) -> dict[str, object]:
+    execution = result.get("execution")
+    if isinstance(execution, dict):
+        snapshot = execution.get("snapshot")
+        if isinstance(snapshot, dict):
+            published = snapshot.get("revision")
+            result["published_revision"] = published
+            if (result["mode"] == "incremental" and result.get("previous_indexed_revision") != published
+                    and all(execution.get(key) == 0 for key in ("added", "updated", "deleted"))):
+                result["reason"] = "revision_advanced"
+    return result
 
 
 def _execution_result(storage: SolrIndexSyncResult) -> dict[str, object]:
