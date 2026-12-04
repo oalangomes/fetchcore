@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from dataclasses import replace
 import hashlib
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
@@ -21,6 +22,8 @@ from fetchcore.adapters.retrieval.solr.cloud_lifecycle import (
     SolrCloudCollectionsApi,
     SolrCloudGenerationManager,
 )
+from fetchcore.application.index_operations import prepare_repository_index_runtime
+from fetchcore.knowledge.semantic_digest import semantic_corpus_digest_v1
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.repository.indexing import RepositoryIndexResult
 
@@ -164,6 +167,7 @@ class FakeStore:
             branch=None,
             revision=result.revision,
             corpus_checksum=corpus_checksum(result.documents),
+            semantic_corpus_digest=semantic_corpus_digest_v1(result.documents),
             document_count=len(result.documents),
             projection_version="3",
             indexed_at=self.clock(),
@@ -336,6 +340,47 @@ def test_incremental_staging_failure_leaves_the_active_generation_unchanged(
     assert len(staged_collections) == 1
     assert staged_collections[0] in cloud.collections
     assert not any(name.startswith("fetchcore-lock-") for name in cloud.collections)
+
+
+@pytest.mark.parametrize("corrupt_after_alias_switch", [False, True])
+def test_content_checksum_cannot_approve_semantically_corrupt_generation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, corrupt_after_alias_switch: bool,
+) -> None:
+    (tmp_path / "source.py").write_text("def answer():\n    return 42\n")
+    runtime = prepare_repository_index_runtime(tmp_path, repository="owner/repo", branch=None, revision="abc123")
+    result = runtime.indexer.index(tmp_path)
+    original = result.documents[0]
+    corrupt = replace(original, provenance=replace(original.provenance, source_checksum="different"))
+    assert corpus_checksum((original,)) == corpus_checksum((corrupt,))
+
+    cloud = FakeCloud()
+    state = FakeCloudState(cloud)
+    manager = _manager(cloud, monkeypatch=monkeypatch, state=state)
+    prior = manager.rebuild(result).active_collection
+    promote = cloud.set_alias
+    rebuild = FakeStore.full_rebuild
+
+    if corrupt_after_alias_switch:
+        def corrupt_on_activation(alias: str, generation: str) -> None:
+            promote(alias, generation)
+            if generation != prior:
+                state.documents[generation] = (corrupt,)
+        monkeypatch.setattr(cloud, "set_alias", corrupt_on_activation)
+    else:
+        def corrupt_stage(store: FakeStore, intended: RepositoryIndexResult) -> SolrIndexSyncResult:
+            wrote = rebuild(store, intended)
+            state.documents[store.settings.collection] = (corrupt,)
+            return wrote
+        monkeypatch.setattr(FakeStore, "full_rebuild", corrupt_stage)
+
+    with pytest.raises(KnowledgeSearchError) as failure:
+        manager.rebuild(result)
+    if corrupt_after_alias_switch:
+        assert "previous generation was restored" in str(failure.value)
+    else:
+        assert failure.value.metadata["reason"] == "semantic_corpus_digest_mismatch"
+    assert cloud.aliases["knowledge"] == prior
+    assert state.documents[prior] == (original,)
 
 
 def test_incremental_lost_promotion_response_is_resolved_by_alias_observation(

@@ -158,6 +158,7 @@ def test_live_projection_integrity_after_a_same_head_restore(
     updated = driver.run("sync")["execution"]
     assert updated["updated"] == 1
     assert updated["snapshot"]["corpus_checksum"] == baseline.corpus_checksum
+    assert updated["snapshot"]["semantic_corpus_digest"] != baseline.semantic_corpus_digest
     assert updated["snapshot"]["revision"] == baseline.revision
     target.write_bytes(original)
     planned = driver.run("plan")
@@ -168,9 +169,11 @@ def test_live_projection_integrity_after_a_same_head_restore(
     terminal = store.load_snapshot(repository)
     assert terminal.indexing_fingerprint == runtime.fingerprint
     assert terminal.projection_fingerprint == baseline.projection_fingerprint
+    assert terminal.semantic_corpus_digest == baseline.semantic_corpus_digest
 
     clean = bound_driver("clean")
     clean.run("rebuild")
+    assert clean.store.load_snapshot(repository).semantic_corpus_digest == terminal.semantic_corpus_digest
     persisted = store.load_documents(repository)
     assert {_canonical_payload(doc) for doc in persisted} == {
         _canonical_payload(doc) for doc in clean.store.load_documents(repository)

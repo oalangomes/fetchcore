@@ -76,7 +76,10 @@ from fetchcore.repository.indexing import (
 from fetchcore.repository.structure_lookup import structural_lookup_keys
 from fetchcore.application.index_store import (
     STRUCTURAL_SELECTOR_FIELDS, StructuralDocumentPage, StructuralSelector,
-    structural_candidate_matches,
+    read_semantic_corpus_digest, structural_candidate_matches, validate_semantic_corpus,
+)
+from fetchcore.knowledge.semantic_digest import (
+    SEMANTIC_CORPUS_DIGEST_FIELD, semantic_corpus_digest_v1,
 )
 from fetchcore.projection import (
     PROJECTION_VERSION,
@@ -731,6 +734,7 @@ class SolrIndexSnapshot:
     )
 
     embedding_deployment: str | None = None
+    semantic_corpus_digest: str | None = None
 
     @property
     def id(self) -> str:
@@ -788,17 +792,21 @@ class SolrIndexSnapshot:
         }
 
     def _snapshot_metadata(self) -> dict[str, object]:
-        return ({} if self.embedding_deployment is None
-                else {"embedding_deployment": self.embedding_deployment})
+        return {
+            **({"embedding_deployment": self.embedding_deployment}
+               if self.embedding_deployment is not None else {}),
+            **({SEMANTIC_CORPUS_DIGEST_FIELD: self.semantic_corpus_digest}
+               if self.semantic_corpus_digest is not None else {}),
+        }
 
     @classmethod
     def from_solr(cls, value: Mapping[str, object]) -> SolrIndexSnapshot:
         """Read canonical knowledge from the compatibility Solr representation."""
         try:
+            metadata = vector_snapshot_payload(value.get("canonical_payload"))
             return cls(
-                embedding_deployment=read_vector_deployment(
-                    vector_snapshot_payload(value.get("canonical_payload")).get("embedding_deployment"),
-                ),
+                semantic_corpus_digest=read_semantic_corpus_digest(metadata.get(SEMANTIC_CORPUS_DIGEST_FIELD)),
+                embedding_deployment=read_vector_deployment(metadata.get("embedding_deployment")),
                 repository=str(value["repository"]),
                 branch=None if value.get("branch") is None else str(value["branch"]),
                 revision=str(value["snapshot_revision"]),
@@ -1425,6 +1433,7 @@ class SolrIndexStore:
         upserts = (*changes.added, *(item.document for item in changes.updated))
         snapshot = self._snapshot(result)
         previous = self._load_stored_projection(result.repository)
+        validate_semantic_corpus(active_snapshot, previous.documents)
         embedding = IndexEmbeddingTelemetry()
         try:
             embedding = self._upsert_documents(upserts)
@@ -1704,6 +1713,7 @@ class SolrIndexStore:
                     "actual_corpus_checksum": actual_checksum,
                 },
             )
+        validate_semantic_corpus(expected_snapshot, persisted_documents, category="index_update_failure")
         if persisted_snapshot != expected_snapshot:
             raise KnowledgeSearchError(
                 "Solr active snapshot does not describe the persisted corpus",
@@ -1797,6 +1807,7 @@ class SolrIndexStore:
             branch=result.branch,
             revision=result.revision,
             corpus_checksum=corpus_checksum(result.documents),
+            semantic_corpus_digest=semantic_corpus_digest_v1(result.documents),
             document_count=len(result.documents),
             projection_version=self.settings.projection_version,
             indexed_at=self.clock(),

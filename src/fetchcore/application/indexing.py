@@ -507,6 +507,7 @@ class SolrCloudOperationalIndex:
                 "previous_graph_collection": published.previous_collection,
                 "edge_count": len(projection.edges),
                 "corpus_checksum": projection.corpus_checksum,
+                "semantic_corpus_digest": projection.semantic_corpus_digest,
                 "graph_projection_fingerprint": projection.fingerprint,
             }
         if operation == "reconcile":
@@ -525,7 +526,8 @@ class SolrCloudOperationalIndex:
             return result
 
         try:
-            self.manager.require_active_generation(self.runtime.repository)
+            if operation != "rebuild":
+                self.manager.require_active_generation(self.runtime.repository)
         except KnowledgeSearchError as exc:
             absent_alias = exc.category == "repository_resource_collision" and exc.metadata.get("targets") == ()
             if not self.runtime.branch_scoped or not (absent_alias or exc.category == "schema_mismatch"):
@@ -926,6 +928,7 @@ def _execution_result(storage: SolrIndexSyncResult) -> dict[str, object]:
         "repository": snapshot.repository, "branch": snapshot.branch,
         "revision": snapshot.revision, "document_count": snapshot.document_count,
         "corpus_checksum": snapshot.corpus_checksum,
+        "semantic_corpus_digest": snapshot.semantic_corpus_digest,
         "projection_version": snapshot.projection_version,
         "indexed_at": snapshot.indexed_at, "status": snapshot.status,
         "projection_fingerprint": snapshot.projection_fingerprint,

@@ -88,8 +88,11 @@ from fetchcore.repository.structure_lookup import (
     structural_coverage_summary, structural_lookup_keys,
 )
 from fetchcore.application.index_store import (
-    STRUCTURAL_SELECTOR_FIELDS, StructuralDocumentPage, StructuralSelector,
-    structural_candidate_matches,
+    STRUCTURAL_SELECTOR_FIELDS, StructuralDocumentPage, StructuralSelector, can_skip_publication,
+    read_semantic_corpus_digest, structural_candidate_matches, validate_semantic_corpus,
+)
+from fetchcore.knowledge.semantic_digest import (
+    SEMANTIC_CORPUS_DIGEST_FIELD, semantic_corpus_digest_v1,
 )
 from fetchcore.retrieval.contracts import (
     KnowledgeSearchError,
@@ -295,6 +298,7 @@ class OpenSearchIndexSnapshot:
     structural_coverage: str | None = None
 
     embedding_deployment: str | None = None
+    semantic_corpus_digest: str | None = None
 
     @property
     def id(self) -> str:
@@ -304,10 +308,15 @@ class OpenSearchIndexSnapshot:
 
     def to_mapping(self) -> dict[str, object]:
         """Return a stable mapping representation of this value."""
+        metadata = {
+            **({"embedding_deployment": self.embedding_deployment}
+               if self.embedding_deployment is not None else {}),
+            **({SEMANTIC_CORPUS_DIGEST_FIELD: self.semantic_corpus_digest}
+               if self.semantic_corpus_digest is not None else {}),
+        }
         return {
             "id": self.id,
-            **({"canonical_payload": json.dumps({"embedding_deployment": self.embedding_deployment})}
-               if self.embedding_deployment is not None else {}),
+            **({"canonical_payload": json.dumps(metadata)} if metadata else {}),
             "record_kind": "snapshot",
             "repository": self.repository,
             "branch": self.branch,
@@ -356,10 +365,10 @@ class OpenSearchIndexSnapshot:
     def from_mapping(cls, value: Mapping[str, object]) -> OpenSearchIndexSnapshot:
         """Build the value from a mapping while validating its public contract."""
         try:
+            metadata = vector_snapshot_payload(value.get("canonical_payload"))
             return cls(
-                embedding_deployment=read_vector_deployment(
-                    vector_snapshot_payload(value.get("canonical_payload")).get("embedding_deployment"),
-                ),
+                semantic_corpus_digest=read_semantic_corpus_digest(metadata.get(SEMANTIC_CORPUS_DIGEST_FIELD)),
+                embedding_deployment=read_vector_deployment(metadata.get("embedding_deployment")),
                 repository=str(value["repository"]),
                 branch=None if value.get("branch") is None else str(value["branch"]),
                 revision=str(value["snapshot_revision"]),
@@ -803,7 +812,11 @@ class OpenSearchIndexStore:
 
     def load_snapshot(self, repository: str) -> OpenSearchIndexSnapshot:
         """Load and validate the active repository snapshot."""
-        alias = _repository_alias(self.settings, repository)
+        return self._load_snapshot(_repository_alias(self.settings, repository), repository)
+
+    def _load_snapshot(
+        self, index: str, repository: str, *, validate_contract: bool = True,
+    ) -> OpenSearchIndexSnapshot:
         body = {
             "size": 2,
             "query": {
@@ -816,7 +829,7 @@ class OpenSearchIndexStore:
             },
         }
         try:
-            payload = self.transport.request("POST", f"{alias}/_search", body)
+            payload = self.transport.request("POST", f"{index}/_search", body)
         except KnowledgeSearchError as exc:
             if exc.category == "index_missing":
                 raise KnowledgeSearchError(
@@ -833,7 +846,8 @@ class OpenSearchIndexStore:
                 metadata={"repository": repository, "snapshot_count": len(docs)},
             )
         snapshot = OpenSearchIndexSnapshot.from_mapping(docs[0])
-        self._ensure_snapshot_compatible(snapshot)
+        if validate_contract:
+            self._ensure_snapshot_compatible(snapshot)
         if snapshot.status != "ready":
             raise KnowledgeSearchError(
                 "OpenSearch snapshot is not ready",
@@ -993,6 +1007,18 @@ class OpenSearchIndexStore:
                 *({"add": {"index": old, "alias": alias}} for old in old_indexes),
             ]
             try:
+                for old in old_indexes:
+                    try:
+                        prior = self._load_snapshot(old, snapshot.repository, validate_contract=False)
+                    except KnowledgeSearchError as prior_error:
+                        if prior_error.category != "snapshot_missing":
+                            raise
+                        self._validate_alias_ownership((old,), snapshot.repository)
+                    else:
+                        if prior.semantic_corpus_digest is not None:
+                            validate_semantic_corpus(
+                                prior, self.load_documents(snapshot.repository, index=old),
+                            )
                 self.transport.request("POST", "_aliases", {"actions": rollback})
             except Exception as rollback_error:
                 try:
@@ -1148,6 +1174,7 @@ class OpenSearchIndexStore:
                 metadata={"expected": snapshot.document_count, "actual": count},
             )
         documents = self.load_documents(snapshot.repository, index=concrete)
+        validate_semantic_corpus(snapshot, documents, required=True, category="index_update_failure")
         if len(documents) != snapshot.document_count or corpus_checksum(documents) != snapshot.corpus_checksum:
             raise KnowledgeSearchError(
                 "OpenSearch staged canonical corpus is inconsistent",
@@ -1212,6 +1239,7 @@ class OpenSearchIndexStore:
             branch=result.branch,
             revision=result.revision,
             corpus_checksum=corpus_checksum(result.documents),
+            semantic_corpus_digest=semantic_corpus_digest_v1(result.documents),
             document_count=len(result.documents),
             projection_version=self.settings.projection_version,
             indexed_at=indexed_at,
@@ -1340,14 +1368,12 @@ class OpenSearchKnowledgeIndex:
         repository = self.indexer.resolve_repository_identity(workspace)
         snapshot = self.store.load_snapshot(repository)
         previous = self.store.load_documents(repository)
+        validate_semantic_corpus(snapshot, previous)
         if len(previous) != snapshot.document_count or corpus_checksum(previous) != snapshot.corpus_checksum:
             raise KnowledgeSearchError("OpenSearch active corpus differs from its snapshot",
                                        category="index_stale")
         result = self.indexer.index(workspace, previous_documents=previous)
-        changes = result.changes
-        if (not (changes.added or changes.updated or changes.removed)
-            and snapshot.revision == result.revision
-            and (result.branch is None or snapshot.branch == result.branch)):
+        if can_skip_publication(snapshot, result):
             return OpenSearchIndexSyncResult(
                 "incremental", snapshot, 0, 0, 0, snapshot.document_count, 0,
                 IndexSyncTelemetry(0, 0, 0),

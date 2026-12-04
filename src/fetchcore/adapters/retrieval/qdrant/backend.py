@@ -77,7 +77,10 @@ from fetchcore.repository.structure_lookup import (
 )
 from fetchcore.application.index_store import (
     STRUCTURAL_SELECTOR_FIELDS, StructuralDocumentPage, StructuralSelector,
-    structural_candidate_matches,
+    read_semantic_corpus_digest, structural_candidate_matches, validate_semantic_corpus,
+)
+from fetchcore.knowledge.semantic_digest import (
+    SEMANTIC_CORPUS_DIGEST_FIELD, semantic_corpus_digest_v1,
 )
 from fetchcore.retrieval import RetrievalBackendCapabilities
 from fetchcore.telemetry import (
@@ -302,6 +305,7 @@ class QdrantVectorSnapshot:
     active_collection: str | None = field(default=None, compare=False, repr=False)
 
     embedding_deployment: str | None = None
+    semantic_corpus_digest: str | None = None
 
     @property
     def point_id(self) -> str:
@@ -312,6 +316,8 @@ class QdrantVectorSnapshot:
         """Return a stable mapping representation of this value."""
         return {
             "id": self.point_id,
+            **({SEMANTIC_CORPUS_DIGEST_FIELD: self.semantic_corpus_digest}
+               if self.semantic_corpus_digest is not None else {}),
             **({"embedding_deployment": self.embedding_deployment}
                if self.embedding_deployment is not None else {}),
             "record_kind": "snapshot",
@@ -343,6 +349,7 @@ class QdrantVectorSnapshot:
         """Build the value from a mapping while validating its public contract."""
         try:
             return cls(
+                semantic_corpus_digest=read_semantic_corpus_digest(value.get(SEMANTIC_CORPUS_DIGEST_FIELD)),
                 embedding_deployment=read_vector_deployment(
                     value.get("embedding_deployment"),
                 ),
@@ -680,6 +687,7 @@ class QdrantVectorIndexStore:
                                        metadata={"incompatible_payload_indexes": incompatible})
         snapshot = self.load_snapshot(repository)
         documents = self.load_documents(repository, collection=collection)
+        validate_semantic_corpus(snapshot, documents)
         if len(documents) != snapshot.document_count or corpus_checksum(documents) != snapshot.corpus_checksum:
             raise KnowledgeSearchError("Qdrant payload corpus differs from snapshot",
                                        category="index_stale")
@@ -1332,6 +1340,8 @@ class QdrantVectorIndexStore:
             try:
                 active = self._active_collection(alias)
                 if active == concrete:
+                    if prior is not None:
+                        self._validate_rollback_target(prior, result.repository, alias)
                     self._switch_alias(alias, concrete, prior)
                 elif active != prior:
                     raise KnowledgeSearchError(
@@ -1475,6 +1485,7 @@ class QdrantVectorIndexStore:
             expected_dimensions=snapshot.vector_dimensions,
         )
         previous_documents = self.load_documents(result.repository, collection=active)
+        validate_semantic_corpus(snapshot, previous_documents)
         previous_checksum = corpus_checksum(previous_documents)
         if (
             len(previous_documents) != snapshot.document_count
@@ -1837,6 +1848,7 @@ class QdrantVectorIndexStore:
                     observed = self._active_collection(alias)
                     if observed == concrete:
                         try:
+                            self._validate_rollback_target(active, result.repository, alias)
                             self._switch_alias(alias, concrete, active)
                         except Exception as rollback_error:
                             raise KnowledgeSearchError(
@@ -1927,6 +1939,7 @@ class QdrantVectorIndexStore:
             branch=result.branch,
             revision=result.revision,
             corpus_checksum=corpus,
+            semantic_corpus_digest=semantic_corpus_digest_v1(result.documents),
             document_count=len(result.documents),
             projection_version=self.settings.projection_version,
             projection_fingerprint=self.projection_fingerprint,
@@ -1974,6 +1987,7 @@ class QdrantVectorIndexStore:
                 category="concurrent_update",
                 metadata={"alias": alias},
             )
+
         actions: list[dict[str, object]] = []
         if expected is not None:
             actions.append({"delete_alias": {"alias_name": alias}})
@@ -1993,6 +2007,17 @@ class QdrantVectorIndexStore:
                 category="index_update_failure",
                 metadata={"alias": alias},
             )
+
+    def _validate_rollback_target(self, collection: str, repository: str, alias: str) -> None:
+        try:
+            snapshot = self._load_snapshot_from_collection(collection, repository, validate_contract=False)
+        except KnowledgeSearchError as exc:
+            if exc.category != "snapshot_missing":
+                raise
+            self._validate_rebuild_target(repository, alias, collection)
+        else:
+            if snapshot.semantic_corpus_digest is not None:
+                validate_semantic_corpus(snapshot, self.load_documents(repository, collection=collection))
 
     def _upsert_points(
         self,
@@ -2132,6 +2157,7 @@ class QdrantVectorIndexStore:
             snapshot.repository,
             collection=collection,
         )
+        validate_semantic_corpus(snapshot, documents, required=True, category="index_update_failure")
         if (
             len(documents) != snapshot.document_count
             or corpus_checksum(documents) != snapshot.corpus_checksum

@@ -100,6 +100,7 @@ def compose_run_manifest(
                                     "stage_durations_ms") if key in execution["telemetry"]}
                 item["execution"]["snapshot"] = {key: execution["snapshot"][key] for key in (
                     "repository", "revision", "document_count", "corpus_checksum", "indexed_at",
+                    "semantic_corpus_digest",
                     "projection_version", "indexing_fingerprint", "projection_fingerprint",
                     "embedding_provider", "embedding_model", "vector_dimensions",
                     "serializer_mode", "serializer_version", "serializer_fingerprint",

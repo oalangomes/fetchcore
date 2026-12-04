@@ -142,6 +142,7 @@ def setup(tmp_path):
     manager.documents = runtime.indexer.index(tmp_path).documents
     projection = project_graph(manager.documents, generation="graph-1", indexing_fingerprint="indexing")
     manager.snapshot.corpus_checksum = projection.corpus_checksum
+    manager.snapshot.semantic_corpus_digest = projection.semantic_corpus_digest
     return api, manager, stores, publisher, projection
 
 
@@ -178,6 +179,21 @@ def test_publication_retains_old_generation_and_rejects_stale_knowledge(setup) -
         pass
     assert exc.value.category == "snapshot_revision_mismatch"
     assert stores[first.active_collection].manifest is not None
+
+
+def test_manifest_requires_same_semantic_digest_even_in_the_same_generation(setup) -> None:
+    _, manager, _, publisher, projection = setup
+    publisher.publish(projection)
+    manager.snapshot.semantic_corpus_digest = "v1:sha256:" + "0" * 64
+    with pytest.raises(KnowledgeSearchError) as exc, publisher.read_active(
+        "owner/repo", "revision-1", manager.snapshot,
+    ):
+        pass
+    assert exc.value.category == "snapshot_revision_mismatch"
+    manager.snapshot.semantic_corpus_digest = None
+    with pytest.raises(KnowledgeSearchError) as exc:
+        publisher.publish(projection)
+    assert exc.value.category == "rebuild_required"
 
 
 @pytest.mark.parametrize("fault", ["create", "write", "activation", "lock"])
@@ -231,7 +247,7 @@ def test_alias_changed_during_read_and_manifest_mismatch_fail_closed(setup) -> N
 def test_manifest_rejects_unversioned_or_indeterminate_state(setup) -> None:
     _, _, _, publisher, projection = setup
     manifest = publisher.publish(projection).manifest.to_mapping()
-    for changed in ({**manifest, "manifest_version": 2},
+    for changed in ({**manifest, "manifest_version": 1},
                     {**manifest, "publication_state": "staging"}):
         with pytest.raises(KnowledgeSearchError):
             GraphPublicationManifest.from_mapping(changed)
