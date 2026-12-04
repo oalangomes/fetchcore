@@ -3,18 +3,41 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections.abc import Sequence
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 from fetchcore.repository.extractors.languages.tree_sitter import _parser
 from fetchcore.repository.indexing import KnowledgeDocument
 from fetchcore.repository.safe_scan import SafeSource
 
-if TYPE_CHECKING:
-    from tree_sitter import Node as _Node  # type: ignore[import-not-found,unused-ignore]
-    from tree_sitter import Tree  # type: ignore[import-not-found,unused-ignore]
+class Node(Protocol):
+    """Subset of a grammar node used by the JavaScript interpreters."""
 
-    Node = _Node
+    @property
+    def type(self) -> str: ...
+
+    @property
+    def start_byte(self) -> int: ...
+
+    @property
+    def end_byte(self) -> int: ...
+
+    @property
+    def has_error(self) -> bool: ...
+
+    @property
+    def children(self) -> Sequence[Node]: ...
+
+    @property
+    def named_children(self) -> Sequence[Node]: ...
+
+    def child_by_field_name(self, name: str) -> Node | None: ...
+
+
+class _Tree(Protocol):
+    @property
+    def root_node(self) -> Node: ...
 
 
 class JavascriptSyntax:
@@ -26,7 +49,7 @@ class JavascriptSyntax:
                     "tsx" if suffix == ".tsx" else "javascript")
         self.data = source.content.encode()
         self.newlines = tuple(index for index, byte in enumerate(self.data) if byte == 10)
-        self.tree: Tree = _parser(language).parse(self.data)
+        self.tree: _Tree = _parser(language).parse(self.data)
 
     def line(self, offset: int) -> int:
         return bisect_right(self.newlines, offset - 1) + 1

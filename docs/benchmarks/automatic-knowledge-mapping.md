@@ -234,3 +234,58 @@ assert statuses == expected
 print(statuses)
 PY
 ```
+
+## Multilingual continuation after #273
+
+The comparison starts at FetchCore `72cc26b`. It preserves the earlier
+Ground Truth and SolrCloud captures. The optional configuration is documented
+in the [corpus integrity contract](../architecture/semantic-corpus-integrity.md).
+
+| Adjudicated evidence | Master | Candidate |
+| --- | ---: | ---: |
+| Open WebUI M1/M2 required links | 4/4 | 4/4 in the canonical graph comparison |
+| Private corpus, fixed direct-call sample | 12/12 | 12/12 |
+| Private corpus, fixed member-call sample | 0/12 | 12/12 |
+| Private corpus, route through logical collection | 0/4 | 3/4, including 3/3 supported links |
+| Spring PetClinic, public route-to-handler contract case | 0/1 | 1/1 with the adjudicated producer proof |
+
+The private flow is scoped to its Express router. Its deployment prefix is
+configured separately. The three recovered links reach the Mongoose model
+from the route via the handler and service. The collection is implicit in
+the evaluated source. It remains unresolved. An independent fixture verifies
+an explicit logical collection and a shadowed receiver without Express.
+These adjudicated counts describe the selected cases. They do not estimate
+precision across the entire graph. Private cases, source revisions, and raw
+results remain in the operator's local audit directory.
+
+On Spring PetClinic, the [reproducible public contract probe](../../scripts/experiments/java_route_contract.py)
+uses the existing Java extractor and an independently checked annotation.
+It projects and hydrates a v2 route with the same canonical contracts.
+The repository call remains observed because the target depends on inherited
+Spring Data declarations and a Java analysis classpath. The probe exercises
+237 canonical documents and adds one adjudicated edge. There is no
+automated SCIP/Java or Spring/JPA producer in this increment.
+
+The private async audit found BullMQ queue and worker constructions with
+both literal and computed names, and Redis settings supplied by the
+environment. The evidence supports static observations of the components.
+The match across process configuration and successful delivery remains
+unresolved. M3 therefore remains partial in both the private corpus and
+Open WebUI.
+
+The external coding-agent trial used the pinned public Open WebUI revision
+and the existing map capture. Both arms recovered the six graded fields for
+the notes-storage question. Direct exploration performed three shell calls
+and reported 110,491 input tokens. Map-assisted exploration performed two
+and reported 85,586 input tokens. The token counts include repeated model input
+and cache reads. This single paired trial measures the question in the given
+setup. Separately, retrievalgate recovered both expected links in each of the
+route and storage scenarios on the same captured map.
+
+For the isolated backend check, set `FETCHCORE_TEST_TYPESCRIPT_COMPILER`
+to the path of the existing compiler and
+`FETCHCORE_GRAPH_TEST_SOLR_URL` to a disposable SolrCloud with the knowledge
+and graph configsets. Run `tests/integration/test_multilingual_graph_live.py`.
+The test checks SDK, CLI, MCP and HTTP parity, rejects an unauthorized
+producer composition, and compares the committed incremental semantic digest
+with a fresh rebuild after a target changes.
