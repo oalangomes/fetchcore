@@ -137,7 +137,8 @@ rollback, and graph generation mismatch.
 Set `FETCHCORE_TYPESCRIPT_REPOSITORIES` to a comma-separated allowlist of
 canonical repository IDs and `FETCHCORE_TYPESCRIPT_COMPILER` to the absolute
 path of an operator-installed TypeScript `lib/typescript.js`. Pass the same
-environment to index, readiness and serving processes. FetchCore resolves
+environment to index, readiness and serving processes. The framework
+resolvers require the optional `fetchcore[structure]` dependencies. FetchCore resolves
 Node.js on the operator's PATH. Disabled repositories keep their original
 indexing composition and require neither Node.js nor TypeScript.
 

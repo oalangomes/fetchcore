@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from hashlib import file_digest, sha256
+from importlib.metadata import PackageNotFoundError, version as installed_version
 import json
 import os
 from pathlib import Path
@@ -36,7 +37,7 @@ _RUNNER = Path(__file__).with_suffix(".cjs")
 
 def _unavailable() -> KnowledgeSearchError:
     return KnowledgeSearchError(
-        "TypeScript acquisition requires an operator-configured compiler and Node.js",
+        "TypeScript acquisition requires fetchcore[structure], an operator-configured compiler and Node.js",
         category="semantic_producer_unavailable",
     )
 
@@ -413,6 +414,7 @@ class TypeScriptRelationResolver:
 @dataclass(frozen=True)
 class TypeScriptKnowledgePack:
     resolver: TypeScriptRelationResolver
+    grammar_version: str
     pack_id: str = "fetchcore.typescript-language-service"
     version: str = "1"
 
@@ -426,6 +428,7 @@ class TypeScriptKnowledgePack:
         if not compiler.is_absolute() or node_location is None:
             raise _unavailable()
         try:
+            grammar_version = installed_version("tree-sitter-language-pack")
             compiler = compiler.resolve(strict=True)
             node = Path(node_location).resolve(strict=True)
             if compiler.is_relative_to(workspace) or node.is_relative_to(workspace):
@@ -437,9 +440,9 @@ class TypeScriptKnowledgePack:
             resolver = TypeScriptRelationResolver(
                 compiler, node, version, _checksum(compiler), _checksum(_RUNNER),
             )
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, PackageNotFoundError) as exc:
             raise _unavailable() from exc
-        return cls(resolver)
+        return cls(resolver, grammar_version)
 
     def matches(self, workspace: Path) -> bool:
         return True
@@ -454,4 +457,6 @@ class TypeScriptKnowledgePack:
         return ()
 
     def corpus_resolvers(self) -> tuple[KnowledgeCorpusResolver, ...]:
-        return (self.resolver, MongooseModelResolver(), ExpressRouteResolver())
+        framework_version = f"1:tree-sitter-{self.grammar_version}"
+        return (self.resolver, MongooseModelResolver(framework_version),
+                ExpressRouteResolver(framework_version))
