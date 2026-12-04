@@ -41,4 +41,5 @@ from .navigation import (
 from .graph_navigation import (
     NavigateGraphRequest as NavigateGraphRequest,
     GraphNavigationResult as GraphNavigationResult,
+    RouteSelector as RouteSelector,
 )

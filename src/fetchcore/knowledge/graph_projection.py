@@ -13,6 +13,8 @@ from dataclasses import asdict, dataclass
 
 from fetchcore.projection.core import corpus_checksum
 from fetchcore.repository.indexing import KnowledgeDocument
+from fetchcore.repository.route_entities import registered_routes
+from fetchcore.repository.table_entities import mapped_tables
 
 GRAPH_PROJECTION_VERSION = "1"
 _CONTRACT = "fetchcore.graph-projection.v1.resolved-semantic-observations"
@@ -76,6 +78,19 @@ GRAPH_PROJECTION_FINGERPRINT = "sha256:" + hashlib.sha256(_canonical({
     "edge_fields": tuple(GraphEdge.__dataclass_fields__),
     "version": GRAPH_PROJECTION_VERSION,
 }).encode()).hexdigest()
+ROUTE_GRAPH_PROJECTION_VERSION = "2"
+ROUTE_GRAPH_PROJECTION_FINGERPRINT = "sha256:" + hashlib.sha256(_canonical({
+    "contract": "fetchcore.graph-projection.v2.registered-http-routes-and-mapped-tables",
+    "edge_fields": tuple(GraphEdge.__dataclass_fields__),
+    "version": ROUTE_GRAPH_PROJECTION_VERSION,
+}).encode()).hexdigest()
+
+
+def compatible_graph_projection(version: object, fingerprint: object) -> bool:
+    return (version, fingerprint) in (
+        (GRAPH_PROJECTION_VERSION, GRAPH_PROJECTION_FINGERPRINT),
+        (ROUTE_GRAPH_PROJECTION_VERSION, ROUTE_GRAPH_PROJECTION_FINGERPRINT),
+    )
 
 
 @dataclass(frozen=True)
@@ -95,8 +110,13 @@ class GraphProjection:
         if not all((self.repository, self.revision, self.generation,
                     self.corpus_checksum, self.indexing_fingerprint)):
             raise ValueError("graph projection binding is incomplete")
-        if self.version != GRAPH_PROJECTION_VERSION or self.fingerprint != GRAPH_PROJECTION_FINGERPRINT:
+        if not compatible_graph_projection(self.version, self.fingerprint):
             raise ValueError("graph projection contract is incompatible")
+        if self.version == GRAPH_PROJECTION_VERSION and any(
+            edge.source_identity.startswith("route:") or edge.target_identity.startswith("table:")
+            for edge in self.edges
+        ):
+            raise ValueError("typed entities require graph projection v2")
         if tuple(sorted(set(self.edges), key=lambda edge: edge.id)) != self.edges:
             raise ValueError("graph edges must be unique and sorted")
         if any(edge.repository != self.repository or edge.revision != self.revision
@@ -154,6 +174,20 @@ def project_graph(
                  if symbol.identity is not None}
         for doc in docs
     }
+    routes = {}
+    tables = {}
+    for doc in docs:
+        local = registered_routes(doc)
+        routes[doc.id] = local
+        for route in local:
+            registration = by_id.get(route.registration_document_id)
+            if registration is None or not route.registration_matches(registration):
+                raise ValueError("registered route proof conflicts with canonical corpus")
+        tables[doc.id] = {table.identity(repository): table for table in mapped_tables(doc)}
+        for table in tables[doc.id].values():
+            base = by_id.get(table.base_document_id)
+            if base is None or not table.base_matches(base):
+                raise ValueError("mapped table proof conflicts with canonical corpus")
     edges: dict[str, GraphEdge] = {}
     for doc in docs:
         for relation in doc.evidence.relations.semantic:
@@ -162,14 +196,30 @@ def project_graph(
             if relation.target_identity is None or relation.target_document_id is None:
                 continue
             target = by_id.get(relation.target_document_id)
-            if target is None or relation.target_identity not in declarations[target.id]:
+            if target is None:
+                continue
+            table_target = tables[target.id].get(relation.target_identity)
+            if table_target is None and relation.target_identity not in declarations[target.id]:
                 # A dangling target is a corpus inconsistency, not a navigable edge.
                 continue
             if (relation.target_source_ref != target.source_ref
                     or relation.target_path != target.path):
                 raise ValueError("resolved target provenance conflicts with canonical corpus")
             source = relation.source_identity or doc.source_ref
-            if source != doc.source_ref and source not in declarations[doc.id]:
+            matching_routes = tuple(route for route in routes[doc.id] if route.identity(repository) == source)
+            if matching_routes and (relation.kind != "handled_by" or not any(
+                route.resolution == "resolved" and relation.target_identity == route.handler
+                and relation.line == route.decorator_line
+                for route in matching_routes
+            )):
+                raise ValueError("resolved route edge conflicts with canonical proof")
+            if table_target is not None and (
+                relation.kind != "mapped_to" or source != table_target.model
+                or relation.line != table_target.line
+            ):
+                raise ValueError("resolved table edge conflicts with canonical proof")
+            if (source != doc.source_ref and source not in declarations[doc.id]
+                    and not matching_routes):
                 raise ValueError("resolved source identity conflicts with canonical corpus")
             payload: dict[str, object] = {
                 "repository": repository, "revision": revision,
@@ -185,8 +235,11 @@ def project_graph(
             }
             edge = GraphEdge(id=_edge_id(payload), **payload)  # type: ignore[arg-type]
             edges[edge.id] = edge
+    has_typed_entities = any(routes.values()) or any(tables.values())
     return GraphProjection(
         repository=repository, revision=revision, generation=generation,
         corpus_checksum=corpus_checksum(docs), indexing_fingerprint=indexing_fingerprint,
         edges=tuple(sorted(edges.values(), key=lambda edge: edge.id)),
+        version=ROUTE_GRAPH_PROJECTION_VERSION if has_typed_entities else GRAPH_PROJECTION_VERSION,
+        fingerprint=ROUTE_GRAPH_PROJECTION_FINGERPRINT if has_typed_entities else GRAPH_PROJECTION_FINGERPRINT,
     )

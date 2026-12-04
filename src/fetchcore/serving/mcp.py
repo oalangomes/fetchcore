@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, cast
 
 from fetchcore.application import RetrievalApplicationService, SearchRequest, SourceReadRequest
 from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest
-from fetchcore.application.graph_navigation import GraphDirection, NavigateGraphRequest
+from fetchcore.application.graph_navigation import GraphDirection, NavigateGraphRequest, RouteSelector
 from fetchcore.application.runtime_config import load_runtime_config, service_from_runtime_config
 from fetchcore.retrieval.contracts import KnowledgeSearchError, SearchIntent
 
@@ -106,8 +106,8 @@ def create_mcp_server(service: RetrievalApplicationService) -> MCPServer:
 
     @server.tool(name="navigate_graph")
     def navigate_graph_tool(
-        seed: str,
         repository: str,
+        seed: str = "",
         target: str | None = None,
         revision: str | None = None,
         relation_types: list[str] | None = None,
@@ -119,6 +119,7 @@ def create_mcp_server(service: RetrievalApplicationService) -> MCPServer:
         expansion_budget: int = 100,
         timeout_seconds: float = 30.0,
         max_output_bytes: int = 100_000,
+        route: RouteSelector | None = None,
     ) -> dict[str, object]:
         """Return a bounded map of exact canonical relations and their provenance."""
         try:
@@ -127,7 +128,7 @@ def create_mcp_server(service: RetrievalApplicationService) -> MCPServer:
                 relation_types=tuple(relation_types or ()), direction=cast(GraphDirection, direction),
                 depth=depth, max_nodes=max_nodes, max_edges=max_edges,
                 max_paths=max_paths, expansion_budget=expansion_budget,
-                timeout_seconds=timeout_seconds, max_output_bytes=max_output_bytes,
+                timeout_seconds=timeout_seconds, max_output_bytes=max_output_bytes, route=route,
             )).to_mapping()
         except KnowledgeSearchError as exc:
             raise ToolError(f"FetchCore graph navigation failed: {exc.category}") from exc

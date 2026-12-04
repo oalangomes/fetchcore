@@ -38,7 +38,7 @@ from fetchcore.application.runtime_inspection import (
 from fetchcore.application.runtime_config import embedding_provider_settings
 from fetchcore.repository.registry import RepositoryRegistryError
 from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest, NavigationResult
-from fetchcore.application.graph_navigation import GraphDirection, GraphNavigationResult
+from fetchcore.application.graph_navigation import GraphDirection, GraphNavigationResult, RouteSelector
 
 _RetrievalResult = TypeVar("_RetrievalResult")
 
@@ -327,8 +327,12 @@ def get_related(
 
 
 @main.command("navigate-graph")
-@click.argument("seed")
+@click.argument("seed", required=False)
 @click.option("--repo", "repository", required=True)
+@click.option("--method", "route_method")
+@click.option("--route-path")
+@click.option("--application", "route_application")
+@click.option("--route-source-ref")
 @click.option("--target")
 @click.option("--revision")
 @click.option("--relation-type", "relation_types", multiple=True)
@@ -345,22 +349,29 @@ def get_related(
 @click.option("--allowed-root", multiple=True, type=click.Path(path_type=Path, file_okay=False))
 @click.option("--json", "as_json", is_flag=True)
 def navigate_graph(
-    seed: str, repository: str, target: str | None, revision: str | None,
+    seed: str | None, repository: str, target: str | None, revision: str | None,
     relation_types: tuple[str, ...],
     direction: str, depth: int, max_nodes: int, max_edges: int, max_paths: int,
     expansion_budget: int, timeout_seconds: float, max_output_bytes: int,
     config_path: Path | None, cache_root: Path | None,
     allowed_root: tuple[Path, ...], as_json: bool,
+    route_method: str | None, route_path: str | None, route_application: str | None,
+    route_source_ref: str | None,
 ) -> None:
-    """Compose a bounded structural knowledge map from one exact symbol."""
+    """Compose a bounded map from an exact symbol or registered HTTP route."""
 
+    has_route = any(value is not None for value in (
+        route_method, route_path, route_application, route_source_ref,
+    ))
     _run_repository_retrieval(
         "navigate_graph", as_json,
         lambda: RepositoryRetrievalApplicationService.from_sources(
             config_path=config_path, cache_root=cache_root,
             allowed_roots=allowed_root or None,
         ).navigate_graph(NavigateGraphRequest(
-            seed=seed, target=target, repository=repository, revision=revision,
+            seed=seed or "", target=target, repository=repository, revision=revision,
+            route=RouteSelector(route_method or "", route_path or "",
+                                route_application, route_source_ref) if has_route else None,
             relation_types=relation_types, direction=cast(GraphDirection, direction), depth=depth,
             max_nodes=max_nodes, max_edges=max_edges, max_paths=max_paths,
             expansion_budget=expansion_budget, timeout_seconds=timeout_seconds,

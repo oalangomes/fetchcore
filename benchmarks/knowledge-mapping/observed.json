@@ -1,0 +1,1754 @@
+{
+  "baseline": {
+    "backend_writes": 1911,
+    "calls": {
+      "find_symbol": {
+        "bytes": 1612,
+        "edges": 0,
+        "ms": 23.838094999518944,
+        "status": "success"
+      },
+      "find_target": {
+        "bytes": 1690,
+        "edges": 0,
+        "ms": 25.171195999064366,
+        "status": "success"
+      },
+      "get_related": {
+        "bytes": 7857,
+        "edges": 0,
+        "ms": 16.687497000020812,
+        "status": "success"
+      },
+      "handler": {
+        "bytes": 489,
+        "edges": 0,
+        "ms": 0.152900000102818
+      },
+      "navigate_symbol": {
+        "bytes": 4268,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 0,
+        "ms": 53.60608999944816,
+        "status": "partial"
+      },
+      "receiver": {
+        "bytes": 341,
+        "edges": 0,
+        "ms": 0.14850000115984585
+      },
+      "registration": {
+        "bytes": 550,
+        "edges": 0,
+        "ms": 0.5209000009926967
+      },
+      "search": {
+        "bytes": 377504,
+        "edges": 0,
+        "ms": 29.762394000499626,
+        "status": "found"
+      }
+    },
+    "documents": 1911,
+    "files_indexed": 203,
+    "graph_publication_seconds": 4.472243795000395,
+    "index_seconds": 4.938162093998471,
+    "matched_source_observations": [
+      {
+        "framework": null,
+        "http_method": "POST",
+        "line": 132,
+        "mechanism": "@router.post",
+        "path": "/create",
+        "resolution": "observed",
+        "source_symbol": "backend.open_webui.routers.notes.create_new_note"
+      },
+      {
+        "callee": "Notes.insert_new_note",
+        "kind": "member_call",
+        "line": 145,
+        "resolution": "import_binding",
+        "source": "open_webui.models.notes",
+        "source_symbol": "backend.open_webui.routers.notes.create_new_note",
+        "target": "Notes.insert_new_note"
+      }
+    ],
+    "peak_rss_bytes": 219275264,
+    "projected_bytes": 417,
+    "projected_edge_count": 0,
+    "projection_seconds": 0.03020939399903,
+    "publication_seconds": 4.693305064000015,
+    "resolution_seconds": 0.12192838900045899
+  },
+  "baseline_fetchcore_revision": "ff20aa4c6257715a18c6bad9d40d0676ccf26cb9",
+  "candidate": {
+    "backend_writes": 1911,
+    "calls": {
+      "DELETE /api/v1/chats/{id}/tags #1": {
+        "bytes": 33444,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 7,
+        "ms": 59.88143300055526,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "DELETE /api/v1/chats/{id}/tags #2": {
+        "bytes": 33444,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 7,
+        "ms": 58.887674000288825,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "DELETE /api/v1/chats/{id}/tags #3": {
+        "bytes": 33444,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 7,
+        "ms": 65.68970800071838,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "GET /api/v1/files/ #1": {
+        "bytes": 16937,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 3,
+        "ms": 52.27924099926895,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "GET /api/v1/files/ #2": {
+        "bytes": 16937,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 3,
+        "ms": 49.27541599863616,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "GET /api/v1/files/ #3": {
+        "bytes": 16937,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 3,
+        "ms": 48.46334099966043,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "POST /api/v1/models/model/delete #1": {
+        "bytes": 17370,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 3,
+        "ms": 53.08169099953375,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "POST /api/v1/models/model/delete #2": {
+        "bytes": 17370,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 3,
+        "ms": 52.05566599943268,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "POST /api/v1/models/model/delete #3": {
+        "bytes": 17370,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 3,
+        "ms": 59.51650799943309,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "POST /api/v1/notes/create #1": {
+        "bytes": 19246,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 2,
+        "ms": 55.038775000866735,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "POST /api/v1/notes/create #2": {
+        "bytes": 19246,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 2,
+        "ms": 51.5420579995407,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "POST /api/v1/notes/create #3": {
+        "bytes": 19246,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 2,
+        "ms": 52.929890998711926,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "authorized route": {
+        "bytes": 19246,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 2,
+        "ms": 59.957974999633734,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "find_symbol": {
+        "bytes": 1612,
+        "edges": 0,
+        "ms": 21.633700000165845,
+        "status": "success"
+      },
+      "find_target": {
+        "bytes": 1690,
+        "edges": 0,
+        "ms": 23.289292001209105,
+        "status": "success"
+      },
+      "get_related": {
+        "bytes": 8224,
+        "edges": 0,
+        "ms": 22.114307999800076,
+        "status": "success"
+      },
+      "handler": {
+        "bytes": 489,
+        "edges": 0,
+        "ms": 0.21019199994043447
+      },
+      "navigate_symbol": {
+        "bytes": 8660,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 1,
+        "ms": 56.848274000003585,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "negative GET /api/v1/notes/create": {
+        "bytes": 84,
+        "edges": 0,
+        "error": "source_missing",
+        "ms": 30.824383000435773
+      },
+      "negative POST /create": {
+        "bytes": 84,
+        "edges": 0,
+        "error": "source_missing",
+        "ms": 41.1952750000637
+      },
+      "qualifier application": {
+        "bytes": 19246,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 2,
+        "ms": 50.23305800023081,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "qualifier source_ref": {
+        "bytes": 19246,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 2,
+        "ms": 53.62839099871053,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "receiver": {
+        "bytes": 341,
+        "edges": 0,
+        "ms": 0.21999999989930075
+      },
+      "registration": {
+        "bytes": 550,
+        "edges": 0,
+        "ms": 0.6897000002936693
+      },
+      "registration outside scope": {
+        "bytes": 84,
+        "edges": 0,
+        "error": "source_missing",
+        "ms": 28.53895000043849
+      },
+      "search": {
+        "bytes": 379540,
+        "edges": 0,
+        "ms": 23.5804250005458,
+        "status": "found"
+      },
+      "storage": {
+        "bytes": 16907,
+        "diagnostics": [
+          "inconclusive_observations_present"
+        ],
+        "edges": 2,
+        "ms": 58.28276600004756,
+        "runtime_observed": false,
+        "status": "partial"
+      },
+      "update route": {
+        "bytes": 26938,
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": 3,
+        "ms": 60.12095599908207,
+        "runtime_observed": false,
+        "status": "partial"
+      }
+    },
+    "documents": 1911,
+    "files_indexed": 203,
+    "graph_publication_seconds": 4.763255427000331,
+    "index_seconds": 7.185246401999393,
+    "maps": {
+      "DELETE /api/v1/chats/{id}/tags #1": {
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": [
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:1149fdc296785b174964e16c9bb61796fd53b224522929fa49a2beca03abfae9",
+            "line": 1037,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:220c2356743715a5b96724d9d30d5dbf4093549f69360286123702ae756e5da7",
+            "source_document_id": "kdoc_0360a07e278ce44d3cc60d6202595ff333a5c19a4f73fbf571c2b01e10ddfebb",
+            "source_identity": "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "target_checksum": "sha256:e8431eca024360b656428243f0379fa8072a30d3bb8ac93347106824dc3eee05",
+            "target_document_id": "kdoc_336602dbc9a64a848323e573cc62794bd43c8319f9c77904df2c8a47caf2fb63",
+            "target_identity": "symbol:v1:sha256:197d727a60fadb01e0bd7cb27e6eba6ad6293a1ace087aeb6d6c8df0063e89da",
+            "target_path": "backend/open_webui/models/tags.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/tags.py",
+            "target_text": "Tags.delete_tag_by_name_and_user_id"
+          },
+          {
+            "evidence_basis": "fastapi-static-registration",
+            "id": "graph-edge:v1:sha256:452373678652c6b87b99b69b4551f2f1a8ac5f98b4576c6730fc211f94ac112f",
+            "line": 1028,
+            "relation_kind": "handled_by",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:220c2356743715a5b96724d9d30d5dbf4093549f69360286123702ae756e5da7",
+            "source_document_id": "kdoc_0360a07e278ce44d3cc60d6202595ff333a5c19a4f73fbf571c2b01e10ddfebb",
+            "source_identity": "route:v1:sha256:452a5cd0b9833062cc00d4a249ad407a394d52b393ca9c906b3ac1020de58283",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "target_checksum": "sha256:220c2356743715a5b96724d9d30d5dbf4093549f69360286123702ae756e5da7",
+            "target_document_id": "kdoc_0360a07e278ce44d3cc60d6202595ff333a5c19a4f73fbf571c2b01e10ddfebb",
+            "target_identity": "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+            "target_path": "backend/open_webui/routers/chats.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "target_text": "backend.open_webui.routers.chats.delete_tag_by_id_and_tag_name"
+          },
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:4d42b6f45deed0768ff149741a8298772dea0998a19f4182bdc49072e24e73df",
+            "line": 1036,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:220c2356743715a5b96724d9d30d5dbf4093549f69360286123702ae756e5da7",
+            "source_document_id": "kdoc_0360a07e278ce44d3cc60d6202595ff333a5c19a4f73fbf571c2b01e10ddfebb",
+            "source_identity": "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "target_checksum": "sha256:b60986620d4e5063c03419ce84be5ef01dcaaa65862d8f9f558afe70946e68ec",
+            "target_document_id": "kdoc_8a74ee89d94d883418673715bd6b1c2c4e972f0d4e2b5c0040ec8ad3afe52c89",
+            "target_identity": "symbol:v1:sha256:bf04c6cf1fc6e0bdc34d2c904ca51afcaa51498f2293790825e587f6df5f1201",
+            "target_path": "backend/open_webui/models/chats.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/chats.py",
+            "target_text": "Chats.count_chats_by_tag_name_and_user_id"
+          },
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:818891b0d96e97ab4acd670443b6f39107b111ad24af45fb83a031d1de8c5784",
+            "line": 1032,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:220c2356743715a5b96724d9d30d5dbf4093549f69360286123702ae756e5da7",
+            "source_document_id": "kdoc_0360a07e278ce44d3cc60d6202595ff333a5c19a4f73fbf571c2b01e10ddfebb",
+            "source_identity": "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "target_checksum": "sha256:b60986620d4e5063c03419ce84be5ef01dcaaa65862d8f9f558afe70946e68ec",
+            "target_document_id": "kdoc_0d5c6acced64d171b0baa63fd35e7dbe3d35275e0952c06803ecdcacc515bbd9",
+            "target_identity": "symbol:v1:sha256:7332a4df196b5132f2158e70d98557f13c132e7a02580ec6f542f38a3cd7a28f",
+            "target_path": "backend/open_webui/models/chats.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/chats.py",
+            "target_text": "Chats.get_chat_by_id_and_user_id"
+          },
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:82b4315871ccee67a89126455eed3705c729a1c8f1ea709c6cc29a9b04badc47",
+            "line": 1034,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:220c2356743715a5b96724d9d30d5dbf4093549f69360286123702ae756e5da7",
+            "source_document_id": "kdoc_0360a07e278ce44d3cc60d6202595ff333a5c19a4f73fbf571c2b01e10ddfebb",
+            "source_identity": "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "target_checksum": "sha256:b60986620d4e5063c03419ce84be5ef01dcaaa65862d8f9f558afe70946e68ec",
+            "target_document_id": "kdoc_8a74ee89d94d883418673715bd6b1c2c4e972f0d4e2b5c0040ec8ad3afe52c89",
+            "target_identity": "symbol:v1:sha256:329235cca9a2108fd5a884cbe09c7960aa92a22ffc72783937bedd4ed789ca5e",
+            "target_path": "backend/open_webui/models/chats.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/chats.py",
+            "target_text": "Chats.delete_tag_by_id_and_user_id_and_tag_name"
+          },
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:983edbf19df48a4c1992437c162739f14f3efd5a7a1b982a9fa4339b3e7070ef",
+            "line": 1039,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:220c2356743715a5b96724d9d30d5dbf4093549f69360286123702ae756e5da7",
+            "source_document_id": "kdoc_0360a07e278ce44d3cc60d6202595ff333a5c19a4f73fbf571c2b01e10ddfebb",
+            "source_identity": "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "target_checksum": "sha256:b60986620d4e5063c03419ce84be5ef01dcaaa65862d8f9f558afe70946e68ec",
+            "target_document_id": "kdoc_0d5c6acced64d171b0baa63fd35e7dbe3d35275e0952c06803ecdcacc515bbd9",
+            "target_identity": "symbol:v1:sha256:7332a4df196b5132f2158e70d98557f13c132e7a02580ec6f542f38a3cd7a28f",
+            "target_path": "backend/open_webui/models/chats.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/chats.py",
+            "target_text": "Chats.get_chat_by_id_and_user_id"
+          },
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:98bdcce5d94f02b8dbcde232f460ab01023b1c19f67fdcdb1f1674fcadd8e07b",
+            "line": 1041,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:220c2356743715a5b96724d9d30d5dbf4093549f69360286123702ae756e5da7",
+            "source_document_id": "kdoc_0360a07e278ce44d3cc60d6202595ff333a5c19a4f73fbf571c2b01e10ddfebb",
+            "source_identity": "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "target_checksum": "sha256:e8431eca024360b656428243f0379fa8072a30d3bb8ac93347106824dc3eee05",
+            "target_document_id": "kdoc_336602dbc9a64a848323e573cc62794bd43c8319f9c77904df2c8a47caf2fb63",
+            "target_identity": "symbol:v1:sha256:cf73ba912f220c0026c530f70d83b74697b56aabe3f219e085c5ffd148ee43f7",
+            "target_path": "backend/open_webui/models/tags.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/tags.py",
+            "target_text": "Tags.get_tags_by_ids_and_user_id"
+          }
+        ],
+        "entities": [
+          {
+            "checksum": "sha256:220c2356743715a5b96724d9d30d5dbf4093549f69360286123702ae756e5da7",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "route:v1:sha256:452a5cd0b9833062cc00d4a249ad407a394d52b393ca9c906b3ac1020de58283",
+            "kind": "route",
+            "line_end": 1028,
+            "line_start": 1028,
+            "path": "backend/open_webui/routers/chats.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "route": {
+              "application": "backend/open_webui/main.py:app",
+              "decorator_line": 1028,
+              "handler": "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+              "method": "DELETE",
+              "path": "/api/v1/chats/{id}/tags",
+              "registration_checksum": "sha256:ce65a7008864a58d387caf04fa07d4d5eb27bf64879d1c4e48ff5bb92e4118de",
+              "registration_document_id": "kdoc_b34f48e9e82954b10e41dac7340fd748925c8d7a5aef5f3783c9bd1972fe8e6a",
+              "registration_line": 1393,
+              "registration_source_ref": "repository://open-webui/open-webui/backend/open_webui/main.py",
+              "resolution": "resolved"
+            },
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py"
+          },
+          {
+            "checksum": "sha256:220c2356743715a5b96724d9d30d5dbf4093549f69360286123702ae756e5da7",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+            "kind": "function",
+            "line_end": 1045,
+            "line_start": 1028,
+            "path": "backend/open_webui/routers/chats.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py"
+          },
+          {
+            "checksum": "sha256:e8431eca024360b656428243f0379fa8072a30d3bb8ac93347106824dc3eee05",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:197d727a60fadb01e0bd7cb27e6eba6ad6293a1ace087aeb6d6c8df0063e89da",
+            "kind": "method",
+            "line_end": 109,
+            "line_start": 99,
+            "path": "backend/open_webui/models/tags.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/tags.py"
+          },
+          {
+            "checksum": "sha256:b60986620d4e5063c03419ce84be5ef01dcaaa65862d8f9f558afe70946e68ec",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:329235cca9a2108fd5a884cbe09c7960aa92a22ffc72783937bedd4ed789ca5e",
+            "kind": "method",
+            "line_end": 1177,
+            "line_start": 1160,
+            "path": "backend/open_webui/models/chats.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/chats.py"
+          },
+          {
+            "checksum": "sha256:b60986620d4e5063c03419ce84be5ef01dcaaa65862d8f9f558afe70946e68ec",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:7332a4df196b5132f2158e70d98557f13c132e7a02580ec6f542f38a3cd7a28f",
+            "kind": "method",
+            "line_end": 741,
+            "line_start": 735,
+            "path": "backend/open_webui/models/chats.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/chats.py"
+          },
+          {
+            "checksum": "sha256:b60986620d4e5063c03419ce84be5ef01dcaaa65862d8f9f558afe70946e68ec",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:bf04c6cf1fc6e0bdc34d2c904ca51afcaa51498f2293790825e587f6df5f1201",
+            "kind": "method",
+            "line_end": 1148,
+            "line_start": 1114,
+            "path": "backend/open_webui/models/chats.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/chats.py"
+          },
+          {
+            "checksum": "sha256:e8431eca024360b656428243f0379fa8072a30d3bb8ac93347106824dc3eee05",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:cf73ba912f220c0026c530f70d83b74697b56aabe3f219e085c5ffd148ee43f7",
+            "kind": "method",
+            "line_end": 97,
+            "line_start": 88,
+            "path": "backend/open_webui/models/tags.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/tags.py"
+          }
+        ],
+        "paths": [
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:452373678652c6b87b99b69b4551f2f1a8ac5f98b4576c6730fc211f94ac112f"
+            ],
+            "nodes": [
+              "route:v1:sha256:452a5cd0b9833062cc00d4a249ad407a394d52b393ca9c906b3ac1020de58283",
+              "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:452373678652c6b87b99b69b4551f2f1a8ac5f98b4576c6730fc211f94ac112f",
+              "graph-edge:v1:sha256:1149fdc296785b174964e16c9bb61796fd53b224522929fa49a2beca03abfae9"
+            ],
+            "nodes": [
+              "route:v1:sha256:452a5cd0b9833062cc00d4a249ad407a394d52b393ca9c906b3ac1020de58283",
+              "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+              "symbol:v1:sha256:197d727a60fadb01e0bd7cb27e6eba6ad6293a1ace087aeb6d6c8df0063e89da"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:452373678652c6b87b99b69b4551f2f1a8ac5f98b4576c6730fc211f94ac112f",
+              "graph-edge:v1:sha256:4d42b6f45deed0768ff149741a8298772dea0998a19f4182bdc49072e24e73df"
+            ],
+            "nodes": [
+              "route:v1:sha256:452a5cd0b9833062cc00d4a249ad407a394d52b393ca9c906b3ac1020de58283",
+              "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+              "symbol:v1:sha256:bf04c6cf1fc6e0bdc34d2c904ca51afcaa51498f2293790825e587f6df5f1201"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:452373678652c6b87b99b69b4551f2f1a8ac5f98b4576c6730fc211f94ac112f",
+              "graph-edge:v1:sha256:818891b0d96e97ab4acd670443b6f39107b111ad24af45fb83a031d1de8c5784"
+            ],
+            "nodes": [
+              "route:v1:sha256:452a5cd0b9833062cc00d4a249ad407a394d52b393ca9c906b3ac1020de58283",
+              "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+              "symbol:v1:sha256:7332a4df196b5132f2158e70d98557f13c132e7a02580ec6f542f38a3cd7a28f"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:452373678652c6b87b99b69b4551f2f1a8ac5f98b4576c6730fc211f94ac112f",
+              "graph-edge:v1:sha256:82b4315871ccee67a89126455eed3705c729a1c8f1ea709c6cc29a9b04badc47"
+            ],
+            "nodes": [
+              "route:v1:sha256:452a5cd0b9833062cc00d4a249ad407a394d52b393ca9c906b3ac1020de58283",
+              "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+              "symbol:v1:sha256:329235cca9a2108fd5a884cbe09c7960aa92a22ffc72783937bedd4ed789ca5e"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:452373678652c6b87b99b69b4551f2f1a8ac5f98b4576c6730fc211f94ac112f",
+              "graph-edge:v1:sha256:983edbf19df48a4c1992437c162739f14f3efd5a7a1b982a9fa4339b3e7070ef"
+            ],
+            "nodes": [
+              "route:v1:sha256:452a5cd0b9833062cc00d4a249ad407a394d52b393ca9c906b3ac1020de58283",
+              "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+              "symbol:v1:sha256:7332a4df196b5132f2158e70d98557f13c132e7a02580ec6f542f38a3cd7a28f"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:452373678652c6b87b99b69b4551f2f1a8ac5f98b4576c6730fc211f94ac112f",
+              "graph-edge:v1:sha256:98bdcce5d94f02b8dbcde232f460ab01023b1c19f67fdcdb1f1674fcadd8e07b"
+            ],
+            "nodes": [
+              "route:v1:sha256:452a5cd0b9833062cc00d4a249ad407a394d52b393ca9c906b3ac1020de58283",
+              "symbol:v1:sha256:0137b72dfcd50cd37bd1ce033931f5164f733ecff89c362642599bd77206675f",
+              "symbol:v1:sha256:cf73ba912f220c0026c530f70d83b74697b56aabe3f219e085c5ffd148ee43f7"
+            ]
+          }
+        ],
+        "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+        "runtime_observed": false,
+        "seed": "route:v1:sha256:452a5cd0b9833062cc00d4a249ad407a394d52b393ca9c906b3ac1020de58283"
+      },
+      "GET /api/v1/files/ #1": {
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": [
+          {
+            "evidence_basis": "fastapi-static-registration",
+            "id": "graph-edge:v1:sha256:03a4ab225b394c5547641d2e804ed114a92f7b202ac7607db1d0886ecbd5385f",
+            "line": 304,
+            "relation_kind": "handled_by",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:f74c7d26f12ce05824f0d2a3939a9ec91464547c6b8d70bd8419fa7204c1b2c1",
+            "source_document_id": "kdoc_9331262d5cdce03a2d461d9c956f45b5cc6ca62e9a115bcc9d40b3acad94bdb2",
+            "source_identity": "route:v1:sha256:49db8d86ed1e56ea1818e8d241ac2160c1ec7c17e061ee30c9e7f60a824f63ee",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/files.py",
+            "target_checksum": "sha256:f74c7d26f12ce05824f0d2a3939a9ec91464547c6b8d70bd8419fa7204c1b2c1",
+            "target_document_id": "kdoc_9331262d5cdce03a2d461d9c956f45b5cc6ca62e9a115bcc9d40b3acad94bdb2",
+            "target_identity": "symbol:v1:sha256:b70bb0506ebefafd74075dcc1eb4fc8065f197e160694ec7e6774998a1fa6aec",
+            "target_path": "backend/open_webui/routers/files.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/files.py",
+            "target_text": "backend.open_webui.routers.files.list_files"
+          },
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:d9214fb08e2158e06f90278226c09949822fa48b2b3810fa2bab6522149b1ccd",
+            "line": 309,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:f74c7d26f12ce05824f0d2a3939a9ec91464547c6b8d70bd8419fa7204c1b2c1",
+            "source_document_id": "kdoc_9331262d5cdce03a2d461d9c956f45b5cc6ca62e9a115bcc9d40b3acad94bdb2",
+            "source_identity": "symbol:v1:sha256:b70bb0506ebefafd74075dcc1eb4fc8065f197e160694ec7e6774998a1fa6aec",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/files.py",
+            "target_checksum": "sha256:6a47e7021089026ee28adf010266f6a49d73b9e24d4778958566ebbd193204f1",
+            "target_document_id": "kdoc_ec84794d04ba113ab72f4462097ff4ceb944db54fbdf16f26b1c4aaf65102a3b",
+            "target_identity": "symbol:v1:sha256:bf590f986505adf10643a12d0889ce80d0e646e9b4c74dd991c55f3a17c59aa4",
+            "target_path": "backend/open_webui/models/files.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/files.py",
+            "target_text": "Files.get_files_by_user_id"
+          },
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:d9bc930775a4301ce24d304f1d0c82006ab94c961f19709b41bbe81df81a5d21",
+            "line": 307,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:f74c7d26f12ce05824f0d2a3939a9ec91464547c6b8d70bd8419fa7204c1b2c1",
+            "source_document_id": "kdoc_9331262d5cdce03a2d461d9c956f45b5cc6ca62e9a115bcc9d40b3acad94bdb2",
+            "source_identity": "symbol:v1:sha256:b70bb0506ebefafd74075dcc1eb4fc8065f197e160694ec7e6774998a1fa6aec",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/files.py",
+            "target_checksum": "sha256:6a47e7021089026ee28adf010266f6a49d73b9e24d4778958566ebbd193204f1",
+            "target_document_id": "kdoc_ec84794d04ba113ab72f4462097ff4ceb944db54fbdf16f26b1c4aaf65102a3b",
+            "target_identity": "symbol:v1:sha256:9765d06fed2b576e625cdcbd4e36869e5efba22a24a6c5aeb7c05171e5d7f0c5",
+            "target_path": "backend/open_webui/models/files.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/files.py",
+            "target_text": "Files.get_files"
+          }
+        ],
+        "entities": [
+          {
+            "checksum": "sha256:f74c7d26f12ce05824f0d2a3939a9ec91464547c6b8d70bd8419fa7204c1b2c1",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "route:v1:sha256:49db8d86ed1e56ea1818e8d241ac2160c1ec7c17e061ee30c9e7f60a824f63ee",
+            "kind": "route",
+            "line_end": 304,
+            "line_start": 304,
+            "path": "backend/open_webui/routers/files.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "route": {
+              "application": "backend/open_webui/main.py:app",
+              "decorator_line": 304,
+              "handler": "symbol:v1:sha256:b70bb0506ebefafd74075dcc1eb4fc8065f197e160694ec7e6774998a1fa6aec",
+              "method": "GET",
+              "path": "/api/v1/files/",
+              "registration_checksum": "sha256:ce65a7008864a58d387caf04fa07d4d5eb27bf64879d1c4e48ff5bb92e4118de",
+              "registration_document_id": "kdoc_b34f48e9e82954b10e41dac7340fd748925c8d7a5aef5f3783c9bd1972fe8e6a",
+              "registration_line": 1405,
+              "registration_source_ref": "repository://open-webui/open-webui/backend/open_webui/main.py",
+              "resolution": "resolved"
+            },
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/files.py"
+          },
+          {
+            "checksum": "sha256:6a47e7021089026ee28adf010266f6a49d73b9e24d4778958566ebbd193204f1",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:9765d06fed2b576e625cdcbd4e36869e5efba22a24a6c5aeb7c05171e5d7f0c5",
+            "kind": "method",
+            "line_end": 170,
+            "line_start": 168,
+            "path": "backend/open_webui/models/files.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/files.py"
+          },
+          {
+            "checksum": "sha256:f74c7d26f12ce05824f0d2a3939a9ec91464547c6b8d70bd8419fa7204c1b2c1",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:b70bb0506ebefafd74075dcc1eb4fc8065f197e160694ec7e6774998a1fa6aec",
+            "kind": "function",
+            "line_end": 316,
+            "line_start": 304,
+            "path": "backend/open_webui/routers/files.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/files.py"
+          },
+          {
+            "checksum": "sha256:6a47e7021089026ee28adf010266f6a49d73b9e24d4778958566ebbd193204f1",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:bf590f986505adf10643a12d0889ce80d0e646e9b4c74dd991c55f3a17c59aa4",
+            "kind": "method",
+            "line_end": 214,
+            "line_start": 209,
+            "path": "backend/open_webui/models/files.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/files.py"
+          }
+        ],
+        "paths": [
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:03a4ab225b394c5547641d2e804ed114a92f7b202ac7607db1d0886ecbd5385f"
+            ],
+            "nodes": [
+              "route:v1:sha256:49db8d86ed1e56ea1818e8d241ac2160c1ec7c17e061ee30c9e7f60a824f63ee",
+              "symbol:v1:sha256:b70bb0506ebefafd74075dcc1eb4fc8065f197e160694ec7e6774998a1fa6aec"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:03a4ab225b394c5547641d2e804ed114a92f7b202ac7607db1d0886ecbd5385f",
+              "graph-edge:v1:sha256:d9214fb08e2158e06f90278226c09949822fa48b2b3810fa2bab6522149b1ccd"
+            ],
+            "nodes": [
+              "route:v1:sha256:49db8d86ed1e56ea1818e8d241ac2160c1ec7c17e061ee30c9e7f60a824f63ee",
+              "symbol:v1:sha256:b70bb0506ebefafd74075dcc1eb4fc8065f197e160694ec7e6774998a1fa6aec",
+              "symbol:v1:sha256:bf590f986505adf10643a12d0889ce80d0e646e9b4c74dd991c55f3a17c59aa4"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:03a4ab225b394c5547641d2e804ed114a92f7b202ac7607db1d0886ecbd5385f",
+              "graph-edge:v1:sha256:d9bc930775a4301ce24d304f1d0c82006ab94c961f19709b41bbe81df81a5d21"
+            ],
+            "nodes": [
+              "route:v1:sha256:49db8d86ed1e56ea1818e8d241ac2160c1ec7c17e061ee30c9e7f60a824f63ee",
+              "symbol:v1:sha256:b70bb0506ebefafd74075dcc1eb4fc8065f197e160694ec7e6774998a1fa6aec",
+              "symbol:v1:sha256:9765d06fed2b576e625cdcbd4e36869e5efba22a24a6c5aeb7c05171e5d7f0c5"
+            ]
+          }
+        ],
+        "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+        "runtime_observed": false,
+        "seed": "route:v1:sha256:49db8d86ed1e56ea1818e8d241ac2160c1ec7c17e061ee30c9e7f60a824f63ee"
+      },
+      "POST /api/v1/models/model/delete #1": {
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": [
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:c9f6a9b65138ab60e310e8425cdcb0b0dc63e96c71a86922b3c2885e807c6c40",
+            "line": 416,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:78ed4ef04a6b796667fc2ac18453aaeeab6c386f1f0be30397c17ef98228800f",
+            "source_document_id": "kdoc_676d2d1f3c18abfebdf2ba2bb394801429054f3fb45f8a921a16a1af10557532",
+            "source_identity": "symbol:v1:sha256:6bafb73924faaaed9e39f7315ce98b7bc97e6cea0925506b968575d108c8143b",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/models.py",
+            "target_checksum": "sha256:15a1f4793ed084d0833fdc369de2ab54f93c4bfd898e20eaef17ff002a7cdec3",
+            "target_document_id": "kdoc_a56a9cc35e19afb35a5fdc389684f333dff2a91bb7c4184a2d4606774c71872b",
+            "target_identity": "symbol:v1:sha256:89047c330016a9ce2e560980460e3cb2f29bd1657a4ed0d8ac9d4a279eb037fc",
+            "target_path": "backend/open_webui/models/models.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/models.py",
+            "target_text": "Models.delete_model_by_id"
+          },
+          {
+            "evidence_basis": "fastapi-static-registration",
+            "id": "graph-edge:v1:sha256:ce5778ab2ae59073535964944716f11653942d8b707692d30426d8c1817924e3",
+            "line": 397,
+            "relation_kind": "handled_by",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:78ed4ef04a6b796667fc2ac18453aaeeab6c386f1f0be30397c17ef98228800f",
+            "source_document_id": "kdoc_676d2d1f3c18abfebdf2ba2bb394801429054f3fb45f8a921a16a1af10557532",
+            "source_identity": "route:v1:sha256:7db4a13fdee4b7f10b2430f5ea1f9e2175f01e301360dbdd00090c1a5236c22d",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/models.py",
+            "target_checksum": "sha256:78ed4ef04a6b796667fc2ac18453aaeeab6c386f1f0be30397c17ef98228800f",
+            "target_document_id": "kdoc_676d2d1f3c18abfebdf2ba2bb394801429054f3fb45f8a921a16a1af10557532",
+            "target_identity": "symbol:v1:sha256:6bafb73924faaaed9e39f7315ce98b7bc97e6cea0925506b968575d108c8143b",
+            "target_path": "backend/open_webui/routers/models.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/models.py",
+            "target_text": "backend.open_webui.routers.models.delete_model_by_id"
+          },
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:f5b058d6af1ab9dd9b6e87feb8ce832f4f2c1cc54e344cbfa4c185c4b09d4436",
+            "line": 399,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:78ed4ef04a6b796667fc2ac18453aaeeab6c386f1f0be30397c17ef98228800f",
+            "source_document_id": "kdoc_676d2d1f3c18abfebdf2ba2bb394801429054f3fb45f8a921a16a1af10557532",
+            "source_identity": "symbol:v1:sha256:6bafb73924faaaed9e39f7315ce98b7bc97e6cea0925506b968575d108c8143b",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/models.py",
+            "target_checksum": "sha256:15a1f4793ed084d0833fdc369de2ab54f93c4bfd898e20eaef17ff002a7cdec3",
+            "target_document_id": "kdoc_a56a9cc35e19afb35a5fdc389684f333dff2a91bb7c4184a2d4606774c71872b",
+            "target_identity": "symbol:v1:sha256:200a929881ce44f83a97875a1aaef357abf2da86cfc7ae7f0c58a80a389ac56e",
+            "target_path": "backend/open_webui/models/models.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/models.py",
+            "target_text": "Models.get_model_by_id"
+          }
+        ],
+        "entities": [
+          {
+            "checksum": "sha256:78ed4ef04a6b796667fc2ac18453aaeeab6c386f1f0be30397c17ef98228800f",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "route:v1:sha256:7db4a13fdee4b7f10b2430f5ea1f9e2175f01e301360dbdd00090c1a5236c22d",
+            "kind": "route",
+            "line_end": 397,
+            "line_start": 397,
+            "path": "backend/open_webui/routers/models.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "route": {
+              "application": "backend/open_webui/main.py:app",
+              "decorator_line": 397,
+              "handler": "symbol:v1:sha256:6bafb73924faaaed9e39f7315ce98b7bc97e6cea0925506b968575d108c8143b",
+              "method": "POST",
+              "path": "/api/v1/models/model/delete",
+              "registration_checksum": "sha256:ce65a7008864a58d387caf04fa07d4d5eb27bf64879d1c4e48ff5bb92e4118de",
+              "registration_document_id": "kdoc_b34f48e9e82954b10e41dac7340fd748925c8d7a5aef5f3783c9bd1972fe8e6a",
+              "registration_line": 1397,
+              "registration_source_ref": "repository://open-webui/open-webui/backend/open_webui/main.py",
+              "resolution": "resolved"
+            },
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/models.py"
+          },
+          {
+            "checksum": "sha256:15a1f4793ed084d0833fdc369de2ab54f93c4bfd898e20eaef17ff002a7cdec3",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:200a929881ce44f83a97875a1aaef357abf2da86cfc7ae7f0c58a80a389ac56e",
+            "kind": "method",
+            "line_end": 358,
+            "line_start": 352,
+            "path": "backend/open_webui/models/models.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/models.py"
+          },
+          {
+            "checksum": "sha256:78ed4ef04a6b796667fc2ac18453aaeeab6c386f1f0be30397c17ef98228800f",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:6bafb73924faaaed9e39f7315ce98b7bc97e6cea0925506b968575d108c8143b",
+            "kind": "function",
+            "line_end": 417,
+            "line_start": 397,
+            "path": "backend/open_webui/routers/models.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/models.py"
+          },
+          {
+            "checksum": "sha256:15a1f4793ed084d0833fdc369de2ab54f93c4bfd898e20eaef17ff002a7cdec3",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:89047c330016a9ce2e560980460e3cb2f29bd1657a4ed0d8ac9d4a279eb037fc",
+            "kind": "method",
+            "line_end": 409,
+            "line_start": 401,
+            "path": "backend/open_webui/models/models.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/models.py"
+          }
+        ],
+        "paths": [
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:ce5778ab2ae59073535964944716f11653942d8b707692d30426d8c1817924e3"
+            ],
+            "nodes": [
+              "route:v1:sha256:7db4a13fdee4b7f10b2430f5ea1f9e2175f01e301360dbdd00090c1a5236c22d",
+              "symbol:v1:sha256:6bafb73924faaaed9e39f7315ce98b7bc97e6cea0925506b968575d108c8143b"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:ce5778ab2ae59073535964944716f11653942d8b707692d30426d8c1817924e3",
+              "graph-edge:v1:sha256:c9f6a9b65138ab60e310e8425cdcb0b0dc63e96c71a86922b3c2885e807c6c40"
+            ],
+            "nodes": [
+              "route:v1:sha256:7db4a13fdee4b7f10b2430f5ea1f9e2175f01e301360dbdd00090c1a5236c22d",
+              "symbol:v1:sha256:6bafb73924faaaed9e39f7315ce98b7bc97e6cea0925506b968575d108c8143b",
+              "symbol:v1:sha256:89047c330016a9ce2e560980460e3cb2f29bd1657a4ed0d8ac9d4a279eb037fc"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:ce5778ab2ae59073535964944716f11653942d8b707692d30426d8c1817924e3",
+              "graph-edge:v1:sha256:f5b058d6af1ab9dd9b6e87feb8ce832f4f2c1cc54e344cbfa4c185c4b09d4436"
+            ],
+            "nodes": [
+              "route:v1:sha256:7db4a13fdee4b7f10b2430f5ea1f9e2175f01e301360dbdd00090c1a5236c22d",
+              "symbol:v1:sha256:6bafb73924faaaed9e39f7315ce98b7bc97e6cea0925506b968575d108c8143b",
+              "symbol:v1:sha256:200a929881ce44f83a97875a1aaef357abf2da86cfc7ae7f0c58a80a389ac56e"
+            ]
+          }
+        ],
+        "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+        "runtime_observed": false,
+        "seed": "route:v1:sha256:7db4a13fdee4b7f10b2430f5ea1f9e2175f01e301360dbdd00090c1a5236c22d"
+      },
+      "POST /api/v1/notes/create #1": {
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": [
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:dc593ede5a3cd99c11cdf49ce107157fa8ca1066307dec18cd1a3659433ce0ca",
+            "line": 145,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:b2540719f9f77f20c405ac9c4c065e42fce6ad45b18603e08ba52abf49c4382a",
+            "source_document_id": "kdoc_d36eaf28e1b812efce7aa4f0ac449524d87398885fd72976af203c18196b7789",
+            "source_identity": "symbol:v1:sha256:277225456bdefcd8c0a5c7daa9676d018a7b5e21f84d673ba918a06638d4bbda",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "target_checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "target_document_id": "kdoc_4bdd8a579bfdf68f6ddcc341cbd91400c0aaf6e660de27db7673c4664e441f01",
+            "target_identity": "symbol:v1:sha256:29fdf6f12c3f7dffdf47104b3d60f8b474f16648d7d442ac59c0f5aba02a3730",
+            "target_path": "backend/open_webui/models/notes.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py",
+            "target_text": "Notes.insert_new_note"
+          },
+          {
+            "evidence_basis": "fastapi-static-registration",
+            "id": "graph-edge:v1:sha256:fc9674731eb57bebcb8f00d398851d04e76df195066b92048712418210acacc0",
+            "line": 132,
+            "relation_kind": "handled_by",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:b2540719f9f77f20c405ac9c4c065e42fce6ad45b18603e08ba52abf49c4382a",
+            "source_document_id": "kdoc_d36eaf28e1b812efce7aa4f0ac449524d87398885fd72976af203c18196b7789",
+            "source_identity": "route:v1:sha256:e688f81bd8d5491d7b943729c8ada1fb6ea11785156e2128b5319b185048a443",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "target_checksum": "sha256:b2540719f9f77f20c405ac9c4c065e42fce6ad45b18603e08ba52abf49c4382a",
+            "target_document_id": "kdoc_d36eaf28e1b812efce7aa4f0ac449524d87398885fd72976af203c18196b7789",
+            "target_identity": "symbol:v1:sha256:277225456bdefcd8c0a5c7daa9676d018a7b5e21f84d673ba918a06638d4bbda",
+            "target_path": "backend/open_webui/routers/notes.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "target_text": "backend.open_webui.routers.notes.create_new_note"
+          }
+        ],
+        "entities": [
+          {
+            "checksum": "sha256:b2540719f9f77f20c405ac9c4c065e42fce6ad45b18603e08ba52abf49c4382a",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "route:v1:sha256:e688f81bd8d5491d7b943729c8ada1fb6ea11785156e2128b5319b185048a443",
+            "kind": "route",
+            "line_end": 132,
+            "line_start": 132,
+            "path": "backend/open_webui/routers/notes.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "route": {
+              "application": "backend/open_webui/main.py:app",
+              "decorator_line": 132,
+              "handler": "symbol:v1:sha256:277225456bdefcd8c0a5c7daa9676d018a7b5e21f84d673ba918a06638d4bbda",
+              "method": "POST",
+              "path": "/api/v1/notes/create",
+              "registration_checksum": "sha256:ce65a7008864a58d387caf04fa07d4d5eb27bf64879d1c4e48ff5bb92e4118de",
+              "registration_document_id": "kdoc_b34f48e9e82954b10e41dac7340fd748925c8d7a5aef5f3783c9bd1972fe8e6a",
+              "registration_line": 1394,
+              "registration_source_ref": "repository://open-webui/open-webui/backend/open_webui/main.py",
+              "resolution": "resolved"
+            },
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py"
+          },
+          {
+            "checksum": "sha256:b2540719f9f77f20c405ac9c4c065e42fce6ad45b18603e08ba52abf49c4382a",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:277225456bdefcd8c0a5c7daa9676d018a7b5e21f84d673ba918a06638d4bbda",
+            "kind": "function",
+            "line_end": 151,
+            "line_start": 132,
+            "path": "backend/open_webui/routers/notes.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py"
+          },
+          {
+            "checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:29fdf6f12c3f7dffdf47104b3d60f8b474f16648d7d442ac59c0f5aba02a3730",
+            "kind": "method",
+            "line_end": 233,
+            "line_start": 213,
+            "path": "backend/open_webui/models/notes.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py"
+          }
+        ],
+        "paths": [
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:fc9674731eb57bebcb8f00d398851d04e76df195066b92048712418210acacc0"
+            ],
+            "nodes": [
+              "route:v1:sha256:e688f81bd8d5491d7b943729c8ada1fb6ea11785156e2128b5319b185048a443",
+              "symbol:v1:sha256:277225456bdefcd8c0a5c7daa9676d018a7b5e21f84d673ba918a06638d4bbda"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:fc9674731eb57bebcb8f00d398851d04e76df195066b92048712418210acacc0",
+              "graph-edge:v1:sha256:dc593ede5a3cd99c11cdf49ce107157fa8ca1066307dec18cd1a3659433ce0ca"
+            ],
+            "nodes": [
+              "route:v1:sha256:e688f81bd8d5491d7b943729c8ada1fb6ea11785156e2128b5319b185048a443",
+              "symbol:v1:sha256:277225456bdefcd8c0a5c7daa9676d018a7b5e21f84d673ba918a06638d4bbda",
+              "symbol:v1:sha256:29fdf6f12c3f7dffdf47104b3d60f8b474f16648d7d442ac59c0f5aba02a3730"
+            ]
+          }
+        ],
+        "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+        "runtime_observed": false,
+        "seed": "route:v1:sha256:e688f81bd8d5491d7b943729c8ada1fb6ea11785156e2128b5319b185048a443"
+      },
+      "storage": {
+        "diagnostics": [
+          "inconclusive_observations_present"
+        ],
+        "edges": [
+          {
+            "evidence_basis": "sqlalchemy-declarative-mapping",
+            "id": "graph-edge:v1:sha256:a4065e6edf86f82eca4a862a4c8b945908d6b170faa3d601d781e12fc735e8f4",
+            "line": 27,
+            "relation_kind": "mapped_to",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "source_document_id": "kdoc_440953308735951913a98ff79bf7d3f1d84f31b2c687d1aa71b2df451db409fb",
+            "source_identity": "symbol:v1:sha256:06eea2b43655206c72dfd9f2db50880fccf971dbca41cf65d5bc2bdb7e5d028f",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py",
+            "target_checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "target_document_id": "kdoc_440953308735951913a98ff79bf7d3f1d84f31b2c687d1aa71b2df451db409fb",
+            "target_identity": "table:v1:sha256:4fef9fa7d64889507218fe8c1f8264df0b1d804836e5b4eda1d7caa046edcfc8",
+            "target_path": "backend/open_webui/models/notes.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py",
+            "target_text": "note"
+          },
+          {
+            "evidence_basis": "python-static-model-construction",
+            "id": "graph-edge:v1:sha256:d2d44d71d3ee83cc15730b8f179fbbb74bec6df482c40633993e4a8695355adc",
+            "line": 229,
+            "relation_kind": "instantiates",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "source_document_id": "kdoc_4bdd8a579bfdf68f6ddcc341cbd91400c0aaf6e660de27db7673c4664e441f01",
+            "source_identity": "symbol:v1:sha256:29fdf6f12c3f7dffdf47104b3d60f8b474f16648d7d442ac59c0f5aba02a3730",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py",
+            "target_checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "target_document_id": "kdoc_440953308735951913a98ff79bf7d3f1d84f31b2c687d1aa71b2df451db409fb",
+            "target_identity": "symbol:v1:sha256:06eea2b43655206c72dfd9f2db50880fccf971dbca41cf65d5bc2bdb7e5d028f",
+            "target_path": "backend/open_webui/models/notes.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py",
+            "target_text": "Note"
+          }
+        ],
+        "entities": [
+          {
+            "checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:06eea2b43655206c72dfd9f2db50880fccf971dbca41cf65d5bc2bdb7e5d028f",
+            "kind": "class",
+            "line_end": 39,
+            "line_start": 26,
+            "path": "backend/open_webui/models/notes.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py"
+          },
+          {
+            "checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:29fdf6f12c3f7dffdf47104b3d60f8b474f16648d7d442ac59c0f5aba02a3730",
+            "kind": "method",
+            "line_end": 233,
+            "line_start": 213,
+            "path": "backend/open_webui/models/notes.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py"
+          },
+          {
+            "checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "table:v1:sha256:4fef9fa7d64889507218fe8c1f8264df0b1d804836e5b4eda1d7caa046edcfc8",
+            "kind": "table",
+            "line_end": 27,
+            "line_start": 27,
+            "path": "backend/open_webui/models/notes.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py",
+            "table": {
+              "base_checksum": "sha256:23df1ffe40638fb5b58bbfe6cb5e71afea95fb6835a676d91cff5b9139867dd7",
+              "base_document_id": "kdoc_185bdd0d4dfa5c05aec73bd7fe0f7e0cc11d27f387020f011b6a197b4ee94c21",
+              "base_line": 148,
+              "base_source_ref": "repository://open-webui/open-webui/backend/open_webui/internal/db.py",
+              "line": 27,
+              "model": "symbol:v1:sha256:06eea2b43655206c72dfd9f2db50880fccf971dbca41cf65d5bc2bdb7e5d028f",
+              "name": "note"
+            }
+          }
+        ],
+        "paths": [
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:d2d44d71d3ee83cc15730b8f179fbbb74bec6df482c40633993e4a8695355adc"
+            ],
+            "nodes": [
+              "symbol:v1:sha256:29fdf6f12c3f7dffdf47104b3d60f8b474f16648d7d442ac59c0f5aba02a3730",
+              "symbol:v1:sha256:06eea2b43655206c72dfd9f2db50880fccf971dbca41cf65d5bc2bdb7e5d028f"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:d2d44d71d3ee83cc15730b8f179fbbb74bec6df482c40633993e4a8695355adc",
+              "graph-edge:v1:sha256:a4065e6edf86f82eca4a862a4c8b945908d6b170faa3d601d781e12fc735e8f4"
+            ],
+            "nodes": [
+              "symbol:v1:sha256:29fdf6f12c3f7dffdf47104b3d60f8b474f16648d7d442ac59c0f5aba02a3730",
+              "symbol:v1:sha256:06eea2b43655206c72dfd9f2db50880fccf971dbca41cf65d5bc2bdb7e5d028f",
+              "table:v1:sha256:4fef9fa7d64889507218fe8c1f8264df0b1d804836e5b4eda1d7caa046edcfc8"
+            ]
+          }
+        ],
+        "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+        "runtime_observed": false,
+        "seed": "symbol:v1:sha256:29fdf6f12c3f7dffdf47104b3d60f8b474f16648d7d442ac59c0f5aba02a3730"
+      },
+      "update route": {
+        "diagnostics": [
+          "extraction_coverage_partial",
+          "inconclusive_observations_present"
+        ],
+        "edges": [
+          {
+            "evidence_basis": "fastapi-static-registration",
+            "id": "graph-edge:v1:sha256:2d1f769d1e8986090ad54ad388dfd06fbf0ac9d7f391549a30bf85052134f2ab",
+            "line": 203,
+            "relation_kind": "handled_by",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:b2540719f9f77f20c405ac9c4c065e42fce6ad45b18603e08ba52abf49c4382a",
+            "source_document_id": "kdoc_7be6dbdd824824480ecd8a4d561895b6527e23eca5426835f9d39daca489c551",
+            "source_identity": "route:v1:sha256:ee06e25f225343cc3d7a0ae4c231ad9041213293397b34e9437eec5cba088578",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "target_checksum": "sha256:b2540719f9f77f20c405ac9c4c065e42fce6ad45b18603e08ba52abf49c4382a",
+            "target_document_id": "kdoc_7be6dbdd824824480ecd8a4d561895b6527e23eca5426835f9d39daca489c551",
+            "target_identity": "symbol:v1:sha256:cd77e4335433e5653d9ceaec8c766f06b7526ee75dae3561916219172f51106f",
+            "target_path": "backend/open_webui/routers/notes.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "target_text": "backend.open_webui.routers.notes.update_note_by_id"
+          },
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:94166111fa5c2622f65a5d55b50f35db83ca5bd2dc0642c23dccfb4743f6e92e",
+            "line": 215,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:b2540719f9f77f20c405ac9c4c065e42fce6ad45b18603e08ba52abf49c4382a",
+            "source_document_id": "kdoc_7be6dbdd824824480ecd8a4d561895b6527e23eca5426835f9d39daca489c551",
+            "source_identity": "symbol:v1:sha256:cd77e4335433e5653d9ceaec8c766f06b7526ee75dae3561916219172f51106f",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "target_checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "target_document_id": "kdoc_b0161900aee2341a56854db78069983d8cc494c86cae826a3154543868b4a03b",
+            "target_identity": "symbol:v1:sha256:29254754f654ea2d47baa7621b83b47e6f2b0013de0ed55ca8304f6443741540",
+            "target_path": "backend/open_webui/models/notes.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py",
+            "target_text": "Notes.get_note_by_id"
+          },
+          {
+            "evidence_basis": "python-static-constructed-receiver",
+            "id": "graph-edge:v1:sha256:b507904460c443edd9849462abb055228ad4a208654249ba3ad9b77f53828747",
+            "line": 242,
+            "relation_kind": "calls",
+            "repository": "open-webui/open-webui",
+            "resolution": "exact-unique",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_checksum": "sha256:b2540719f9f77f20c405ac9c4c065e42fce6ad45b18603e08ba52abf49c4382a",
+            "source_document_id": "kdoc_7be6dbdd824824480ecd8a4d561895b6527e23eca5426835f9d39daca489c551",
+            "source_identity": "symbol:v1:sha256:cd77e4335433e5653d9ceaec8c766f06b7526ee75dae3561916219172f51106f",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "target_checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "target_document_id": "kdoc_b0161900aee2341a56854db78069983d8cc494c86cae826a3154543868b4a03b",
+            "target_identity": "symbol:v1:sha256:73a0f97dce19fba3259eb99646d6537796d926508257b5594e2b557ed1fa2244",
+            "target_path": "backend/open_webui/models/notes.py",
+            "target_source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py",
+            "target_text": "Notes.update_note_by_id"
+          }
+        ],
+        "entities": [
+          {
+            "checksum": "sha256:b2540719f9f77f20c405ac9c4c065e42fce6ad45b18603e08ba52abf49c4382a",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "route:v1:sha256:ee06e25f225343cc3d7a0ae4c231ad9041213293397b34e9437eec5cba088578",
+            "kind": "route",
+            "line_end": 203,
+            "line_start": 203,
+            "path": "backend/open_webui/routers/notes.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "route": {
+              "application": "backend/open_webui/main.py:app",
+              "decorator_line": 203,
+              "handler": "symbol:v1:sha256:cd77e4335433e5653d9ceaec8c766f06b7526ee75dae3561916219172f51106f",
+              "method": "POST",
+              "path": "/api/v1/notes/{id}/update",
+              "registration_checksum": "sha256:ce65a7008864a58d387caf04fa07d4d5eb27bf64879d1c4e48ff5bb92e4118de",
+              "registration_document_id": "kdoc_b34f48e9e82954b10e41dac7340fd748925c8d7a5aef5f3783c9bd1972fe8e6a",
+              "registration_line": 1394,
+              "registration_source_ref": "repository://open-webui/open-webui/backend/open_webui/main.py",
+              "resolution": "resolved"
+            },
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py"
+          },
+          {
+            "checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:29254754f654ea2d47baa7621b83b47e6f2b0013de0ed55ca8304f6443741540",
+            "kind": "method",
+            "line_end": 360,
+            "line_start": 357,
+            "path": "backend/open_webui/models/notes.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py"
+          },
+          {
+            "checksum": "sha256:d181e17ec1bdfc0e7cc247d76f602725d77e3f4d2ba07fcfedb93a870f1b5597",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:73a0f97dce19fba3259eb99646d6537796d926508257b5594e2b557ed1fa2244",
+            "kind": "method",
+            "line_end": 385,
+            "line_start": 362,
+            "path": "backend/open_webui/models/notes.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py"
+          },
+          {
+            "checksum": "sha256:b2540719f9f77f20c405ac9c4c065e42fce6ad45b18603e08ba52abf49c4382a",
+            "extraction": {
+              "capabilities": [
+                "declarations",
+                "imports",
+                "calls_observed",
+                "references_observed",
+                "tests_observed",
+                "cross_file_resolution"
+              ],
+              "language": "python",
+              "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+              "version": "3"
+            },
+            "extraction_status": "known",
+            "identity": "symbol:v1:sha256:cd77e4335433e5653d9ceaec8c766f06b7526ee75dae3561916219172f51106f",
+            "kind": "function",
+            "line_end": 254,
+            "line_start": 203,
+            "path": "backend/open_webui/routers/notes.py",
+            "repository": "open-webui/open-webui",
+            "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py"
+          }
+        ],
+        "inconclusive_observations": [
+          {
+            "evidence_basis": "source",
+            "kind": "calls",
+            "line": 243,
+            "resolution": "import_binding",
+            "source_identity": "symbol:v1:sha256:cd77e4335433e5653d9ceaec8c766f06b7526ee75dae3561916219172f51106f",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "target": "sio.emit"
+          }
+        ],
+        "paths": [
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:2d1f769d1e8986090ad54ad388dfd06fbf0ac9d7f391549a30bf85052134f2ab"
+            ],
+            "nodes": [
+              "route:v1:sha256:ee06e25f225343cc3d7a0ae4c231ad9041213293397b34e9437eec5cba088578",
+              "symbol:v1:sha256:cd77e4335433e5653d9ceaec8c766f06b7526ee75dae3561916219172f51106f"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:2d1f769d1e8986090ad54ad388dfd06fbf0ac9d7f391549a30bf85052134f2ab",
+              "graph-edge:v1:sha256:94166111fa5c2622f65a5d55b50f35db83ca5bd2dc0642c23dccfb4743f6e92e"
+            ],
+            "nodes": [
+              "route:v1:sha256:ee06e25f225343cc3d7a0ae4c231ad9041213293397b34e9437eec5cba088578",
+              "symbol:v1:sha256:cd77e4335433e5653d9ceaec8c766f06b7526ee75dae3561916219172f51106f",
+              "symbol:v1:sha256:29254754f654ea2d47baa7621b83b47e6f2b0013de0ed55ca8304f6443741540"
+            ]
+          },
+          {
+            "edge_ids": [
+              "graph-edge:v1:sha256:2d1f769d1e8986090ad54ad388dfd06fbf0ac9d7f391549a30bf85052134f2ab",
+              "graph-edge:v1:sha256:b507904460c443edd9849462abb055228ad4a208654249ba3ad9b77f53828747"
+            ],
+            "nodes": [
+              "route:v1:sha256:ee06e25f225343cc3d7a0ae4c231ad9041213293397b34e9437eec5cba088578",
+              "symbol:v1:sha256:cd77e4335433e5653d9ceaec8c766f06b7526ee75dae3561916219172f51106f",
+              "symbol:v1:sha256:73a0f97dce19fba3259eb99646d6537796d926508257b5594e2b557ed1fa2244"
+            ]
+          }
+        ],
+        "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+        "runtime_observed": false,
+        "seed": "route:v1:sha256:ee06e25f225343cc3d7a0ae4c231ad9041213293397b34e9437eec5cba088578"
+      }
+    },
+    "peak_rss_bytes": 224788480,
+    "projected_bytes": 1202063,
+    "projected_edge_count": 1034,
+    "projection_seconds": 0.06549124999946798,
+    "publication_seconds": 4.768716467999184,
+    "resolution_seconds": 0.26325932999861834,
+    "transports": [
+      "SDK",
+      "CLI",
+      "MCP",
+      "HTTP"
+    ]
+  },
+  "environment": "SolrCloud 9.10.1 and client on the same Docker network",
+  "raw_capture_sha256": {
+    "baseline": "e7782dbd5516b7c75837a88859fe22c174f6e17f256288395e90c27db97d5754",
+    "candidate": "b35aa3ecd4e2e45a07f77c458da180ece9f8066c3219bd9a944c5de539f117ac",
+    "update_flow": "de6e6f1bbe12bd73e51eca8b2d54d467501919aa7069fff9614dbd8c346434d0"
+  },
+  "repository": "open-webui/open-webui",
+  "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753"
+}

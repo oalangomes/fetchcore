@@ -16,22 +16,63 @@ from typing import Literal, Protocol
 from fetchcore.knowledge.evidence import SymbolEvidence
 from fetchcore.knowledge.structure import ExtractionCapabilities, StructuralCoverage
 from fetchcore.knowledge.graph_projection import GraphEdge
+from fetchcore.application.index_store import StructuralDocumentPage
 from fetchcore.repository.indexing import KnowledgeDocument
 from fetchcore.repository.navigation import StructuralNavigationError
+from fetchcore.repository.route_entities import (
+    HTTP_METHODS, RegisteredRoute, registered_routes, valid_route_path,
+)
+from fetchcore.repository.table_entities import MappedTable, mapped_tables
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 
 from .navigation import RepositoryKnowledgeNavigationService
 
 
 _SYMBOL_ID = re.compile(r"symbol:v1:sha256:[0-9a-f]{64}\Z")
+_TABLE_ID = re.compile(r"table:v1:sha256:[0-9a-f]{64}\Z")
 GraphDirection = Literal["outgoing", "incoming"]
+GRAPH_RELATION_TYPES = frozenset({"handled_by", "instantiates", "mapped_to"})
+
+
+@dataclass(frozen=True)
+class RouteSelector:
+    """An exact registered route, optionally narrowed to an application or source."""
+
+    method: str
+    path: str
+    application: str | None = None
+    source_ref: str | None = None
+
+    def __post_init__(self) -> None:
+        method = self.method.strip().upper()
+        if method not in HTTP_METHODS or not valid_route_path(self.path):
+            raise KnowledgeSearchError("invalid HTTP route selector", category="schema_mismatch")
+        for value in (self.application, self.source_ref):
+            if value is not None and (not value or len(value) > 4096 or value != value.strip()):
+                raise KnowledgeSearchError("invalid HTTP route qualifier", category="schema_mismatch")
+        object.__setattr__(self, "method", method)
+
+    def matches(self, route: RegisteredRoute, document: KnowledgeDocument) -> bool:
+        return (
+            route.method == self.method and route.path == self.path
+            and (self.application is None or route.application == self.application)
+            and (self.source_ref is None or document.source_ref == self.source_ref)
+        )
+
+
+class RouteLookupStore(Protocol):
+    def lookup_route_documents(
+        self, repository: str, revision: str, *, method: str, path: str,
+        source_ref: str | None, paths: tuple[str, ...], knowledge_types: tuple[str, ...],
+        limit: int, timeout_seconds: float,
+    ) -> StructuralDocumentPage: ...
 
 
 @dataclass(frozen=True)
 class NavigateGraphRequest:
     """An exact seed and hard resource ceilings for at most three hops."""
 
-    seed: str
+    seed: str = ""
     target: str | None = None
     repository: str | None = None
     revision: str | None = None
@@ -44,16 +85,21 @@ class NavigateGraphRequest:
     expansion_budget: int = 100
     timeout_seconds: float = 30.0
     max_output_bytes: int = 100_000
+    route: RouteSelector | None = None
 
     def __post_init__(self) -> None:
-        if not _SYMBOL_ID.fullmatch(self.seed):
+        if (self.route is None and not _SYMBOL_ID.fullmatch(self.seed)) or (
+            self.route is not None and self.seed
+        ):
             raise KnowledgeSearchError(
-                "graph seed must be an exact canonical symbol identity",
+                "graph requires one exact symbol seed or HTTP route selector",
                 category="schema_mismatch",
             )
-        if self.target is not None and not _SYMBOL_ID.fullmatch(self.target):
+        if self.target is not None and not (
+            _SYMBOL_ID.fullmatch(self.target) or _TABLE_ID.fullmatch(self.target)
+        ):
             raise KnowledgeSearchError(
-                "graph target must be an exact canonical symbol identity",
+                "graph target must be an exact canonical symbol or table identity",
                 category="schema_mismatch",
             )
         if self.direction not in {"outgoing", "incoming"}:
@@ -97,11 +143,18 @@ class GraphEntity:
     line_end: int | None
     extraction_status: str
     extraction: ExtractionCapabilities | None = None
+    route: RegisteredRoute | None = None
+    table: MappedTable | None = None
 
     def to_mapping(self) -> dict[str, object]:
-        return {**asdict(self), "extraction": (
+        values = {**asdict(self), "extraction": (
             self.extraction.to_mapping() if self.extraction else None
         )}
+        if self.route is None:
+            values.pop("route")
+        if self.table is None:
+            values.pop("table")
+        return values
 
 
 @dataclass(frozen=True)
@@ -150,6 +203,7 @@ class GraphNavigationResult:
             "direction": self.direction,
             "depth_requested": self.depth_requested,
             "depth_examined": self.depth_examined, "status": self.status,
+            "resolution_basis": "static_source", "runtime_observed": False,
             "entities": [entity.to_mapping() for entity in self.entities],
             "edges": [edge.to_mapping() for edge in self.edges],
             "paths": [path.to_mapping() for path in self.paths],
@@ -202,16 +256,17 @@ class GraphWalk:
 def walk_graph(
     store: GraphEdgeStore, collection: str, repository: str, revision: str,
     generation: str, request: NavigateGraphRequest,
-    *, allowed_paths: tuple[str, ...] = (),
+    *, allowed_paths: tuple[str, ...] = (), seed_identity: str | None = None,
 ) -> GraphWalk:
     """Expand exact adjacency one node at a time, never materializing unbounded fan-out."""
 
     started = time.monotonic()
     deadline = started + request.timeout_seconds
-    frontier = [GraphPath((request.seed,), ())]
+    seed = seed_identity or request.seed
+    frontier = [GraphPath((seed,), ())]
     paths: list[GraphPath] = []
     edges: dict[str, GraphEdge] = {}
-    nodes = {request.seed}
+    nodes = {seed}
     queried_nodes: set[str] = set()
     cached: dict[str, GraphEdgePage] = {}
     diagnostics: set[str] = set()
@@ -319,6 +374,7 @@ def compose_graph_map(
     documents: tuple[KnowledgeDocument, ...],
     *, repository: str, revision: str, generation: str,
     coverage: tuple[StructuralCoverage, ...],
+    seed_identity: str | None = None,
 ) -> GraphNavigationResult:
     """Hydrate each returned edge from its exact canonical source and target."""
 
@@ -329,6 +385,19 @@ def compose_graph_map(
     if any(doc.repository != repository or doc.revision != revision for doc in documents):
         raise KnowledgeSearchError("graph hydration conflicts with snapshot",
                                    category="snapshot_revision_mismatch")
+    routes_by_document: dict[str, tuple[RegisteredRoute, ...]] = {}
+    route_entities: dict[str, tuple[KnowledgeDocument, RegisteredRoute]] = {}
+    table_entities: dict[str, tuple[KnowledgeDocument, MappedTable]] = {}
+    try:
+        for doc in documents:
+            routes_by_document[doc.id] = registered_routes(doc)
+            for route in routes_by_document[doc.id]:
+                route_entities.setdefault(route.identity(repository), (doc, route))
+            for table in mapped_tables(doc):
+                table_entities.setdefault(table.identity(repository), (doc, table))
+    except ValueError as exc:
+        raise KnowledgeSearchError("graph route evidence is incompatible",
+                                   category="schema_mismatch") from exc
     for edge in walk.edges:
         source = by_id.get(edge.source_document_id)
         target = by_id.get(edge.target_document_id)
@@ -342,14 +411,34 @@ def compose_graph_map(
                 or target.provenance.source_checksum != edge.target_checksum):
             raise KnowledgeSearchError("graph edge provenance conflicts with canonical knowledge",
                                        category="schema_mismatch")
-        if edge.source_identity != source.source_ref and not any(
+        if edge.source_identity.startswith("route:"):
+            exact_routes = tuple(route for route in routes_by_document[source.id] if (
+                route.identity(repository) == edge.source_identity
+                and route.resolution == "resolved"
+                and route.handler == edge.target_identity and route.decorator_line == edge.line
+            ))
+            if edge.relation_kind != "handled_by" or not exact_routes or any(
+                (proof := by_id.get(route.registration_document_id)) is None
+                or not route.registration_matches(proof) for route in exact_routes
+            ):
+                raise KnowledgeSearchError("graph route proof conflicts with canonical knowledge",
+                                           category="schema_mismatch")
+        elif edge.source_identity != source.source_ref and not any(
             item.identity is not None and item.identity.key == edge.source_identity
             for item in source.evidence.declarations
         ):
             raise KnowledgeSearchError("graph edge source identity is absent",
                                        category="schema_mismatch")
-        if not any(item.identity is not None and item.identity.key == edge.target_identity
-                   for item in target.evidence.declarations):
+        if edge.target_identity in table_entities:
+            table_doc, table = table_entities[edge.target_identity]
+            proof = by_id.get(table.base_document_id)
+            if (table_doc.id != target.id or edge.relation_kind != "mapped_to"
+                    or edge.source_identity != table.model or edge.line != table.line
+                    or proof is None or not table.base_matches(proof)):
+                raise KnowledgeSearchError("graph table proof conflicts with canonical knowledge",
+                                           category="schema_mismatch")
+        elif not any(item.identity is not None and item.identity.key == edge.target_identity
+                     for item in target.evidence.declarations):
             raise KnowledgeSearchError("graph edge target identity is absent",
                                        category="schema_mismatch")
         if not any(
@@ -366,6 +455,22 @@ def compose_graph_map(
 
     entities: list[GraphEntity] = []
     for identity in walk.node_ids:
+        if identity in table_entities:
+            doc, table = table_entities[identity]
+            entities.append(GraphEntity(
+                identity, repository, revision, "table", doc.source_ref, doc.path,
+                doc.provenance.source_checksum, table.line, table.line, "known",
+                doc.evidence.extraction, table=table,
+            ))
+            continue
+        if identity in route_entities:
+            doc, route = route_entities[identity]
+            entities.append(GraphEntity(
+                identity, repository, revision, "route", doc.source_ref, doc.path,
+                doc.provenance.source_checksum, route.decorator_line, route.decorator_line,
+                "known", doc.evidence.extraction, route,
+            ))
+            continue
         definitions: list[tuple[KnowledgeDocument, SymbolEvidence]] = [
             (doc, item) for doc in documents for item in doc.evidence.declarations
             if item.identity is not None and item.identity.key == identity
@@ -406,7 +511,9 @@ def compose_graph_map(
                                        category="schema_mismatch")
         try:
             related = navigation.get_related(
-                matched_definitions[0], relation_types=request.relation_types,
+                matched_definitions[0], relation_types=tuple(
+                    kind for kind in request.relation_types if kind not in GRAPH_RELATION_TYPES
+                ),
                 limit=min(request.max_edges + 1, 100),
             )
         except StructuralNavigationError as exc:
@@ -442,7 +549,7 @@ def compose_graph_map(
         else "not_found"
     )
     result = GraphNavigationResult(
-        repository, revision, generation, request.seed, request.target,
+        repository, revision, generation, seed_identity or request.seed, request.target,
         target_reached, request.direction,
         request.depth, walk.depth_examined, status, tuple(entities), walk.edges,
         walk.paths, tuple(sorted(inconclusive.values(), key=lambda item: (

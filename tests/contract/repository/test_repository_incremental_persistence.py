@@ -1154,3 +1154,54 @@ def test_same_head_sync_restores_canonical_source_after_dirty_observation(tmp_pa
     assert noop.stage_timings_ms is not None
     assert "previous_documents_load_ms" in noop.stage_timings_ms
     assert transport.post_calls == []
+
+
+def test_fastapi_graph_sync_matches_rebuild_through_route_and_target_changes(tmp_path: Path) -> None:
+    from fetchcore.knowledge.graph_projection import project_graph
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    manifest = tmp_path / "pyproject.toml"
+    application = tmp_path / "app.py"
+    handlers = tmp_path / "handlers.py"
+    logic = tmp_path / "logic.py"
+    renamed_logic = tmp_path / "renamed_logic.py"
+    manifest.write_text('[project]\ndependencies = ["fastapi"]\n')
+    registration = 'from fastapi import FastAPI\nfrom handlers import router\napp = FastAPI()\n'
+    application.write_text(registration)
+    handler = ('from fastapi import APIRouter\nfrom logic import worker\nrouter = APIRouter()\n'
+               '@router.post("/items")\ndef create():\n    worker.run()\n')
+    handlers.write_text(handler)
+    logic.write_text('class Worker:\n    def run(self):\n        return 1\nworker = Worker()\n')
+    first_revision = _commit_fixture(tmp_path, "base")
+
+    def runtime(revision):
+        return prepare_repository_index_runtime(
+            tmp_path, repository="example/routes", branch=None, revision=revision,
+        )
+
+    first = runtime(first_revision)
+    transport = RealtimeMemoryTransport()
+    store = _cloud_store(transport, first.indexer)
+    store.full_rebuild(first.indexer.index(tmp_path))
+
+    def compare(message, expected):
+        current = runtime(_commit_fixture(tmp_path, message))
+        updated = TargetedGitAwareSolrSynchronizer(store, current.indexer).sync(tmp_path)
+        assert updated.discovery.reason == "delta_scan_unsafe"
+        clean_transport = RealtimeMemoryTransport()
+        rebuilt = current.indexer.index(tmp_path)
+        _cloud_store(clean_transport, current.indexer).full_rebuild(rebuilt)
+        assert _canonical_records(transport) == _canonical_records(clean_transport)
+        projection = project_graph(rebuilt.documents, generation="test", indexing_fingerprint=current.fingerprint)
+        assert {edge.relation_kind for edge in projection.edges if edge.relation_kind != "imports"} == expected
+
+    application.write_text(registration + 'app.include_router(router, prefix="/v1")\n')
+    compare("create registration", {"handled_by", "calls"})
+    application.write_text(registration + 'app.include_router(router, prefix="/v2")\n')
+    compare("edit registration", {"handled_by", "calls"})
+    logic.rename(renamed_logic)
+    compare("rename target", {"handled_by"})
+    handlers.write_text(handler.replace("from logic", "from renamed_logic"))
+    compare("repair import", {"handled_by", "calls"})
+    handlers.unlink()
+    compare("delete handler", set())

@@ -8,6 +8,12 @@
       "purpose": "backend-neutral retrieval and ContextYield on frozen real corpus"
     },
     {
+      "id": "knowledge-mapping",
+      "classification": "controlled_experiment",
+      "protocol": "fetchcore.automatic-knowledge-mapping-v1",
+      "purpose": "pinned route, call and storage maps through isolated SolrCloud"
+    },
+    {
       "id": "search-intent-v2",
       "classification": "controlled_experiment",
       "protocol": "fetchcore.search-intent-v2-evidence",
