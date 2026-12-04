@@ -187,7 +187,7 @@ def extract_framework_evidence(
 
     if language == "python" and _has_import(imports, "fastapi", prefix=True):
         return FrameworkEvidence(
-            routes=_fastapi_routes(
+            routes=fastapi_route_evidence(
                 content,
                 source_symbol=source_symbol,
                 line_start=line_start,
@@ -251,8 +251,8 @@ def extract_framework_evidence(
     )
 
 
-def _fastapi_routes(
-    content: str,
+def fastapi_route_evidence(
+    content: str | ast.Module,
     *,
     source_symbol: str | None,
     line_start: int,
@@ -260,10 +260,14 @@ def _fastapi_routes(
     lexical_content: str | None,
     proven_receivers: tuple[str, ...],
 ) -> tuple[RouteEvidence, ...]:
-    try:
-        tree = ast.parse(content)
-    except (SyntaxError, ValueError):
-        return ()
+    """Extract literal decorators from a source or an already parsed module."""
+    if isinstance(content, ast.Module):
+        tree = content
+    else:
+        try:
+            tree = ast.parse(content)
+        except (SyntaxError, ValueError):
+            return ()
 
     values: list[RouteEvidence] = []
     for node in tree.body:
@@ -276,7 +280,9 @@ def _fastapi_routes(
             if verb not in _HTTP_METHODS:
                 continue
             receiver = decorator.func.value
-            if not isinstance(receiver, ast.Name) or receiver.id not in {"app", "router"}:
+            if not isinstance(receiver, ast.Name) or (
+                receiver.id not in {"app", "router"} and receiver.id not in proven_receivers
+            ):
                 continue
             if lexical_content is not None and not _python_name_is_lexical_code(
                 lexical_content,
@@ -328,29 +334,8 @@ def proven_fastapi_receivers(content: str) -> tuple[str, ...]:
         elif isinstance(node, ast.Import):
             all_import_bindings.extend(alias.asname or alias.name.split(".")[0]
                                        for alias in node.names)
-    stores: dict[str, int] = {}
-    has_star_import = False
-    for walked in ast.walk(tree):
-        bound_name: str | None = None
-        if isinstance(walked, ast.Name) and isinstance(walked.ctx, (ast.Store, ast.Del)):
-            bound_name = walked.id
-        elif isinstance(walked, ast.arg):
-            bound_name = walked.arg
-        elif isinstance(walked, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
-                                 ast.MatchAs, ast.MatchStar)):
-            bound_name = walked.name
-        elif isinstance(walked, ast.MatchMapping):
-            bound_name = walked.rest
-        elif isinstance(walked, ast.ExceptHandler):
-            bound_name = walked.name
-        elif isinstance(walked, ast.alias):
-            if walked.name == "*":
-                has_star_import = True
-            else:
-                bound_name = walked.asname or walked.name.split(".")[0]
-        if bound_name is not None:
-            stores[bound_name] = stores.get(bound_name, 0) + 1
-    if has_star_import:
+    stores = python_binding_counts(tree)
+    if stores.get("*"):
         return ()
     valid_factories = {name for name in factories
                        if imported.count(name) == 1 and all_import_bindings.count(name) == 1
@@ -377,6 +362,41 @@ def proven_fastapi_receivers(content: str) -> tuple[str, ...]:
                     and name not in all_import_bindings and earlier_decorators):
                 receivers.append(name)
     return tuple(sorted(set(receivers)))
+
+
+def python_binding_counts(tree: ast.Module, *, module_scope: bool = False) -> dict[str, int]:
+    """Count potentially shadowing bindings, including bindings in nested scopes."""
+    stores: dict[str, int] = {}
+    nodes = _python_module_nodes(tree) if module_scope else ast.walk(tree)
+    for node in nodes:
+        name: str | None = None
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            name = node.id
+        elif isinstance(node, ast.arg):
+            name = node.arg
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+                               ast.MatchAs, ast.MatchStar, ast.ExceptHandler)):
+            name = node.name
+        elif isinstance(node, ast.MatchMapping):
+            name = node.rest
+        elif isinstance(node, ast.alias):
+            name = node.asname or node.name.split(".")[0]
+        if name is not None:
+            stores[name] = stores.get(name, 0) + 1
+    if module_scope:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Global):
+                for name in node.names:
+                    stores[name] = stores.get(name, 0) + 2
+    return stores
+
+
+def _python_module_nodes(node: ast.AST) -> Iterable[ast.AST]:
+    yield node
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+        return
+    for child in ast.iter_child_nodes(node):
+        yield from _python_module_nodes(child)
 
 
 def _python_literal_argument(call: ast.Call) -> str | None:

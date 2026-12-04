@@ -136,7 +136,7 @@ def prepare_repository_index_runtime(
     registry = default_repository_extractors()
     extractors = policy.select_extractors(registry)
     pack_registry = (
-        default_repository_knowledge_packs()
+        default_repository_knowledge_packs(root)
         if knowledge_packs is None
         else tuple(knowledge_packs)
     )

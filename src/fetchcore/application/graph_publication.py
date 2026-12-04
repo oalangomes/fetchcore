@@ -24,9 +24,7 @@ from fetchcore.adapters.retrieval.solr.cloud_lifecycle import (
 from fetchcore.adapters.retrieval.solr.graph_store import GraphStore, edge_checksum
 from fetchcore.adapters.retrieval.solr.index_contract import snapshot_indexing_fingerprint
 from fetchcore.knowledge.graph_projection import (
-    GRAPH_PROJECTION_FINGERPRINT,
-    GRAPH_PROJECTION_VERSION,
-    GraphProjection, project_graph,
+    GraphProjection, compatible_graph_projection, project_graph,
 )
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 
@@ -66,8 +64,9 @@ class GraphPublicationManifest:
         if (type(raw["edge_count"]) is not int or raw["edge_count"] < 0
                 or raw["manifest_version"] != 1
                 or raw["publication_state"] != "eligible"
-                or raw["projection_version"] != GRAPH_PROJECTION_VERSION
-                or raw["projection_fingerprint"] != GRAPH_PROJECTION_FINGERPRINT):
+                or not compatible_graph_projection(
+                    raw["projection_version"], raw["projection_fingerprint"],
+                )):
             raise KnowledgeSearchError("graph manifest contract is incompatible", category="schema_mismatch")
         return cls(**raw)  # type: ignore[arg-type]
 

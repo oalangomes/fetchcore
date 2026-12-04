@@ -81,6 +81,52 @@ the same mapping; `get_related` remains the independent one-hop operation.
 The map is evidence of static source relations, not proof of runtime execution
 or consumer satisfaction.
 
+## Typed route and persistence maps
+
+Projection v2 uses the same edge fields, SolrCloud configset, manifest and
+bounded traversal. A corpus with registered routes or declarative table
+mappings uses the v2 fingerprint. Symbol-only projection v1 remains readable.
+Stable declaration IDs and graph edge IDs retain their original formats.
+
+The FastAPI knowledge pack activates on a declared `fastapi` dependency in
+`pyproject.toml` and uses the repository root or a single literal Hatch
+source root. It derives registered routes from direct top-level
+`FastAPI`/`APIRouter` bindings, HTTP decorators and literal inclusions. The
+route identity includes the application, handler, method and composed path.
+Each route carries the decorator span and registration source reference,
+checksum and line. Routes colliding within one application remain canonical
+ambiguous observations and produce no navigable route edge.
+
+For a router in the same module, each inclusion resolves only decorators
+preceding that inclusion. A later inclusion can add newly declared routes.
+Omitted prefixes default to the empty string only when the arguments are
+known. If an unpacked constructor argument or nonliteral prefix prevents
+that proof, the decorator remains a source observation without a composed
+route. These rules do not evaluate Python expressions or imports at
+indexing time.
+
+The same pack recognizes direct SQLAlchemy declarative bases, models with a
+literal `__tablename__`, and a restricted construction-and-add pattern.
+A table entity identifies a logical model mapping. Endpoint tests or traces
+are required to establish execution, commit, actual database selection or
+event delivery. Result mappings expose `resolution_basis: static_source` and
+`runtime_observed: false`. The application hydrates route registration and
+SQLAlchemy base proofs under the same snapshot and authorization checks.
+
+Indexed route fields supply bounded candidates. Exact identity is determined
+from the hydrated canonical method/path pair and optional qualifiers.
+Case, path parameters and trailing slash are preserved. The lookup returns
+ambiguity or partial coverage when it cannot prove a unique seed. No score is
+used to select a handler.
+
+The pack uses conservative recomposition on source deltas. A Python member
+call requires a proven module or constructed receiver; the resolver version
+is fingerprinted and existing incompatible indexing snapshots require an
+explicit rebuild. Graph publication continues to compare canonical evidence
+and bind the physical knowledge generation. The separately tracked
+[semantic digest](semantic-corpus-integrity.md) can strengthen that binding
+when its contract is available.
+
 The M0 `nodes()`/`shortestPath()` spike did not prove a strict server-side
 intermediate-node ceiling. The v1 serving decision is therefore exact BFS by
 hop: each Solr query uses repository, revision, generation, endpoint and
