@@ -43,9 +43,6 @@ def _semantic_record(document: KnowledgeDocument) -> dict[str, object]:
     _sort_facts(evidence, "semantic", "declarations", "documentation")
     _sort_facts(cast(dict[str, object], evidence["relations"]),
                 "dependencies", "references", "calls", "test_targets", "semantic")
-    _sort_facts(cast(dict[str, object], evidence["behavior"]),
-                "methods", "routes", "events_produced", "events_consumed", "config_keys")
-    _sort_facts(cast(dict[str, object], evidence["lexical"]), "exact_identifiers")
     # Keep order inside facts and pack-owned payloads, including parameters,
     # decorators, heading ancestry, and any schema-specific proof sequence.
     return record

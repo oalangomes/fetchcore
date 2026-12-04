@@ -63,9 +63,9 @@ emitted by acquisition is included by default.
 Evidence envelopes, declarations, documentation observations and lists in
 `evidence.relations` are unordered collections of facts. Sort their complete
 JSON encodings and preserve multiplicity. Preserve array order everywhere else,
-including signature parameters, decorator order, heading ancestry and nested
-evidence payloads such as an ordered registration chain. A future change to
-these rules requires a new digest version.
+including signature parameters, decorator order, heading ancestry, first-seen
+lexical identifiers and nested evidence payloads such as an ordered registration
+chain. A future change to these rules requires a new digest version.
 
 ## Storage, activation and rollout
 

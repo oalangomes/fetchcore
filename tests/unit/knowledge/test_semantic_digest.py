@@ -87,6 +87,15 @@ def test_fact_order_and_observation_timestamps_are_neutral(document):
         semantic_corpus_digest_v1((left, right))
 
 
+def test_lexical_observation_preserves_first_seen_order(document):
+    lexical = document.evidence.lexical
+    assert len(lexical.exact_identifiers) > 1
+    reordered = replace(document, evidence=replace(document.evidence, lexical=replace(
+        lexical, exact_identifiers=lexical.exact_identifiers[::-1],
+    )))
+    assert semantic_corpus_digest_v1((document,)) != semantic_corpus_digest_v1((reordered,))
+
+
 def test_http_and_table_proof_are_in_digest_and_round_trip(document):
     identity = document.evidence.declarations[0].identity.key
     route = RegisteredRoute("GET", "/route", "application", identity, 1, document.id,

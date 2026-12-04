@@ -46,25 +46,25 @@ Python and JS/TS resolution cases run in their existing test suites.
 
 | Metric, 40 documents | Control | Semantic digest v1 |
 | --- | ---: | ---: |
-| Canonical full indexing | 49.34 ms | 65.49 ms |
-| Canonical reindex for the edit | 57.51 ms | 81.54 ms |
-| Corpus hydration with transport | 1,025 ms | 1,029 ms |
-| Content checksum, median | 0.013 ms | 0.017 ms |
-| Semantic digest calculation, median | — | 2.85 ms |
-| Semantic digest verification on hydrated records, median | — | 2.87 ms |
-| Peak allocation during semantic hashing | — | 28,329 B |
-| Peak process RSS | 48,820 KiB | 49,120 KiB |
-| Cold staging and publication | 11,672 ms | 11,831 ms |
-| Warm staging and publication | 12,601 ms | 11,945 ms |
-| Incremental persistence | 9,800 ms | 10,436 ms |
+| Canonical full indexing | 49.34 ms | 87.44 ms |
+| Canonical reindex for the edit | 57.51 ms | 57.14 ms |
+| Corpus hydration with transport | 1,025 ms | 944 ms |
+| Content checksum, median | 0.013 ms | 0.018 ms |
+| Semantic digest calculation, median | — | 4.01 ms |
+| Semantic digest verification on hydrated records, median | — | 4.22 ms |
+| Peak allocation during semantic hashing | — | 28,273 B |
+| Peak process RSS | 48,820 KiB | 48,908 KiB |
+| Cold staging and publication | 11,672 ms | 10,578 ms |
+| Warm staging and publication | 12,601 ms | 11,637 ms |
+| Incremental persistence | 9,800 ms | 9,574 ms |
 | Serialized GET response bytes, cold staging and publication | 664,612 B | 664,822 B |
 | Serialized GET response bytes, incremental persistence | 813,609 B | 814,033 B |
-| Graph binding predicate, 100,000 evaluations | 44.42 ms | 33.45 ms |
+| Graph binding predicate, 100,000 evaluations | 44.42 ms | 45.11 ms |
 | Warm rebuild, cache hits / generated vectors | 40 / 0 | 40 / 0 |
 | Provenance-only incremental, cache hits / generated vectors | 1 / 0 | 1 / 0 |
 
 Both trials performed seven GETs per measured publication. The extra body
-bytes came from snapshot metadata on the existing requests. The 0.64 s
+bytes came from snapshot metadata on the existing requests. The 0.23 s
 incremental wall-time difference is a single observation on loopback with
 roughly one-second request latency. The canonical indexing and graph timings
 are also single observations. The trial isolates the new hash on in-memory
