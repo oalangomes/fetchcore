@@ -16,7 +16,9 @@ import time
 from pathlib import Path
 
 from fetchcore.adapters.retrieval.solr.backend import SolrIndexSnapshot, SolrIndexStore
-from fetchcore.application.index_store import can_skip_publication, complete_corpus_observation
+from fetchcore.application.index_store import (
+    can_skip_publication, complete_corpus_observation, validate_semantic_corpus,
+)
 from fetchcore.repository.corpus_diagnostics import analyze_corpus_duplication
 from fetchcore.repository.cross_file_relations import ImportBoundRelationResolver
 from fetchcore.repository.default_knowledge_packs import (
@@ -352,6 +354,7 @@ def repository_index_status(
     unsafe = False
     if verify_workspace and runtime.revision is not None:
         previous = bound.load_documents(snapshot.repository)
+        validate_semantic_corpus(snapshot, previous)
         planner = DocumentAwareGitSolrSynchronizer(bound, runtime.indexer)
         indexed, plan = planner._index_for_plan(runtime.workspace, previous, plan)
         if bound.load_snapshot(snapshot.repository) != snapshot:
@@ -469,6 +472,7 @@ def dry_run_repository_index(
 
     stage_started = timer()
     previous = bound.load_documents(snapshot.repository)
+    validate_semantic_corpus(snapshot, previous)
     stage_timings_ms["previous_documents_load_ms"] = elapsed_ms(stage_started, timer())
     planner = DocumentAwareGitSolrSynchronizer(
         bound,

@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from fetchcore.application.index_store import can_skip_publication
+from fetchcore.application.index_store import can_skip_publication, validate_semantic_corpus
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.retrieval.embedding import require_vector_deployment
 from fetchcore.repository.indexing import (
@@ -104,6 +104,7 @@ class GitAwareSolrSynchronizer:
 
         try:
             previous = self.store.load_documents(snapshot.repository)
+            validate_semantic_corpus(snapshot, previous)
         except KnowledgeSearchError as exc:
             if exc.category not in {"schema_mismatch", "response_parsing_failure"}:
                 raise

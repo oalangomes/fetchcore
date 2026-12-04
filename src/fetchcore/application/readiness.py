@@ -248,7 +248,7 @@ def inspect_readiness(inspector: RuntimeInspectionService) -> ReadinessReport:
                 mode, checks, fingerprints,
             )
         snapshot = store.load_snapshot(config.repository)
-        if config.backend == "solr" and snapshot.repository != config.repository:
+        if snapshot.repository != config.repository:
             raise KnowledgeSearchError(
                 "persisted snapshot repository does not match serving binding",
                 category="repository_binding_mismatch",
@@ -395,9 +395,32 @@ def inspect_readiness(inspector: RuntimeInspectionService) -> ReadinessReport:
                         ReadinessFact("ready") if dimensions == q_snapshot.vector_dimensions
                         else ReadinessFact("incompatible", "vector_dimensions_mismatch")
                     )
+        from fetchcore.application.index_store import (
+            require_semantic_corpus_digest, validate_semantic_corpus,
+        )
+
+        digest = require_semantic_corpus_digest(
+            snapshot.semantic_corpus_digest,
+        )
+        documents = store.load_documents(config.repository)
+        if len(documents) != snapshot.document_count:
+            raise KnowledgeSearchError("Persisted document count differs from the snapshot",
+                                       category="index_stale")
+        validate_semantic_corpus(snapshot, documents, required=True)
+        observed = store.load_snapshot(config.repository)
+        if (observed != snapshot
+                or getattr(observed, "active_collection", None)
+                != getattr(snapshot, "active_collection", None)):
+            raise KnowledgeSearchError("Snapshot changed during readiness inspection",
+                                       category="snapshot_revision_mismatch")
+        observations["semantic_corpus_digest"] = digest
         checks["snapshot"] = ReadinessFact("ready")
     except (KnowledgeSearchError, OSError, ValueError) as exc:
         category = _category(exc)
+        if isinstance(exc, KnowledgeSearchError):
+            reason = exc.metadata.get("reason")
+            if isinstance(reason, str) and reason.startswith("semantic_corpus_digest_"):
+                observations["semantic_integrity_error"] = reason
         failure = _failed(category)
         if category in {"snapshot_missing", "index_missing"}:
             checks["snapshot"] = ReadinessFact("absent", "snapshot_missing")

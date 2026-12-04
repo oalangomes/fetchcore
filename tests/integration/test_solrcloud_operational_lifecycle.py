@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 import hashlib
 import json
 from multiprocessing import get_context
@@ -162,10 +163,10 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
         def fail_after_promotion(
             manager: SolrCloudGenerationManager,
             collection: str,
-            selected_repository: str,
+            selected_repository: str, *, verify_semantics: bool = True,
         ) -> SolrCloudGeneration:
             nonlocal validation_failed
-            generation = original_inspect(manager, collection, selected_repository)
+            generation = original_inspect(manager, collection, selected_repository, verify_semantics=verify_semantics)
             if (
                 collection == alias
                 and manager.active_collection() != seed
@@ -402,6 +403,8 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
         active_snapshot = active_store.load_snapshot(repository)
         assert active_snapshot.revision == clean.revision == revision_b
         assert active_snapshot.corpus_checksum == clean.corpus_checksum
+        assert active_snapshot.semantic_corpus_digest == clean.semantic_corpus_digest
+        assert active_snapshot.semantic_corpus_digest is not None
         assert active_snapshot.projection_fingerprint == clean.projection_fingerprint
         assert active_snapshot.to_mapping()["indexing_fingerprint"] == (
             clean.to_mapping()["indexing_fingerprint"]
@@ -514,6 +517,67 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
                 api.delete_collection(collection)
 
 
+def test_live_legacy_snapshot_keeps_lexical_reads_and_upgrades_explicitly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    endpoint = os.environ["FETCHCORE_SOLR_CLOUD_LIFECYCLE_URL"]
+    configset = os.environ.get("FETCHCORE_SOLR_CLOUD_LIFECYCLE_CONFIGSET", "fetchcore-projection-v3")
+    token = uuid4().hex[:10]
+    repository, alias = f"legacy/{token}", f"fc-legacy-{token}"
+    seed = f"{alias}-seed"
+    prefix = "fcg-" + hashlib.sha256(alias.encode()).hexdigest()[:10] + "-"
+    settings = SolrSettings(url=endpoint, collection=alias, deployment_mode="solrcloud", configset=configset)
+    api = UrllibSolrCloudCollectionsApi(settings)
+    (tmp_path / "legacy.py").write_text("def legacy_sentinel():\n    return 42\n")
+    runtime = _runtime(tmp_path, repository, "legacy-revision")
+    driver = SolrCloudOperationalIndex(SolrIndexStore(UrllibSolrTransport(settings), settings), runtime)
+    api.create_collection(seed, configset)
+    try:
+        old_store = driver.manager.store_factory(seed)
+        seeded = old_store.full_rebuild(runtime.indexer.index(tmp_path)).snapshot
+        legacy = replace(seeded, semantic_corpus_digest=None)
+        old_store._stage_snapshot(legacy)
+        old_store._commit()
+        api.set_alias(alias, seed)
+        assert old_store.load_snapshot(repository) == legacy
+        assert driver.run("reconcile")["action"] == "rebuild_required"
+        assert SolrBackend().search(
+            SearchIntent(canonical_query="legacy_sentinel"),
+            SearchScope(
+                workspace=tmp_path, repository=repository, revision=runtime.revision,
+                knowledge_types=(), max_results=5,
+                settings={"url": endpoint, "collection": alias, "deployment_mode": "solrcloud"},
+            ),
+            (),
+        ).results
+
+        inspect = SolrCloudGenerationManager._inspect_generation
+
+        def fail_after_switch(self, collection, repository, *, verify_semantics=True):
+            generation = inspect(self, collection, repository, verify_semantics=verify_semantics)
+            if collection == alias and self.active_collection() != seed:
+                raise RuntimeError("interrupted legacy upgrade")
+            return generation
+
+        with monkeypatch.context() as failure:
+            failure.setattr(SolrCloudGenerationManager, "_inspect_generation", fail_after_switch)
+            with pytest.raises(KnowledgeSearchError, match="previous generation was restored"):
+                driver.run("rebuild")
+        assert api.list_aliases()[alias] == seed
+        assert old_store.load_snapshot(repository) == legacy
+        driver.run("rebuild")
+        current = driver.manager.store_factory(driver.manager.active_collection()).load_snapshot(repository)
+        assert current.semantic_corpus_digest == seeded.semantic_corpus_digest
+        assert current.corpus_checksum == legacy.corpus_checksum
+        assert driver.run("reconcile")["ready"] is True
+    finally:
+        if alias in api.list_aliases():
+            api.delete_alias(alias)
+        for collection in api.list_collections():
+            if collection == seed or collection.startswith(prefix):
+                api.delete_collection(collection)
+
+
 @pytest.mark.skipif(
     "FETCHCORE_DOCUMENT_CACHE_SMOKE_OLLAMA_URL" not in os.environ,
     reason="requires an explicitly configured disposable Ollama provider",
@@ -620,8 +684,9 @@ def test_live_solrcloud_hybrid_document_embedding_cache(
 
         def fail_promoted_generation(
             manager: SolrCloudGenerationManager, collection: str, selected_repository: str,
+            *, verify_semantics: bool = True,
         ) -> SolrCloudGeneration:
-            generation = inspect_generation(manager, collection, selected_repository)
+            generation = inspect_generation(manager, collection, selected_repository, verify_semantics=verify_semantics)
             if collection == alias and api.list_aliases()[alias] != previous:
                 raise RuntimeError("injected failure after warm generation promotion")
             return generation
@@ -670,7 +735,6 @@ def test_live_solrcloud_hybrid_document_embedding_cache(
 
 
 def test_live_authorized_branch_sync_in_solrcloud(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from dataclasses import replace
     from typing import cast
 
     from fetchcore.application.composition import EmbeddingProviderRegistry

@@ -8,6 +8,7 @@ import time
 
 from fetchcore.application.index_store import (
     RepositoryIndexRuntimeView, branch_sync_problem, can_skip_publication, complete_corpus_observation,
+    validate_semantic_corpus,
 )
 from fetchcore.repository.indexing import KnowledgeDocument, RepositoryIndexResult
 from fetchcore.adapters.retrieval.opensearch.backend import (
@@ -299,6 +300,7 @@ class OpenSearchOperationalIndex:
     def _validate_previous(
         snapshot: OpenSearchIndexSnapshot, documents: tuple[KnowledgeDocument, ...]
     ) -> None:
+        validate_semantic_corpus(snapshot, documents)
         if (
             len(documents) != snapshot.document_count
             or corpus_checksum(documents) != snapshot.corpus_checksum
@@ -363,6 +365,7 @@ def _execution_result(storage: OpenSearchIndexSyncResult) -> dict[str, object]:
         "revision": snapshot.revision,
         "document_count": snapshot.document_count,
         "corpus_checksum": snapshot.corpus_checksum,
+        "semantic_corpus_digest": snapshot.semantic_corpus_digest,
         "projection_version": snapshot.projection_version,
         "indexed_at": snapshot.indexed_at,
         "status": snapshot.status,

@@ -409,6 +409,8 @@ class RetrievalApplicationService:
             current = store.load_snapshot(binding.repository)
             if (current.revision != snapshot.revision
                     or current.corpus_checksum != snapshot.corpus_checksum
+                    or getattr(current, "semantic_corpus_digest", None)
+                    != getattr(snapshot, "semantic_corpus_digest", None)
                     or getattr(current, "projection_fingerprint", None)
                     != getattr(snapshot, "projection_fingerprint", None)):
                 raise KnowledgeSearchError("graph knowledge snapshot changed during navigation",
@@ -702,6 +704,8 @@ class RetrievalApplicationService:
             current = store.load_snapshot(binding.repository)
             if (current.revision != snapshot.revision
                     or current.corpus_checksum != snapshot.corpus_checksum
+                    or getattr(current, "semantic_corpus_digest", None)
+                    != getattr(snapshot, "semantic_corpus_digest", None)
                     or getattr(current, "projection_fingerprint", None)
                     != getattr(snapshot, "projection_fingerprint", None)):
                 raise KnowledgeSearchError(
@@ -797,6 +801,8 @@ class RetrievalApplicationService:
             current = store.load_snapshot(repository)
             if (current.revision != snapshot.revision
                     or current.corpus_checksum != snapshot.corpus_checksum
+                    or getattr(current, "semantic_corpus_digest", None)
+                    != getattr(snapshot, "semantic_corpus_digest", None)
                     or (binding.branch is not None and current.branch != snapshot.branch)):
                 raise KnowledgeSearchError(
                     "source authorization snapshot changed during lookup",

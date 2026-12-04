@@ -12,6 +12,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 
 from fetchcore.projection.core import corpus_checksum
+from fetchcore.knowledge.semantic_digest import (
+    is_semantic_corpus_digest_v1, semantic_corpus_digest_v1,
+)
 from fetchcore.repository.indexing import KnowledgeDocument
 from fetchcore.repository.route_entities import registered_routes
 from fetchcore.repository.table_entities import mapped_tables
@@ -101,6 +104,7 @@ class GraphProjection:
     revision: str
     generation: str
     corpus_checksum: str
+    semantic_corpus_digest: str
     indexing_fingerprint: str
     edges: tuple[GraphEdge, ...]
     version: str = GRAPH_PROJECTION_VERSION
@@ -110,6 +114,8 @@ class GraphProjection:
         if not all((self.repository, self.revision, self.generation,
                     self.corpus_checksum, self.indexing_fingerprint)):
             raise ValueError("graph projection binding is incomplete")
+        if not is_semantic_corpus_digest_v1(self.semantic_corpus_digest):
+            raise ValueError("graph projection semantic corpus digest is incompatible")
         if not compatible_graph_projection(self.version, self.fingerprint):
             raise ValueError("graph projection contract is incompatible")
         if self.version == GRAPH_PROJECTION_VERSION and any(
@@ -127,6 +133,7 @@ class GraphProjection:
         return {
             "repository": self.repository, "revision": self.revision,
             "generation": self.generation, "corpus_checksum": self.corpus_checksum,
+            "semantic_corpus_digest": self.semantic_corpus_digest,
             "indexing_fingerprint": self.indexing_fingerprint,
             "version": self.version, "fingerprint": self.fingerprint,
             "edges": [edge.to_mapping() for edge in self.edges],
@@ -147,6 +154,7 @@ class GraphProjection:
         return cls(
             repository=value["repository"], revision=value["revision"],  # type: ignore[arg-type]
             generation=value["generation"], corpus_checksum=value["corpus_checksum"],  # type: ignore[arg-type]
+            semantic_corpus_digest=value["semantic_corpus_digest"],  # type: ignore[arg-type]
             indexing_fingerprint=value["indexing_fingerprint"],  # type: ignore[arg-type]
             edges=edges, version=value["version"], fingerprint=value["fingerprint"],  # type: ignore[arg-type]
         )
@@ -239,6 +247,7 @@ def project_graph(
     return GraphProjection(
         repository=repository, revision=revision, generation=generation,
         corpus_checksum=corpus_checksum(docs), indexing_fingerprint=indexing_fingerprint,
+        semantic_corpus_digest=semantic_corpus_digest_v1(docs),
         edges=tuple(sorted(edges.values(), key=lambda edge: edge.id)),
         version=ROUTE_GRAPH_PROJECTION_VERSION if has_typed_entities else GRAPH_PROJECTION_VERSION,
         fingerprint=ROUTE_GRAPH_PROJECTION_FINGERPRINT if has_typed_entities else GRAPH_PROJECTION_FINGERPRINT,
