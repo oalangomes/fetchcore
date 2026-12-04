@@ -13,10 +13,10 @@ from fetchcore.adapters.retrieval.solr.backend import SolrSettings, UrllibSolrTr
 from fetchcore.adapters.retrieval.solr.graph_schema_validation import validate_graph_schema
 from fetchcore.adapters.retrieval.solr.query import _term_filter
 from fetchcore.knowledge.graph_projection import (
-    GRAPH_PROJECTION_FINGERPRINT,
     GRAPH_PROJECTION_VERSION,
     GraphEdge,
     GraphProjection,
+    compatible_graph_projection,
 )
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 
@@ -142,8 +142,9 @@ class GraphStore:
                     "graph manifest indexed fields conflict with its payload",
                     category="schema_mismatch",
                 )
-        if (value.get("projection_version") != GRAPH_PROJECTION_VERSION
-                or value.get("projection_fingerprint") != GRAPH_PROJECTION_FINGERPRINT):
+        if not compatible_graph_projection(
+            value.get("projection_version"), value.get("projection_fingerprint"),
+        ):
             raise KnowledgeSearchError(
                 "graph projection contract is incompatible", category="schema_mismatch",
             )
@@ -236,14 +237,18 @@ class GraphStore:
     ) -> GraphEdge:
         if (record.get("record_kind") != "edge" or record.get("repository") != repository
                 or record.get("revision") != revision or record.get("generation") != generation
-                or record.get("projection_version") != GRAPH_PROJECTION_VERSION
-                or record.get("projection_fingerprint") != GRAPH_PROJECTION_FINGERPRINT):
+                or not compatible_graph_projection(
+                    record.get("projection_version"), record.get("projection_fingerprint"),
+                )):
             raise KnowledgeSearchError("graph edge scope or contract is incompatible", category="schema_mismatch")
         try:
             payload = json.loads(cast(str, record.get("canonical_payload")))
             if not isinstance(payload, dict):
                 raise ValueError("edge payload is not an object")
             edge = GraphEdge.from_mapping(payload)
+            if ((edge.source_identity.startswith("route:") or edge.target_identity.startswith("table:"))
+                    and record.get("projection_version") == GRAPH_PROJECTION_VERSION):
+                raise ValueError("typed entities require graph projection v2")
         except (TypeError, ValueError, json.JSONDecodeError) as exc:
             raise KnowledgeSearchError("graph edge payload is invalid", category="response_parsing_failure") from exc
         for field in GraphEdge.__dataclass_fields__:

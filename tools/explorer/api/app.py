@@ -22,7 +22,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from fetchcore.application import (
     BackendRegistry,
     FetchCoreRuntimeConfig,
+    NavigateGraphRequest,
     RetrievalApplicationService,
+    RouteSelector,
     SearchRequest,
     SourceReadRequest,
     load_runtime_config,
@@ -203,6 +205,35 @@ class SourcePayload(BaseModel):
     context_lines: int = Field(default=4, ge=0, le=100)
 
 
+class RoutePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    method: str
+    path: str
+    application: str | None = None
+    source_ref: str | None = None
+
+
+class GraphPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    seed: str = ""
+    route: RoutePayload | None = None
+    repository: str | None = None
+    target_id: str | None = Field(default=None, min_length=1, max_length=64)
+    revision: str | None = None
+    target: str | None = None
+    direction: Literal["outgoing", "incoming"] = "outgoing"
+    relation_types: list[str] = Field(default_factory=list, max_length=30)
+    depth: int = 3
+    max_nodes: int = 50
+    max_edges: int = 100
+    max_paths: int = 100
+    expansion_budget: int = 100
+    timeout_seconds: float = 30.0
+    max_output_bytes: int = 100_000
+
+
 def _explorer_runtime_config():
     """Default only this optional devtool to Solr; operator selections still win.
 
@@ -335,6 +366,24 @@ def create_app(context: ExplorerContext | None = None) -> FastAPI:
                 status_code=422,
                 detail={"category": "schema_mismatch", "message": str(exc)},
             ) from exc
+
+    @app.post("/api/graph")
+    def graph(payload: GraphPayload) -> dict[str, object]:
+        try:
+            target = _selected_target(resolved(), payload.target_id)
+            route = payload.route
+            return target.service.navigate_graph(NavigateGraphRequest(
+                seed=payload.seed, repository=payload.repository or target.repository,
+                revision=payload.revision, target=payload.target, direction=payload.direction,
+                relation_types=tuple(payload.relation_types), depth=payload.depth,
+                max_nodes=payload.max_nodes, max_edges=payload.max_edges, max_paths=payload.max_paths,
+                expansion_budget=payload.expansion_budget, timeout_seconds=payload.timeout_seconds,
+                max_output_bytes=payload.max_output_bytes,
+                route=RouteSelector(route.method, route.path, route.application, route.source_ref)
+                if route else None,
+            )).to_mapping()
+        except KnowledgeSearchError as exc:
+            raise _error(exc) from exc
 
     @app.post("/api/source")
     def source(payload: SourcePayload) -> dict[str, object]:

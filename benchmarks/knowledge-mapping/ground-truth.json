@@ -1,0 +1,102 @@
+{
+  "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+  "question": "Which handler implements POST /api/v1/notes/create and where does it delegate?",
+  "main": {
+    "method": "POST",
+    "path": "/api/v1/notes/create",
+    "registration": [
+      "backend/open_webui/main.py",
+      1394
+    ],
+    "handler": [
+      "backend/open_webui/routers/notes.py",
+      132,
+      "create_new_note"
+    ],
+    "import": [
+      "backend/open_webui/routers/notes.py",
+      13,
+      19
+    ],
+    "call": [
+      "backend/open_webui/routers/notes.py",
+      145
+    ],
+    "receiver": [
+      "backend/open_webui/models/notes.py",
+      394,
+      "Notes",
+      "NoteTable"
+    ],
+    "target": [
+      "backend/open_webui/models/notes.py",
+      213,
+      "NoteTable.insert_new_note"
+    ]
+  },
+  "negatives": [
+    "POST /create is a router-local fragment, not a registered app route.",
+    "The creation handler does not call NoteTable.update_note_by_id.",
+    "GET /api/v1/notes/create is not the same registered operation."
+  ],
+  "runtime": "unmeasured; authorization, exception paths and database outcomes depend on execution",
+  "reserved": [
+    {
+      "method": "DELETE",
+      "path": "/api/v1/chats/{id}/tags",
+      "handler": "delete_tag_by_id_and_tag_name",
+      "source": "backend/open_webui/routers/chats.py",
+      "line": 1028,
+      "registration_line": 1393
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/files/",
+      "handler": "list_files",
+      "source": "backend/open_webui/routers/files.py",
+      "line": 304,
+      "registration_line": 1405
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/models/model/delete",
+      "handler": "delete_model_by_id",
+      "source": "backend/open_webui/routers/models.py",
+      "line": 397,
+      "registration_line": 1397
+    }
+  ],
+  "storage": {
+    "model": [
+      "backend/open_webui/models/notes.py",
+      26,
+      "Note"
+    ],
+    "mapping": [
+      "backend/open_webui/models/notes.py",
+      27,
+      "note"
+    ],
+    "base": [
+      "backend/open_webui/internal/db.py",
+      148
+    ],
+    "constructor_line": 229,
+    "add_line": 231
+  },
+  "events": {
+    "method": "POST",
+    "path": "/api/v1/notes/{id}/update",
+    "handler_line": 203,
+    "emit_line": 243,
+    "event_literal": "note-events",
+    "subscription": [
+      "src/lib/components/notes/NoteEditor.svelte",
+      168
+    ],
+    "room_join": [
+      "backend/open_webui/socket/main.py",
+      408
+    ]
+  }
+}

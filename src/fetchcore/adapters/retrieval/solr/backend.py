@@ -1199,6 +1199,43 @@ class SolrIndexStore:
             documents.append(document)
         return StructuralDocumentPage(tuple(documents), response["num_found"] > limit)
 
+    def lookup_route_documents(
+        self, repository: str, revision: str, *, method: str, path: str,
+        source_ref: str | None, paths: tuple[str, ...], knowledge_types: tuple[str, ...],
+        limit: int, timeout_seconds: float,
+    ) -> StructuralDocumentPage:
+        """Acquire bounded candidates. The caller verifies the exact canonical route pair."""
+        if self.load_snapshot(repository).revision != revision:
+            raise KnowledgeSearchError("Solr route snapshot changed", category="snapshot_revision_mismatch")
+        filters = [
+            "record_kind:knowledge", _term_filter("repository", repository),
+            _term_filter("route_methods", method.casefold()),
+            _term_filter("route_paths", path.casefold()),
+        ]
+        if source_ref is not None:
+            filters.append(_term_filter("source_ref", source_ref))
+        params: dict[str, object] = {
+            "q": "*:*", "fq": filters, "rows": limit + 1,
+            "fl": "record_kind,projection_version,projection_fingerprint,canonical_payload",
+            "sort": "id asc", "timeAllowed": max(1, int(timeout_seconds * 1_000)),
+        }
+        if paths:
+            params["route_scope"] = [
+                query for allowed in paths for query in (
+                    _term_filter("path", allowed),
+                    "{!prefix f=path}" + allowed.rstrip("/") + "/",
+                )
+            ]
+            filters.append("{!bool should=$route_scope}")
+        if knowledge_types:
+            params["route_knowledge_type"] = [
+                _term_filter("knowledge_type", item) for item in knowledge_types
+            ]
+            filters.append("{!bool should=$route_knowledge_type}")
+        response = self._select(params)
+        documents = tuple(self.mapper.from_solr(row) for row in response["docs"][:limit])
+        return StructuralDocumentPage(documents, response["num_found"] > limit)
+
     def load_structural_targets(
         self, repository: str, revision: str, identifiers: tuple[str, ...],
     ) -> tuple[KnowledgeDocument, ...]:
@@ -1833,6 +1870,9 @@ class SolrIndexStore:
 
     def _select(self, params: Mapping[str, object]) -> _SelectResult:
         payload = self.transport.get("select", {**params, "wt": "json"})
+        header = payload.get("responseHeader")
+        if isinstance(header, dict) and header.get("partialResults") in (True, "omitted"):
+            raise KnowledgeSearchError("Solr returned an incomplete result", category="timeout")
         response = payload.get("response")
         if not isinstance(response, dict):
             raise KnowledgeSearchError(

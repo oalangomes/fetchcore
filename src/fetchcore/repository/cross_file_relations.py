@@ -21,7 +21,8 @@ class ImportBoundRelationResolver:
     """Resolve Python and JS/TS import bindings without backend dependencies."""
 
     indexing_contract_id = "fetchcore.import-bound-relations"
-    indexing_contract_version = "2-js-member-proof"
+    # Version 3 combines the Python receiver guard and the JS/TS member guard.
+    indexing_contract_version = "3"
 
     def resolve(
         self, documents: tuple[KnowledgeDocument, ...],
@@ -78,6 +79,16 @@ class ImportBoundRelationResolver:
                     if target_path is None:
                         continue
                     target_name = observation.target.rsplit(".", 1)[-1]
+                    # An imported object's members are not module-level declarations.
+                    if (document.language == "python" and observation.kind == "member_call" and (
+                        observation.target != f"{observation.source}.{target_name}" or not any(
+                            item.kind == "module" and item.source == observation.source
+                            and (item.alias or item.name.split(".")[0])
+                            == observation.callee.split(".")[0]
+                            for item in document.evidence.structure.imports
+                        )
+                    )):
+                        continue
                     target = _unique_target(by_path[target_path], target_name)
                     if target is None:
                         continue
@@ -86,6 +97,8 @@ class ImportBoundRelationResolver:
                         continue
                     target_document, declaration = target
                     assert declaration is not None and declaration.identity is not None
+                    if document.language == "python" and declaration.container is not None:
+                        continue
                     candidates.append(SemanticRelationEvidence(
                         kind, observation.target, resolution="exact-unique",
                         evidence_basis="import-binding-and-canonical-declaration",
