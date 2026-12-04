@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import ast
-import re
-import tomllib
 from collections import defaultdict
-from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from pathlib import Path, PurePosixPath
-from typing import TypedDict, cast
+from pathlib import Path
+from typing import cast
 
-from fetchcore.knowledge.evidence import SymbolEvidence
 from fetchcore.repository.cross_file_relations import _unique_owner
 from fetchcore.repository.framework import (
     RouteEvidence, fastapi_route_evidence, python_binding_counts,
+)
+from fetchcore.repository.extractors.frameworks.sqlalchemy import (
+    StorageFacts, StorageModule, resolve_sqlalchemy_module, storage_facts,
+)
+from fetchcore.repository.extractors.languages.python_corpus import (
+    _document_at, _relation, _unique_symbol, module_for_import, python_dependency_root,
 )
 from fetchcore.repository.imports import ImportEvidence
 from fetchcore.repository.indexing import KnowledgeDocument, RepositoryIndexConfig
@@ -31,16 +33,13 @@ _ROUTE_BASIS = "fastapi-static-registration"
 _CALL_BASIS = "python-static-constructed-receiver"
 
 
-class _ModuleFacts(TypedDict):
+class _ModuleFacts(StorageFacts):
     bindings: list[str]
     receivers: dict[str, tuple[str, str | None, int]]
     instances: dict[str, str]
     methods: dict[str, list[str]]
     routes: list[dict[str, object]]
     mounts: list[tuple[str, str, str, int]]
-    declarative_bases: dict[str, int]
-    table_models: list[tuple[str, str, str, int]]
-    session_adds: list[tuple[str, str, str, int, int]]
     attribute_writes: dict[str, list[str]]
 
 
@@ -54,31 +53,8 @@ class FastApiKnowledgePack:
 
     @classmethod
     def detect(cls, workspace: Path) -> FastApiKnowledgePack | None:
-        manifest = workspace / "pyproject.toml"
-        if manifest.is_symlink() or not manifest.is_file() or manifest.stat().st_size > 1_000_000:
-            return None
-        try:
-            config = tomllib.loads(manifest.read_text(encoding="utf-8"))
-            dependencies = config.get("project", {}).get("dependencies", [])
-            sources = (
-                config.get("tool", {}).get("hatch", {}).get("build", {})
-                .get("targets", {}).get("wheel", {}).get("sources", ["."])
-            )
-        except (AttributeError, OSError, ValueError):
-            return None
-        if not isinstance(dependencies, list) or not any(
-            isinstance(item, str) and re.match(
-                r"^fastapi(?=\s|[\[<>=!~;@]|$)", item, re.IGNORECASE,
-            )
-            for item in dependencies
-        ):
-            return None
-        if not isinstance(sources, list) or len(sources) != 1 or not isinstance(sources[0], str):
-            return None
-        root = PurePosixPath(sources[0])
-        if root.is_absolute() or ".." in root.parts or "\\" in str(root):
-            return None
-        return cls(root.as_posix())
+        root = python_dependency_root(workspace, "fastapi")
+        return cls(root) if root is not None else None
 
     def matches(self, workspace: Path) -> bool:
         return True  # Created only by workspace detection.
@@ -127,21 +103,10 @@ class _FastApiEnricher:
         instances: dict[str, str] = {}
         methods: dict[str, list[str]] = {}
         mounts: list[tuple[str, str, str, int]] = []
-        declarative_bases: dict[str, int] = {}
-        table_models: list[tuple[str, str, str, int]] = []
-        session_adds: list[tuple[str, str, str, int, int]] = []
-        sqlalchemy_factories = {
-            item.alias or item.name for item in imports
-            if item.source in {"sqlalchemy.orm", "sqlalchemy.ext.declarative"}
-            and item.kind == "named" and item.name == "declarative_base"
-        }
         for node in tree.body:
-            if isinstance(node, ast.ClassDef) and node.name in stable:
-                if members := _plain_methods(node):
-                    methods[node.name] = members
-                if table_model := _table_model(node):
-                    table_models.append(table_model)
-                session_adds.extend(_session_adds(node))
+            if (isinstance(node, ast.ClassDef) and node.name in stable
+                    and (members := _plain_methods(node))):
+                methods[node.name] = members
             if not isinstance(node, ast.Assign) or len(node.targets) != 1:
                 continue
             target = node.targets[0]
@@ -160,8 +125,6 @@ class _FastApiEnricher:
                 receivers[target.id] = (kind, prefix, node.lineno)
             else:
                 instances[target.id] = constructor
-                if constructor in sqlalchemy_factories:
-                    declarative_bases[target.id] = node.lineno
         for node in tree.body:
             if not isinstance(node, ast.Expr) or not isinstance(node.value, ast.Call):
                 continue
@@ -198,9 +161,7 @@ class _FastApiEnricher:
                 )
             ],
             "mounts": mounts,
-            "declarative_bases": declarative_bases,
-            "table_models": table_models,
-            "session_adds": session_adds,
+            **storage_facts(tree, stable, imports),
             "attribute_writes": dict(attribute_writes),
         }
         envelope = SemanticEvidenceEnvelope.from_payload(
@@ -243,58 +204,6 @@ def _plain_methods(node: ast.ClassDef) -> list[str]:
     ]
 
 
-def _table_model(node: ast.ClassDef) -> tuple[str, str, str, int] | None:
-    if (len(node.bases) != 1 or not isinstance(node.bases[0], ast.Name)
-            or node.keywords or node.decorator_list):
-        return None
-    declarations = python_binding_counts(ast.Module(body=node.body, type_ignores=[]), module_scope=True)
-    if declarations.get("__tablename__") != 1 or {"__table__", "__abstract__"} & declarations.keys():
-        return None
-    for statement in node.body:
-        if (isinstance(statement, ast.Assign) and len(statement.targets) == 1
-                and isinstance(statement.targets[0], ast.Name)
-                and statement.targets[0].id == "__tablename__"
-                and isinstance(statement.value, ast.Constant)
-                and isinstance(statement.value.value, str)):
-            return (node.name, node.bases[0].id, statement.value.value, statement.lineno)
-    return None
-
-
-def _session_adds(node: ast.ClassDef) -> Iterable[tuple[str, str, str, int, int]]:
-    """Observe a constructed local passed directly to an add call in the same block."""
-    for method in node.body:
-        if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        scope = ast.Module(body=[method], type_ignores=[])
-        bindings = python_binding_counts(scope)
-        for block in method.body:
-            if not isinstance(block, ast.With) or len(block.items) != 1:
-                continue
-            binding = block.items[0].optional_vars
-            if not isinstance(binding, ast.Name) or bindings.get(binding.id) != 1:
-                continue
-            constructed: dict[str, tuple[str, int]] = {}
-            for statement in block.body:
-                if (isinstance(statement, ast.Assign) and len(statement.targets) == 1
-                        and isinstance(statement.targets[0], ast.Name)
-                        and bindings.get(statement.targets[0].id) == 1
-                        and isinstance(statement.value, ast.Call)
-                        and isinstance(statement.value.func, ast.Name)
-                        and statement.value.func.id not in bindings):
-                    constructed[statement.targets[0].id] = (
-                        statement.value.func.id, statement.lineno,
-                    )
-                if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Call):
-                    continue
-                call = statement.value
-                if (isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Name)
-                        and call.func.value.id == binding.id and call.func.attr == "add"
-                        and len(call.args) == 1 and not call.keywords
-                        and isinstance(call.args[0], ast.Name) and call.args[0].id in constructed):
-                    model, constructor_line = constructed[call.args[0].id]
-                    yield node.name, method.name, model, constructor_line, call.lineno
-
-
 @dataclass(frozen=True)
 class _Module:
     documents: list[KnowledgeDocument]
@@ -330,8 +239,15 @@ class _FastApiResolver:
         relations: dict[str, list[SemanticRelationEvidence]] = defaultdict(list)
         routes: dict[str, list[RegisteredRoute]] = defaultdict(list)
         tables: dict[str, list[MappedTable]] = defaultdict(list)
+        storage_modules = {
+            path: StorageModule(module.documents, module.facts, module.imports)
+            for path, module in modules.items()
+        }
         for path, module in modules.items():
-            self._storage(modules, path, module, tables, relations)
+            # Keep the legacy composition fingerprint and emitted fact ordering.
+            resolve_sqlalchemy_module(
+                storage_modules, self.source_root, path, storage_modules[path], tables, relations,
+            )
             for application, expression, prefix, line in module.facts["mounts"]:
                 resolved = self._mounted_router(modules, path, module, expression, line)
                 registration = _document_at(module.documents, line)
@@ -353,7 +269,7 @@ class _FastApiResolver:
                     owner = _unique_owner(document, call.source_symbol, call.line)
                     if imported is None or imported.kind != "named" or owner is None or owner.identity is None:
                         continue
-                    target_module = self._module(modules, path, imported.source)
+                    target_module = module_for_import(modules, self.source_root, path, imported.source)
                     if target_module is None:
                         continue
                     class_name = target_module.facts["instances"].get(imported.name)
@@ -400,79 +316,6 @@ class _FastApiResolver:
         )
                      for document in documents)
 
-    def _storage(
-        self, modules: dict[str, _Module], path: str, module: _Module,
-        tables: dict[str, list[MappedTable]], relations: dict[str, list[SemanticRelationEvidence]],
-    ) -> None:
-        models: dict[str, tuple[KnowledgeDocument, SymbolEvidence]] = {}
-        for name, base, table_name, line in module.facts["table_models"]:
-            if not table_name or len(table_name) > 256 or any(ord(char) < 32 for char in table_name):
-                continue
-            imported = module.imports.get(base)
-            if imported is not None and imported.kind == "named":
-                if imported.line is None or imported.line >= line:
-                    continue
-                base_module = self._module(modules, path, imported.source)
-                base_name = imported.name
-            else:
-                base_module, base_name = module, base
-            if base_module is None or base_name not in base_module.facts["declarative_bases"]:
-                continue
-            base_line = base_module.facts["declarative_bases"][base_name]
-            if base_module is module and base_line >= line:
-                continue
-            base_doc = _document_at(base_module.documents, base_line)
-            model = _unique_symbol(module.documents, kind="class", name=name, line=line)
-            if base_doc is None or model is None:
-                continue
-            document, symbol = model
-            assert symbol.identity is not None
-            table = MappedTable(table_name, symbol.identity.key, line, base_doc.id,
-                                base_doc.source_ref, base_doc.provenance.source_checksum, base_line)
-            models[name] = model
-            tables[document.id].append(table)
-            relations[document.id].append(SemanticRelationEvidence(
-                "mapped_to", table.name, "exact-unique", "sqlalchemy-declarative-mapping",
-                target_document_id=document.id, target_source_ref=document.source_ref,
-                target_path=document.path, source_identity=symbol.identity.key,
-                target_identity=table.identity(document.repository), line=line,
-            ))
-        for container, method, model_name, constructor_line, add_line in module.facts["session_adds"]:
-            target = models.get(model_name)
-            owner = _unique_symbol(
-                module.documents, kind="method", name=method, container=container,
-                line=constructor_line,
-            )
-            if target is None or owner is None:
-                continue
-            document, method_symbol = owner
-            assert method_symbol.identity is not None
-            relations[document.id].append(_relation(
-                "instantiates", model_name, "python-static-model-construction",
-                method_symbol.identity.key, target, constructor_line,
-            ))
-            relations[document.id].append(SemanticRelationEvidence(
-                "session_add", model_name, evidence_basis="python-source-syntax",
-                source_identity=method_symbol.identity.key, line=add_line,
-            ))
-
-    def _module(
-        self, modules: dict[str, _Module], origin: str, imported: str,
-    ) -> _Module | None:
-        if imported.startswith("."):
-            level = len(imported) - len(imported.lstrip("."))
-            parts = PurePosixPath(origin).parent.parts
-            if level > len(parts):
-                return None
-            base = PurePosixPath(*parts[:len(parts) - level + 1])
-            imported = imported[level:]
-        else:
-            base = PurePosixPath(self.source_root)
-        stem = base.joinpath(*imported.split("."))
-        candidates = [modules[path] for path in (f"{stem}.py", str(stem / "__init__.py"))
-                      if path in modules]
-        return candidates[0] if len(candidates) == 1 else None
-
     def _mounted_router(
         self, modules: dict[str, _Module], path: str, module: _Module, expression: str, line: int,
     ) -> tuple[_Module, str] | None:
@@ -486,10 +329,10 @@ class _FastApiResolver:
                 return None
             if attribute and imported.kind == "named":
                 separator = "" if imported.source.endswith(".") else "."
-                target = self._module(modules, path, imported.source + separator + imported.name)
+                target = module_for_import(modules, self.source_root, path, imported.source + separator + imported.name)
                 name = attribute
             else:
-                target = self._module(modules, path, imported.source)
+                target = module_for_import(modules, self.source_root, path, imported.source)
                 name = attribute or imported.name
             if target is None:
                 return None
@@ -533,38 +376,6 @@ class _FastApiResolver:
                 "handled_by", symbol.qualified_name or symbol.name, _ROUTE_BASIS,
                 route.identity(document.repository), handler, fact.line,
             ))
-
-
-def _unique_symbol(
-    documents: Iterable[KnowledgeDocument], *, kind: str, name: str | None = None,
-    container: str | None = None, line: int | None = None,
-) -> tuple[KnowledgeDocument, SymbolEvidence] | None:
-    matches: dict[str, tuple[KnowledgeDocument, SymbolEvidence]] = {}
-    for doc in documents:
-        for item in doc.evidence.declarations:
-            if (item.identity is not None and item.kind == kind
-                    and item.container == container and (name is None or item.name == name)
-                    and (line is None or doc.line_start <= line <= doc.line_end
-                         and item.line_start <= line <= item.line_end)):
-                matches.setdefault(item.identity.key, (doc, item))
-    return next(iter(matches.values())) if len(matches) == 1 else None
-
-
-def _document_at(documents: Iterable[KnowledgeDocument], line: int) -> KnowledgeDocument | None:
-    return next((doc for doc in documents if doc.line_start <= line <= doc.line_end), None)
-
-
-def _relation(
-    kind: str, text: str, basis: str, source: str,
-    target: tuple[KnowledgeDocument, SymbolEvidence], line: int | None,
-) -> SemanticRelationEvidence:
-    doc, symbol = target
-    assert symbol.identity is not None
-    return SemanticRelationEvidence(
-        kind, text, resolution="exact-unique", evidence_basis=basis, line=line,
-        source_identity=source, target_identity=symbol.identity.key, target_document_id=doc.id,
-        target_source_ref=doc.source_ref, target_path=doc.path,
-    )
 
 
 def _enrich_resolved(

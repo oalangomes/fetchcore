@@ -178,8 +178,11 @@ schema construction. It binds static calls to the imported canonical model
 through compiler evidence of the receiver. An explicit collection literal
 produces a typed `collection` with its own schema anchor and a `mapped_to`
 edge. An implicit collection remains unresolved. The existing SQLAlchemy
-table proof keeps its wire shape and identity. Writes, database selection,
-and delivery of async work depend on runtime.
+table proof keeps its wire shape and identity. The SQLAlchemy pack can
+run on its own for a workspace that declares SQLAlchemy. The existing
+FastAPI composition delegates to the same storage resolver and retains
+its fingerprint and fact ordering. Writes, database selection, and
+delivery of async work depend on runtime.
 
 See the [corpus integrity contract](semantic-corpus-integrity.md) for
 operator activation and fingerprint behavior.
