@@ -11,7 +11,7 @@ from fetchcore.adapters.retrieval.solr.document_incremental import (
     DocumentAwareGitSolrSynchronizer,
 )
 from fetchcore.adapters.retrieval.solr.incremental import RepositorySyncOutcome
-from fetchcore.application.index_store import can_skip_publication
+from fetchcore.application.index_store import can_skip_publication, validate_semantic_corpus
 from fetchcore.adapters.retrieval.solr.index_contract import snapshot_indexing_fingerprint
 from fetchcore.repository.indexing import KnowledgeDocument, RepositoryIndexResult
 from fetchcore.telemetry import IndexSyncTelemetry, elapsed_ms
@@ -77,6 +77,7 @@ class TargetedGitAwareSolrSynchronizer(DocumentAwareGitSolrSynchronizer):
         )
         stage_started = self.timer()
         previous = self.store.load_documents(snapshot.repository)
+        validate_semantic_corpus(snapshot, previous)
         stage_timings_ms["previous_documents_load_ms"] = elapsed_ms(
             stage_started, self.timer(),
         )
@@ -157,6 +158,7 @@ class TargetedGitAwareSolrSynchronizer(DocumentAwareGitSolrSynchronizer):
         ):
             started = self.timer()
             previous = self.store.load_documents(snapshot.repository)
+            validate_semantic_corpus(snapshot, previous)
             stages["previous_documents_load_ms"] = elapsed_ms(started, self.timer())
             started = self.timer()
             result, plan = self._index_for_plan(workspace, previous, plan)
@@ -213,7 +215,7 @@ def targeted_incremental_sync(
     previous_documents: tuple[KnowledgeDocument, ...],
     previous_snapshot: SolrIndexSnapshot,
 ) -> SolrIndexSyncResult:
-    """Persist a proven delta without re-reading the complete Solr projection."""
+    """Persist a proven delta and verify canonical facts before reporting success."""
 
     store._ensure_complete(result)
     store._ensure_snapshot_compatible(previous_snapshot)
@@ -257,6 +259,13 @@ def targeted_incremental_sync(
             removed_ids=tuple(item.id for item in changes.removed),
             expected_snapshot=expected_snapshot,
         )
+        # The Cloud generation manager verifies the full staged collection before
+        # switching its alias. Standalone has no separate generation verifier.
+        if store.settings.deployment_mode == "standalone":
+            validate_semantic_corpus(
+                expected_snapshot, store.load_documents(expected_snapshot.repository),
+                required=True, category="index_update_failure",
+            )
     except Exception as exc:  # noqa: BLE001 - compensation must cover every mutation failure
         _restore_targeted_delta(
             store,
@@ -400,6 +409,11 @@ def _validate_restored_target(
     if _load_documents_by_ids(store, absent_ids):
         raise KnowledgeSearchError(
             "targeted rollback left newly-added documents behind",
+            category="index_update_failure",
+        )
+    if store.settings.deployment_mode == "standalone" and previous_snapshot.semantic_corpus_digest is not None:
+        validate_semantic_corpus(
+            previous_snapshot, store.load_documents(previous_snapshot.repository),
             category="index_update_failure",
         )
 

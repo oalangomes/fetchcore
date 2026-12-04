@@ -37,6 +37,7 @@ from fetchcore.adapters.retrieval.qdrant.backend import (
 from fetchcore.adapters.retrieval.qdrant.operational import QdrantOperationalIndex
 from fetchcore.application.runtime_config import ReconciliationSettings
 from fetchcore.application.indexing import IndexContext, _observe, _probe_embedding_provider
+from fetchcore.application.index_store import require_semantic_corpus_digest, validate_semantic_corpus
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 
 
@@ -185,7 +186,7 @@ def _ownership_issue(context: IndexContext, differences: dict[str, object]) -> s
     return None
 
 
-def _status(context: IndexContext) -> dict[str, object]:
+def _index_status(context: IndexContext) -> dict[str, object]:
     if context.driver is not None:
         result = context.driver.run("status")
     else:
@@ -220,6 +221,33 @@ def _status(context: IndexContext) -> dict[str, object]:
             result["snapshot_indexing_fingerprint"] = actual_indexing
             result["snapshot_projection_fingerprint"] = prior_snapshot.projection_fingerprint
             result["indexed_revision"] = prior_snapshot.revision
+    return result
+
+
+def _status(context: IndexContext) -> dict[str, object]:
+    """Corroborate reconciliation readiness against the stored canonical facts."""
+    result: dict[str, object] = {}
+    try:
+        result = _index_status(context)
+        if result["mode"] in {"initial", "rebuild_required"}:
+            return result
+        store = cast(SolrIndexStore | OpenSearchIndexStore | QdrantVectorIndexStore, context.store)
+        repository = context.runtime.repository
+        snapshot = store.load_snapshot(repository)
+        result["semantic_corpus_digest"] = require_semantic_corpus_digest(snapshot.semantic_corpus_digest)
+        validate_semantic_corpus(snapshot, store.load_documents(repository), required=True)
+        observed = store.load_snapshot(repository)
+        if (observed != snapshot
+                or getattr(observed, "active_collection", None)
+                != getattr(snapshot, "active_collection", None)):
+            raise KnowledgeSearchError("Snapshot changed during reconciliation inspection",
+                                       category="concurrent_write")
+    except KnowledgeSearchError as exc:
+        reason = exc.metadata.get("reason")
+        if reason not in {"semantic_corpus_digest_missing", "semantic_corpus_digest_incompatible",
+                          "semantic_corpus_digest_mismatch"}:
+            raise
+        result.update(mode="rebuild_required", currentness="incompatible", reason=reason)
     return result
 
 
@@ -398,6 +426,8 @@ def reconcile_index_context(
                     if exc.category not in {"snapshot_missing", "schema_mismatch"}:
                         raise
                 if (snapshot is not None and store_q.embedding_snapshot_matches(snapshot)
+                        and prior_reason not in {"semantic_corpus_digest_mismatch",
+                                                 "semantic_corpus_digest_incompatible"}
                         and snapshot.projection_fingerprint == store_q.projection_fingerprint):
                     execution = store_q.reconcile_projection(
                         indexed, expected_snapshot=snapshot,

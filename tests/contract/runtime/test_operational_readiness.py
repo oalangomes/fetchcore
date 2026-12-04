@@ -15,6 +15,7 @@ from fetchcore.application.runtime_config import FetchCoreRuntimeConfig
 from fetchcore.application.runtime_inspection import (
     DoctorReport, RuntimeCheck, RuntimeInspectionService,
 )
+from fetchcore.knowledge.semantic_digest import semantic_corpus_digest_v1
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.retrieval.config import RetrievalConfig
 
@@ -139,10 +140,16 @@ def test_qdrant_observation_and_live_embedding_set_readiness(
         def load_snapshot(self, repository: str) -> SimpleNamespace:
             assert repository == "demo/repo"
             return SimpleNamespace(
-                revision="abc", projection_fingerprint="projection",
+                repository=repository, revision="abc", projection_fingerprint="projection",
                 serializer_fingerprint="serializer", indexing_fingerprint="fp1",
                 vector_dimensions=768,
+                document_count=0,
+                semantic_corpus_digest=semantic_corpus_digest_v1(()),
             )
+
+        def load_documents(self, repository: str) -> tuple[()]:
+            assert repository == "demo/repo"
+            return ()
 
         def embedding_snapshot_matches(self, snapshot: object) -> bool:
             return True
@@ -193,6 +200,8 @@ def test_qdrant_observation_and_live_embedding_set_readiness(
 @dataclass(frozen=True)
 class Snapshot:
     repository: str = "demo/repo"
+    document_count: int = 0
+    semantic_corpus_digest: str | None = semantic_corpus_digest_v1(())
     revision: str = "abc"
     projection_fingerprint: str = "projection"
     embedding_serializer_fingerprint: str | None = None
@@ -207,6 +216,10 @@ class FakeStore:
     def load_snapshot(self, repository: str) -> Snapshot:
         assert repository == "demo/repo"
         return self.snapshot
+
+    def load_documents(self, repository: str) -> tuple[()]:
+        assert repository == "demo/repo"
+        return ()
 
     def embedding_snapshot_matches(self, snapshot: Snapshot) -> bool:
         return self.matches
@@ -301,6 +314,31 @@ def test_snapshot_repository_binding_mismatch_is_incompatible(
         "incompatible", "repository_binding_mismatch",
     )
     assert not report.ready
+
+
+@pytest.mark.parametrize(
+    ("digest", "category"),
+    [(None, "rebuild_required"), ("v2:sha256:" + "a" * 64, "rebuild_required"),
+     ("v1:sha256:" + "a" * 64, "index_stale")],
+)
+def test_readiness_requires_supported_digest_and_hydrated_facts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, digest: str | None, category: str,
+) -> None:
+    from fetchcore.adapters.retrieval.solr import index_contract
+    from fetchcore.application import index_operations, indexing
+
+    monkeypatch.setattr(RuntimeInspectionService, "doctor", lambda self: _doctor())
+    store = FakeStore(Snapshot(semantic_corpus_digest=digest))
+    runtime = SimpleNamespace(indexer=object(), fingerprint="fp1")
+    monkeypatch.setattr(indexing, "build_index_context", lambda **kw: SimpleNamespace(store=store, runtime=runtime))
+    monkeypatch.setattr(index_contract, "bind_indexing_contract_store", lambda store, indexer: store)
+    monkeypatch.setattr(index_operations, "repository_index_status", lambda store, runtime: {"state": "ready"})
+
+    report = inspect_readiness(RuntimeInspectionService(FetchCoreRuntimeConfig(
+        backend="solr", workspace=tmp_path, repository="demo/repo", revision="abc",
+    )))
+    assert not report.ready
+    assert report.checks["snapshot"] == ReadinessFact("incompatible", category)
 
 
 def test_dense_missing_or_incompatible_provider_never_silently_falls_back(
