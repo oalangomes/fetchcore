@@ -1,8 +1,8 @@
 """Resolve import-bound relations against exact current canonical declarations.
 
-This resolver runs during explicit indexing. It never guesses a target from an
-unqualified name: the import must identify one repository-local source file and
-that file must contain one matching declaration.
+This resolver runs during explicit indexing. An import must identify one
+repository-local source file and that file must contain one matching
+declaration. JavaScript and TypeScript member calls need separate receiver proof.
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ class ImportBoundRelationResolver:
     """Resolve Python and JS/TS import bindings without backend dependencies."""
 
     indexing_contract_id = "fetchcore.import-bound-relations"
-    indexing_contract_version = "2"
+    # Version 3 combines the Python receiver guard and the JS/TS member guard.
+    indexing_contract_version = "3"
 
     def resolve(
         self, documents: tuple[KnowledgeDocument, ...],
@@ -69,6 +70,10 @@ class ImportBoundRelationResolver:
                     if observation.source is None or observation.resolution not in {
                         "import_binding", "dynamic_import_binding",
                     }:
+                        continue
+                    if document.language in {"javascript", "typescript"} and "." in observation.callee:
+                        # The import identifies a module, but the call evidence does not
+                        # establish which value receives the member access.
                         continue
                     target_path = _import_path(document, observation.source, by_path)
                     if target_path is None:
