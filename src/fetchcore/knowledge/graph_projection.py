@@ -16,8 +16,8 @@ from fetchcore.knowledge.semantic_digest import (
     is_semantic_corpus_digest_v1, semantic_corpus_digest_v1,
 )
 from fetchcore.repository.indexing import KnowledgeDocument
-from fetchcore.repository.route_entities import registered_routes
-from fetchcore.repository.table_entities import mapped_tables
+from fetchcore.repository.route_entities import registered_routes, route_proofs_match
+from fetchcore.repository.table_entities import mapped_storage
 
 GRAPH_PROJECTION_VERSION = "1"
 _CONTRACT = "fetchcore.graph-projection.v1.resolved-semantic-observations"
@@ -119,7 +119,8 @@ class GraphProjection:
         if not compatible_graph_projection(self.version, self.fingerprint):
             raise ValueError("graph projection contract is incompatible")
         if self.version == GRAPH_PROJECTION_VERSION and any(
-            edge.source_identity.startswith("route:") or edge.target_identity.startswith("table:")
+            edge.source_identity.startswith("route:")
+            or edge.target_identity.startswith(("table:", "collection:"))
             for edge in self.edges
         ):
             raise ValueError("typed entities require graph projection v2")
@@ -188,10 +189,9 @@ def project_graph(
         local = registered_routes(doc)
         routes[doc.id] = local
         for route in local:
-            registration = by_id.get(route.registration_document_id)
-            if registration is None or not route.registration_matches(registration):
+            if not route_proofs_match(route, by_id):
                 raise ValueError("registered route proof conflicts with canonical corpus")
-        tables[doc.id] = {table.identity(repository): table for table in mapped_tables(doc)}
+        tables[doc.id] = {table.identity(repository): table for table in mapped_storage(doc)}
         for table in tables[doc.id].values():
             base = by_id.get(table.base_document_id)
             if base is None or not table.base_matches(base):
@@ -218,6 +218,7 @@ def project_graph(
             if matching_routes and (relation.kind != "handled_by" or not any(
                 route.resolution == "resolved" and relation.target_identity == route.handler
                 and relation.line == route.decorator_line
+                and route.matches_handler_target(target)
                 for route in matching_routes
             )):
                 raise ValueError("resolved route edge conflicts with canonical proof")
