@@ -87,6 +87,7 @@ class RepositoryIndexRuntime:
     indexer: RepositoryIndexer
     fingerprint: str
     active_knowledge_packs: tuple[tuple[str, str], ...]
+    branch_scoped: bool = False
 
     def to_mapping(self) -> dict[str, object]:
         """Serialize runtime diagnostics without exposing backend implementation state."""

@@ -69,6 +69,9 @@ Set the same YAML for the MCP client stdio command `fetchcore-mcp`; its `search`
 
 Restart only the FetchCore CLI/MCP process (or an owned Solr service while keeping its data volume), then repeat readiness, search and source. For manual updates, edit a controlled source, run `index ... plan` and `index ... sync` with the same options, and repeat `sync` unchanged to observe `noop` and zero document writes. A local workspace may be dirty; `status` can report `unknown` until a full plan establishes content equivalence. No automatic update scheduler is part of this profile.
 
+For committed-only updates independent of the developer's checkout, use
+[sync for one authorized Git branch](repository-indexing.md#synchronize-one-authorized-branch).
+
 ## Failure and recovery
 
 Malformed YAML, unauthorized roots, missing sources, unavailable backend, missing snapshot, changed fingerprint and revision mismatch fail explicitly. Diagnose with `config show`, `doctor`, `index ... status`, `index ... plan` and `readiness`; these operations do not repair state. On `rebuild_required`, inspect the changed schema/fingerprint and choose an explicit owned-resource rebuild or a documented migration. Do not delete a shared collection or registry lock to make a check pass.

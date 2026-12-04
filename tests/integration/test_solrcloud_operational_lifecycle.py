@@ -667,3 +667,196 @@ def test_live_solrcloud_hybrid_document_embedding_cache(
         for collection in set(api.list_collections()) - before:
             if collection.startswith(generation_prefix) or collection in {seed, lock_name}:
                 api.delete_collection(collection)
+
+
+def test_live_authorized_branch_sync_in_solrcloud(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+    from typing import cast
+
+    from fetchcore.application.composition import EmbeddingProviderRegistry
+    from fetchcore.application.indexing import RepositoryIndexApplicationService
+    from fetchcore.application.repositories import RepositoryApplicationService
+    from fetchcore.application.repository_serving import RepositoryRetrievalApplicationService
+    from fetchcore.application.runtime_config import FetchCoreRuntimeConfig, service_from_runtime_config
+    from fetchcore.application.runtime_inspection import RuntimeInspectionService
+    from fetchcore.application.service import SearchRequest
+    from fetchcore.repository.indexing import RepositoryIndexer
+    from fetchcore.retrieval.config import RetrievalConfig
+
+    root = tmp_path / "source"
+    subprocess.run(["git", "init", "-b", "user", str(root)], check=True, capture_output=True)
+    (root / "module.py").write_text("def target():\n    return 'before'\n")
+    r1 = _commit(root, "first branch revision")
+    subprocess.run(["git", "-C", str(root), "branch", "knowledge"], check=True)
+    writer = tmp_path / "writer"
+    subprocess.run(["git", "clone", "-q", "-b", "knowledge", str(root), str(writer)], check=True)
+    (root / "module.py").write_text("dirty workspace sentinel\n")
+    (root / "untracked.txt").write_text("workspace notes")
+    repositories = RepositoryApplicationService(
+        cache_root=tmp_path / "cache", allowed_roots=(tmp_path,),
+    )
+    record = repositories.add(str(root), branch="knowledge")
+    token = uuid4().hex[:10]
+    alias = f"fc-branch-{token}"
+    seed = f"{alias}-seed"
+    settings: dict[str, object] = {
+        "url": os.environ["FETCHCORE_SOLR_CLOUD_LIFECYCLE_URL"],
+        "collection": alias, "deployment_mode": "solrcloud",
+        "configset": os.environ.get("FETCHCORE_SOLR_CLOUD_LIFECYCLE_CONFIGSET", "fetchcore-projection-v3"),
+    }
+    api = UrllibSolrCloudCollectionsApi(SolrSettings.from_mapping(settings))
+    before = set(api.list_collections())
+    assert alias not in api.list_aliases()
+
+    def push() -> None:
+        subprocess.run(["git", "-C", str(writer), "push", "-q", "origin", "knowledge"], check=True)
+
+    class Provider:
+        provider_id = "ollama"
+        model_id = "branch-fixture"
+
+        def __init__(self) -> None:
+            self.failure = False
+            self.advance = False
+            self.inputs = 0
+            self.next_revision: str | None = None
+
+        def embed(self, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+            if self.failure:
+                raise KnowledgeSearchError("fixture provider failed", category="embedding_failed")
+            self.inputs += len(texts)
+            if self.advance:
+                self.advance = False
+                (writer / "review.txt").write_text("ignored review note")
+                self.next_revision = _commit(writer, "metadata-only branch revision")
+                push()
+                with pytest.raises(KnowledgeSearchError) as concurrent:
+                    service.run("sync", record.repository)
+                assert concurrent.value.category == "concurrent_write"
+            return tuple((1.0,) + (0.0,) * 767 for _ in texts)
+
+    provider = Provider()
+    extracted: list[str] = []
+    original_extraction = RepositoryIndexer._documents_for_source
+
+    def observe_extraction(indexer, source, **options):
+        extracted.append(source.relative)
+        return original_extraction(indexer, source, **options)
+
+    monkeypatch.setattr(RepositoryIndexer, "_documents_for_source", observe_extraction)
+    providers = EmbeddingProviderRegistry(factories={"ollama": lambda _, __: provider})
+    pin = "sha256:" + "a" * 64
+
+    def retrieval(deployment: str) -> RetrievalConfig:
+        return RetrievalConfig.from_mapping({
+            "dense": {"enabled": True, "embedding": {
+                "model": "branch-fixture", "dimensions": 768, "deployment_identity": deployment,
+            }},
+            "hybrid": {"enabled": True},
+        })
+
+    service = RepositoryIndexApplicationService(
+        repositories, backend_settings=settings, retrieval=retrieval(pin), providers=providers,
+    )
+    try:
+        assert service.run("plan", record.repository)["reason"] == "snapshot_missing"
+        api.create_collection(seed, str(settings["configset"]))
+        api.set_alias(alias, seed)
+        # The tracked text file in R3 is outside the knowledge corpus.
+        (writer / ".fetchcore").mkdir()
+        (writer / ".fetchcore" / "indexing.yaml").write_text("version: 1\nselection:\n  exclude: [review.txt]\n")
+        r1 = _commit(writer, "define branch corpus")
+        push()
+        assert service.run("rebuild", record.repository, revision=r1)["published_revision"] == r1
+        first_generation = api.list_aliases()[alias]
+
+        (writer / "module.py").write_text("def target():\n    return 'branch proof'\n")
+        r2 = _commit(writer, "update a source")
+        push()
+        planned = service.run("plan", record.repository, revision=r2)
+        assert planned["mode"] == "incremental" and planned["target_revision"] == r2
+        provider.failure = True
+        with pytest.raises(KnowledgeSearchError) as failed:
+            service.run("sync", record.repository, revision=r2)
+        assert failed.value.metadata.get("cause_category") == "embedding_failed"
+        assert failed.value.metadata.get("rollback") == "succeeded"
+        assert api.list_aliases()[alias] == first_generation
+
+        provider.failure = False
+        provider.advance = True
+        extracted.clear()
+        actual = service.run("sync", record.repository, revision=r2)
+        assert actual["published_revision"] == r2
+        assert extracted == ["module.py"]
+        r2_extracted = len(extracted)
+        second_generation = api.list_aliases()[alias]
+        assert second_generation != first_generation
+        assert provider.next_revision is not None
+        r3 = provider.next_revision
+        assert service.run("status", record.repository)["indexed_revision"] == r2
+
+        # Use only an isolated checkout of the published revision for serving R2.
+        scoped_checkout = tmp_path / "serving"
+        subprocess.run(["git", "clone", "-q", "-b", "knowledge", str(root), str(scoped_checkout)], check=True)
+        subprocess.run(["git", "-C", str(scoped_checkout), "switch", "--detach", r2], check=True, capture_output=True)
+        config = FetchCoreRuntimeConfig(
+            backend="solr", backend_settings=settings, workspace=scoped_checkout,
+            repository=record.repository, branch="knowledge", revision=r2, retrieval=retrieval(pin),
+        )
+        serving = RepositoryRetrievalApplicationService(repositories, config, providers=providers)
+        readiness = RuntimeInspectionService(config, providers=providers).readiness()
+        assert readiness["ready"] is True, readiness
+        response = serving.search(SearchRequest(query="branch proof", repository=record.repository))
+        matched = next(item for item in response.results if "branch proof" in item.content)
+        assert matched.revision == r2
+        checksum = "sha256:" + hashlib.sha256((scoped_checkout / "module.py").read_bytes()).hexdigest()
+        source = serving.get_source(SourceReadRequest(matched.source_ref, revision=r2, checksum=checksum))
+        assert source.revision == r2
+        assert source.content.splitlines() == (scoped_checkout / "module.py").read_text().splitlines()
+        wrong = service_from_runtime_config(replace(config, branch="user"), providers=providers)
+        with pytest.raises(KnowledgeSearchError) as mismatch:
+            wrong.search(SearchRequest(query="branch proof", repository=record.repository))
+        assert mismatch.value.category == "snapshot_branch_mismatch"
+
+        incompatible = RepositoryIndexApplicationService(
+            repositories, backend_settings=settings, retrieval=retrieval("sha256:" + "b" * 64), providers=providers,
+        )
+        assert incompatible.run("plan", record.repository)["reason"] == "embedding_deployment_changed"
+        with pytest.raises(KnowledgeSearchError) as identity:
+            incompatible.run("sync", record.repository)
+        assert identity.value.category == "rebuild_required"
+        assert api.list_aliases()[alias] == second_generation
+
+        inputs = provider.inputs
+        extracted.clear()
+        advanced = service.run("sync", record.repository, revision=r3)
+        execution = cast(dict[str, object], advanced["execution"])
+        assert advanced["published_revision"] == r3
+        assert advanced["reason"] == "revision_advanced"
+        assert execution["added"] == execution["updated"] == execution["deleted"] == 0
+        assert provider.inputs == inputs
+        assert extracted == []
+        before_noop = set(api.list_collections())
+        noop = service.run("sync", record.repository)
+        assert noop["mode"] == "noop"
+        assert set(api.list_collections()) == before_noop
+        assert (root / "module.py").read_text() == "dirty workspace sentinel\n"
+        assert (root / "untracked.txt").read_text() == "workspace notes"
+        branch = subprocess.check_output(["git", "-C", str(root), "branch", "--show-current"], text=True)
+        assert branch.strip() == "user"
+        print(json.dumps({
+            "ref": actual["selected_ref"], "r1": r1,
+            "r2": {"revision": r2, "extracted": r2_extracted, "execution": actual["execution"],
+                   "publication": actual["publication"]},
+            "r3": {"revision": r3, "extracted": len(extracted), "execution": execution,
+                   "publication": advanced["publication"]},
+            "noop": noop["execution"],
+        }))
+    finally:
+        if alias in api.list_aliases():
+            api.delete_alias(alias)
+        generation_prefix = "fcg-" + hashlib.sha256(alias.encode()).hexdigest()[:10] + "-"
+        lock = "fetchcore-lock-" + hashlib.sha256(f"{alias}\0{record.repository}".encode()).hexdigest()[:20]
+        for collection in set(api.list_collections()) - before:
+            if collection in {seed, lock} or collection.startswith(generation_prefix):
+                api.delete_collection(collection)

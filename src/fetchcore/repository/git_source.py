@@ -17,6 +17,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
+from uuid import uuid4
 
 from fetchcore.repository.sources import (
     MaterializedRepository,
@@ -33,6 +34,14 @@ DEFAULT_GIT_TIMEOUT_SECONDS = 120.0
 
 class GitRepositorySourceError(ValueError):
     """Raised when a Git repository cannot be safely materialized."""
+
+
+class GitBranchUnavailable(GitRepositorySourceError):
+    """The exact selected branch could not be acquired."""
+
+
+class GitBranchRevisionChanged(GitRepositorySourceError):
+    """The selected branch no longer matches the revision requested by the operator."""
 
 
 class GitRepositorySourceProvider:
@@ -84,6 +93,7 @@ class GitRepositorySourceProvider:
         request: RepositorySourceRequest,
         *,
         refresh: bool = True,
+        follow_branch: bool = False,
     ) -> Iterator[MaterializedRepository]:
         remote = str(request.source).strip()
         if not remote:
@@ -100,26 +110,47 @@ class GitRepositorySourceProvider:
             raise GitRepositorySourceError("Cached materialization requires a mirror and pinned revision")
         if refresh:
             self.cache_root.mkdir(parents=True, exist_ok=True)
-        self._ensure_mirror(remote, safe_remote=safe_remote, mirror=mirror, allow_clone=refresh)
-        if refresh:
+        if follow_branch:
+            if not refresh or request.branch is None:
+                raise GitRepositorySourceError("Branch materialization requires an explicit branch")
+            self._initialize_branch_cache(remote, mirror)
+        self._ensure_mirror(
+            remote, safe_remote=safe_remote, mirror=mirror, allow_clone=refresh and not follow_branch,
+        )
+        if refresh and not follow_branch:
             self._fetch_mirror(mirror, safe_remote=safe_remote)
 
         branch = request.branch or self._default_branch(mirror)
-        revision_spec = request.revision or branch or "HEAD"
-        revision = self._resolve_revision(mirror, revision_spec)
+        private_ref = None
+        if follow_branch:
+            assert branch is not None
+            if self._run(("check-ref-format", f"refs/heads/{branch}")).returncode != 0:
+                raise GitBranchUnavailable("Invalid selected branch")
+            private_ref = f"refs/fetchcore/branch-sync/{uuid4().hex}"
 
-        worktree_parent = self.cache_root / "worktrees"
-        worktree_parent.mkdir(parents=True, exist_ok=True)
-        workspace = Path(
-            tempfile.mkdtemp(
-                prefix=f"{_safe_name(repository)}-",
-                dir=worktree_parent,
-            )
-        )
-        # git worktree requires the destination itself not to exist.
-        workspace.rmdir()
-
+        workspace = None
         try:
+            if private_ref is not None:
+                try:
+                    self._git(
+                        ("--git-dir", str(mirror), "fetch", "--no-tags", "--no-prune",
+                         "--no-write-fetch-head", "--no-recurse-submodules", "--refmap=",
+                         "origin", f"refs/heads/{branch}:{private_ref}"),
+                        operation="fetch the selected branch",
+                        sensitive_values=(remote,),
+                    )
+                except GitRepositorySourceError as exc:
+                    raise GitBranchUnavailable("The selected branch could not be acquired") from exc
+                revision = self._resolve_revision(mirror, private_ref)
+                if request.revision is not None and request.revision != revision:
+                    raise GitBranchRevisionChanged("The selected branch advanced or changed since planning")
+            else:
+                revision = self._resolve_revision(mirror, request.revision or branch or "HEAD")
+            worktree_parent = self.cache_root / "worktrees"
+            worktree_parent.mkdir(parents=True, exist_ok=True)
+            workspace = Path(tempfile.mkdtemp(prefix=f"{_safe_name(repository)}-", dir=worktree_parent))
+            # Git worktree requires the destination itself not to exist.
+            workspace.rmdir()
             self._git(
                 (
                     "--git-dir",
@@ -142,7 +173,7 @@ class GitRepositorySourceProvider:
                 source_ref=f"git:{repository}@{revision}",
             )
         finally:
-            if workspace.exists():
+            if workspace is not None and workspace.exists():
                 try:
                     self._git(
                         (
@@ -158,8 +189,25 @@ class GitRepositorySourceProvider:
                     )
                 except GitRepositorySourceError:
                     shutil.rmtree(workspace, ignore_errors=True)
-            if refresh:
+            if private_ref is not None:
+                self._git_best_effort(("--git-dir", str(mirror), "update-ref", "-d", private_ref))
+            if refresh and not follow_branch:
                 self._git_best_effort(("--git-dir", str(mirror), "worktree", "prune"))
+
+    def _initialize_branch_cache(self, remote: str, mirror: Path) -> None:
+        if mirror.exists():
+            return
+        # Publish only a complete cache when multiple scoped operations first see a local source.
+        with tempfile.TemporaryDirectory(prefix="branch-cache-", dir=self.cache_root) as directory:
+            candidate = Path(directory) / "repository.git"
+            self._git(("init", "--bare", str(candidate)), operation="initialize Git cache")
+            self._git(("--git-dir", str(candidate), "remote", "add", "origin", remote),
+                      operation="configure Git source", sensitive_values=(remote,))
+            try:
+                candidate.rename(mirror)
+            except OSError:
+                if not mirror.is_dir():
+                    raise
 
     def _ensure_mirror(
         self, remote: str, *, safe_remote: str, mirror: Path, allow_clone: bool = True,
@@ -269,6 +317,13 @@ class GitRepositorySourceProvider:
     def _run(self, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
         environment = dict(os.environ)
         environment.update(self.environment)
+        # A caller (including a Git hook) may carry repository-local settings.
+        # Every Git invocation here is bound to an explicit source or owned cache.
+        for name in (
+            "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_NAMESPACE",
+            "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        ):
+            environment.pop(name, None)
         environment["GIT_TERMINAL_PROMPT"] = "0"
         try:
             return subprocess.run(
