@@ -65,6 +65,7 @@ from fetchcore.retrieval.contracts import (
     SearchIntent,
     SearchRequirement,
     SearchResult,
+    require_snapshot_branch,
 )
 from fetchcore.retrieval.contracts import SearchScope as KnowledgeSearchScope
 from fetchcore.repository.indexing import (
@@ -1980,6 +1981,7 @@ class SolrBackend:
             scope.workspace
         )
         snapshot = store.load_snapshot(repository)
+        require_snapshot_branch(scope.branch, snapshot.branch)
         if scope.revision is not None and scope.revision != snapshot.revision:
             raise KnowledgeSearchError(
                 "requested revision does not match the active Solr snapshot",

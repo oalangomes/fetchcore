@@ -4,19 +4,26 @@ from __future__ import annotations
 
 from pathlib import Path
 from functools import cached_property
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import replace
 from urllib.parse import unquote, urlsplit
 
-from fetchcore.repository.git_source import GitRepositorySourceError, GitRepositorySourceProvider
+from fetchcore.repository.git_source import (
+    GitBranchRevisionChanged, GitBranchUnavailable, GitRepositorySourceError, GitRepositorySourceProvider,
+)
 from fetchcore.repository.registry import (
     RegisteredRepository,
     RepositoryRegistry,
     RepositoryRegistryError,
     local_source_path,
     normalize_source,
+    normalize_sync_branch,
     validate_reference,
 )
 from fetchcore.repository.sources import (
     LocalWorkspaceSourceProvider,
+    MaterializedRepository,
     RepositorySourceProvider,
     RepositorySourceRequest,
 )
@@ -82,8 +89,10 @@ class RepositoryApplicationService:
         source: str,
         *,
         provider: str | None = None,
+        branch: str | None = None,
     ) -> RegisteredRepository:
         provider, source = normalize_source(source, provider, self.allowed_roots)
+        sync_branch = None if branch is None else normalize_sync_branch(branch)
         self._records()  # Validate before creating even a writer lock.
         with self.registry.writer():
             records = self._records()
@@ -94,6 +103,11 @@ class RepositoryApplicationService:
                 )
                 if record.provider == provider and same_source:
                     self._require_materialization(record)
+                    if sync_branch is not None and sync_branch != record.sync_branch:
+                        with self._materialize_branch(record.source, sync_branch, repository=record.repository):
+                            updated = replace(record, sync_branch=sync_branch)
+                            self.registry.write(tuple(updated if entry == record else entry for entry in records))
+                            return updated
                     return record
             acquisition: RepositorySourceProvider = (
                 self.git if provider == "git" else LocalWorkspaceSourceProvider()
@@ -106,7 +120,12 @@ class RepositoryApplicationService:
                         "unsafe_source", "Unsafe Git cache target"
                     ) from exc
             try:
-                with acquisition.materialize(RepositorySourceRequest(source=source)) as snapshot:
+                materialization = (
+                    self._materialize_branch(source, sync_branch)
+                    if sync_branch is not None and provider == "git"
+                    else acquisition.materialize(RepositorySourceRequest(source=source))
+                )
+                with materialization as snapshot:
                     validate_reference(snapshot.repository)
                     record = RegisteredRepository(
                         repository=snapshot.repository,
@@ -121,7 +140,11 @@ class RepositoryApplicationService:
                         cache_path=str(self.git.cache_path_for(source))
                         if provider == "git"
                         else None,
+                        sync_branch=sync_branch,
                     )
+                    if sync_branch is not None and provider == "local-workspace":
+                        with self._materialize_branch(source, sync_branch, repository=record.repository):
+                            pass
             except RepositoryRegistryError:
                 raise
             except (ValueError, OSError) as exc:
@@ -136,6 +159,35 @@ class RepositoryApplicationService:
                 )
             self.registry.write((*records, record))
             return record
+
+    @contextmanager
+    def _materialize_branch(
+        self, source: str, branch: str, *, repository: str | None = None,
+        revision: str | None = None,
+    ) -> Iterator[MaterializedRepository]:
+        try:
+            with self.git.materialize(
+                RepositorySourceRequest(source=source, repository=repository, branch=branch, revision=revision),
+                follow_branch=True,
+            ) as snapshot:
+                yield snapshot
+        except GitBranchUnavailable as exc:
+            raise RepositoryRegistryError(
+                "branch_unavailable", "The authorized Git branch is absent or unavailable",
+            ) from exc
+        except GitBranchRevisionChanged as exc:
+            raise RepositoryRegistryError(
+                "branch_revision_changed", "The authorized branch no longer resolves to the requested revision",
+            ) from exc
+
+    def materialize_branch(
+        self, record: RegisteredRepository, *, revision: str | None = None,
+    ) -> AbstractContextManager[MaterializedRepository]:
+        if record.sync_branch is None:
+            raise RepositoryRegistryError("branch_not_authorized", "No sync branch is registered for this repository")
+        return self._materialize_branch(
+            record.source, record.sync_branch, repository=record.repository, revision=revision,
+        )
 
     def list(self) -> tuple[RegisteredRepository, ...]:
         return self._records()

@@ -226,8 +226,9 @@ fetchcore index --workspace . --repository owner/project bootstrap
 Solr commands retain their original JSON envelope and legacy initial/recovery
 rebuild behavior. OpenSearch legacy `bootstrap` validates its existing alias;
 its `sync` requires a compatible snapshot. Their environment variables still work. Explicit legacy
-`--workspace`, `--repository`, `--branch`, or `--revision` cannot be combined with
-a registered positional target. Legacy identity environment variables are ignored
+`--workspace` and `--repository` cannot be combined with a registered positional
+target. `--branch` and `--revision` are available for an authorized sync branch.
+Legacy identity environment variables are ignored
 when a positional target is supplied; the registry/provider binding supplies all
 identity information. No second repository catalog is introduced.
 
@@ -237,7 +238,7 @@ identity information. No second repository catalog is introduced.
 `RepositoryApplicationService.inspect()` → `RegisteredRepository.source_request()`
 → canonical provider → existing runtime. The CLI only routes and renders.
 
-Local workspaces re-observe branch/HEAD on every operation. Git registrations
+Without branch opt-in, local workspaces re-observe branch/HEAD on every operation. Git registrations
 remain pinned to the registered revision; they materialize a temporary worktree
 from the existing validated mirror with `refresh=False`, without fetch, clone,
 registry updates, or repair. Normal context cleanup removes that worktree, including
@@ -246,8 +247,8 @@ branch, revision and source reference are passed to the canonical indexer; the
 temporary directory is never used as repository identity.
 
 `plan` and `status` make no persistent backend or registry writes. Planning never
-calls sync, rebuild, snapshot updates, embeddings, or collection provisioning. Git
-temporary worktree bookkeeping is the only materialization exception. Planning
+calls sync, rebuild, snapshot updates, embeddings, or collection provisioning.
+An authorized branch refreshes only that ref in the owned Git cache. Planning
 uses the existing canonical scanner/delta preview and may read persisted documents.
 Plans do not reserve a revision or lock the backend. Serialize all writers sharing
 a collection: the existing Solr commit/rollback scope is collection-wide, including
@@ -263,6 +264,117 @@ can require a new publication. An incomplete scan reports `unsafe_snapshot` and
 sync refuses publication. An unbound requested revision leaves status unknown.
 Runtime readiness still checks service and snapshot compatibility separately from
 the workspace comparison in explicit index status.
+
+## Synchronize one authorized branch
+
+Authorize a branch once with `repo add --branch`. The source can be a registered
+local Git workspace or a Git remote. The option records one allowed sync branch;
+its historical registration revision remains visible separately. The existing
+index commands then fetch that exact branch into the owned cache and materialize
+an isolated checkout of its observed commit. The developer's checkout and dirty
+files stay intact. The commands use the registered identity, backend and
+operator configuration.
+
+```bash
+fetchcore repo --allowed-root /path/to/projects add /path/to/projects/widgets --branch knowledge --json
+# Use the identity returned by add.
+fetchcore index --config "$CONFIG" --allowed-root /path/to/projects --branch knowledge plan acme/widgets --json
+# Set SHA to result.target_revision from the plan.
+fetchcore index --config "$CONFIG" --allowed-root /path/to/projects --branch knowledge --revision "$SHA" sync acme/widgets --json
+fetchcore index --config "$CONFIG" --allowed-root /path/to/projects status acme/widgets --json
+```
+
+The plan reports `selected_ref` and `target_revision`. The optional SHA pin
+blocks sync with `branch_revision_changed` if the branch moved between plan
+and sync. Once acquired, the operation uses the pinned checkout throughout
+publication, even if the source ref advances meanwhile. A commit that cannot
+be proven to descend from the active revision requires an explicit rebuild,
+including a force-push to divergent or earlier history. A different branch
+requires a separate explicit rebuild decision. There is one active snapshot
+per repository in each configured backend resource.
+
+For `rebuild_required`, correct the diagnosed ownership or compatibility issue
+before running `index ... --revision "$SHA" rebuild acme/widgets` explicitly.
+SolrCloud needs an operator-provisioned alias before its first rebuild.
+Compatibility includes the indexing and projection fingerprints, vector
+deployment, serializer and dimensions. Incomplete source acquisition blocks
+publication. The scoped flow supports plan, status, sync and explicit rebuild.
+
+Read `published_revision` on a successful sync. When a new commit contributes
+no changed knowledge, `reason: revision_advanced` records a snapshot publication
+with zero canonical document mutations and zero new embeddings. SolrCloud can
+copy existing records into the staged generation for that publication. A second
+sync of the same commit and corpus returns `noop` without staging another
+generation. Source admission and safety checks can still run on revision-only
+updates. Writers retain the backend's existing publication and rollback
+controls. Standalone Solr scoped writes also reuse the local reconciliation lock.
+Serialize writers outside that lock that share the standalone collection.
+
+For registered CLI search and source, set `runtime.revision` in the serving
+YAML to the published SHA. `runtime.branch` can repeat the authorized branch
+for an explicit check. The CLI uses the cached commit without a network fetch.
+The published commit must remain available in the Git cache for this path.
+For `readiness` or a separately configured API/MCP process, set
+`runtime.workspace` to a clean, operator-owned checkout of that same SHA and
+set `runtime.repository`, `runtime.branch` and `runtime.revision`.
+The active snapshot must match the serving branch and revision. A separate
+checkout can be a manual clone of the source. Update its binding only after
+publication succeeds.
+
+```bash
+fetchcore readiness --config "$SERVING_CONFIG" --json
+fetchcore search 'target symbol' --repo acme/widgets --config "$SERVING_CONFIG" --allowed-root /path/to/projects --json
+fetchcore source "$SOURCE_REF" --repo acme/widgets --config "$SERVING_CONFIG" --allowed-root /path/to/projects --revision "$SHA" --checksum "$SOURCE_CHECKSUM" --json
+```
+
+Use the returned source reference, revision, and source checksum. A manually
+provisioned lexical Solr resource needs Git and FetchCore with neither Docker
+nor an embedding provider as a runtime dependency. The CLI is the trigger.
+If an operator invokes it externally, remove that invocation to stop the
+trigger. Serving startup performs no indexing. See [Developer Local](developer-local.md)
+for the installed runtime and [repository registry](repository-registry.md)
+for source authorization.
+
+### Branch sync audit
+
+Baseline `60daee9d847183d5d40e08b31830ddd87d5a14a1` already included the #41
+canonical delta, #37 document embedding reuse, and the Developer Local
+installation and serving gates from #209, #210, and #213.
+
+| Capability at baseline | Status | Scope of the change |
+| --- | --- | --- |
+| Registry and source authorization | IMPLEMENTED | Record one optional authorized sync branch. |
+| Branch selection | PARTIAL | Accept a selected branch instead of relying on registration-time observation. |
+| Immutable commit resolution | IMPLEMENTED | Resolve the exact refreshed ref once and allow a plan-to-sync SHA pin. |
+| Isolated materialization | IMPLEMENTED | Reuse detached checkout and cleanup for the refreshed branch. |
+| Incremental indexing | IMPLEMENTED | Keep the existing Git and canonical delta, including revision-only updates. |
+| Publication and readiness | IMPLEMENTED | Check branch compatibility before publication and in serving readiness. |
+| Writer serialization | IMPLEMENTED | Retain generation locks and reuse local reconciliation locking for scoped standalone writes. |
+| Local branch trigger | MISSING | Use the existing explicit CLI operations with branch authorization. |
+| Serving revision binding | PARTIAL | Bind serving to both the published commit and authorized branch. |
+
+The [SolrCloud lifecycle test](../../tests/integration/test_solrcloud_operational_lifecycle.py)
+contains the disposable branch fixture. Point `FETCHCORE_SOLR_CLOUD_LIFECYCLE_URL`
+at a test cluster with the FetchCore Projection v3 configset and run
+`pytest tests/integration/test_solrcloud_operational_lifecycle.py -k live_authorized_branch_sync -s`.
+It uses an instrumented provider, a source checkout on another branch with
+uncommitted changes, and an isolated writer. The case covers publication,
+serving and source provenance, provider failure, an incompatible deployment,
+a competing writer, a ref advance during sync, a revision-only publication
+and a true no-op.
+
+In the isolated SolrCloud run, `refs/heads/knowledge` published
+`0ba70ec624af6080c5daa4ee797753c1159c458e` → `a2e2a63e2900b17620050e81bbdfdb295d180fa7`
+→ `83321c485bb89b451df69962d866b68b079d5bb9`.
+
+| Sync | Files extracted | Document upserts / deletes | Embeddings generated / reused from cache | Git discovery / persistence / generation copy |
+| --- | ---: | ---: | ---: | ---: |
+| Source change | 1 | 1 / 0 | 1 / 0 | 16 / 306 / 118 ms |
+| Revision-only change | 0 | 0 / 0 | 0 / 0 | 24 / 191 / 166 ms |
+| Repeat | — | 0 / 0 | 0 / 0 | 15 / 0 / — ms |
+
+The provider was instrumented in process and made no HTTP requests. The stage
+timings describe this fixture, including SolrCloud staging work where applicable.
 
 `plan` modes are `initial`, `incremental`, `noop`, and `rebuild_required`. A full
 canonical **scan** may be necessary for document changes or unavailable Git history;

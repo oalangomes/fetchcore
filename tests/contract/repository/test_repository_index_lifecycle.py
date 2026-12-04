@@ -21,6 +21,7 @@ from fetchcore.application import indexing
 from fetchcore.application.repositories import RepositoryApplicationService
 from fetchcore.adapters.retrieval.solr.backend import SolrIndexStore
 from fetchcore.repository.git_source import GitRepositorySourceProvider
+from fetchcore.repository.indexing import RepositoryIndexer
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from memory_solr_transport import MemoryTransport
 from datetime import UTC
@@ -530,3 +531,119 @@ def test_index_artifacts_follow_real_cli_lifecycle(workspace, tmp_path, backend,
         for name, artifact in zip(names, artifacts):
             (destination / (name + '.json')).write_text(
                 json.dumps(artifact.to_mapping(), sort_keys=True, indent=2) + '\n')
+
+
+def test_authorized_branch_tracks_commits_with_a_dirty_unrelated_checkout(
+    workspace, tmp_path, backend, invoke, monkeypatch,
+):
+    reader_branch = git(workspace, "branch", "--show-current")
+    git(workspace, "branch", "knowledge")
+    registration = CliRunner().invoke(cli.main, [
+        "repo", "--cache-root", str(tmp_path / "cache"), "--allowed-root", str(tmp_path),
+        "add", str(workspace), "--branch", "refs/heads/knowledge", "--json",
+    ])
+    assert registration.exit_code == 0, registration.output
+    assert json.loads(registration.output)["result"]["sync_branch"] == "knowledge"
+    assert invoke("plan")["result"]["mode"] == "rebuild_required"
+    assert invoke("sync", success=False)["error"]["category"] == "rebuild_required"
+    assert not backend.post_calls
+    assert invoke("rebuild")["result"]["branch"] == "knowledge"
+
+    writer = tmp_path / "writer"
+    git(tmp_path, "clone", "-q", "-b", "knowledge", str(workspace), str(writer))
+    git(writer, "config", "user.name", "Writer")
+    git(writer, "config", "user.email", "writer@example.test")
+    (writer / "a.py").write_text("def first():\n    return 'committed branch value'\n")
+    revision = commit(writer, "knowledge delta")
+    git(writer, "push", "-q", "origin", "knowledge")
+    (workspace / "a.py").write_text("WORKSPACE ONLY\n")
+    (workspace / "local.txt").write_text("untracked")
+    dirty = git(workspace, "status", "--porcelain")
+    before = git(workspace, "worktree", "list", "--porcelain")
+    assert invoke("plan", extra=("--branch", reader_branch), success=False)["error"]["category"] == "branch_not_authorized"
+    assert invoke("plan")["result"]["target_revision"] == revision
+    sync = invoke("sync", extra=("--revision", revision))["result"]
+    assert sync["execution"]["snapshot"]["revision"] == revision
+    assert sync["execution"]["telemetry"]["backend_writes"] == 1
+    assert any("committed branch value" in item.get("content", "") for item in backend.documents.values())
+    assert all("WORKSPACE ONLY" not in item.get("content", "") for item in backend.documents.values())
+
+    git(writer, "commit", "-q", "--allow-empty", "-m", "revision without delta")
+    empty_revision = git(writer, "rev-parse", "HEAD")
+    git(writer, "push", "-q", "origin", "knowledge")
+    stale = invoke("sync", extra=("--revision", revision), success=False)
+    assert stale["error"]["category"] == "branch_revision_changed"
+    extracted = []
+    original = RepositoryIndexer._documents_for_source
+
+    def observe_extraction(self, source, **kwargs):
+        extracted.append(source.relative)
+        return original(self, source, **kwargs)
+
+    monkeypatch.setattr(RepositoryIndexer, "_documents_for_source", observe_extraction)
+    preview = invoke("plan")["result"]
+    assert preview["planned_mutations"]["upsert_documents"] == 0
+    sync = invoke("sync", extra=("--revision", empty_revision))["result"]
+    assert sync["mode"] == "incremental"
+    assert sync["execution"]["snapshot"]["revision"] == empty_revision
+    assert sync["execution"]["telemetry"]["backend_writes"] == 0
+    assert extracted == []
+
+    backend.post_calls.clear()
+    assert invoke("sync")["result"]["mode"] == "noop"
+    git(workspace, "branch", "-f", "knowledge", revision)
+    assert invoke("plan")["result"]["reason"] == "history_not_ancestor"
+    assert invoke("sync", success=False)["error"]["category"] == "rebuild_required"
+    git(workspace, "branch", "-f", "knowledge", empty_revision)
+    assert git(workspace, "branch", "--show-current") == reader_branch
+    assert git(workspace, "status", "--porcelain") == dirty
+    assert git(workspace, "worktree", "list", "--porcelain") == before
+    assert (workspace / "a.py").read_text() == "WORKSPACE ONLY\n"
+    assert not backend.post_calls
+    repos = RepositoryApplicationService(cache_root=tmp_path / "cache", allowed_roots=(tmp_path,))
+    repos.add(str(workspace), branch=reader_branch)
+    assert invoke("status")["result"]["reason"] == "snapshot_branch_mismatch"
+    assert invoke("sync", success=False)["error"]["category"] == "rebuild_required"
+    repos.add(str(workspace), branch="knowledge")
+    git(workspace, "branch", "-D", "knowledge")
+    git(workspace, "tag", "knowledge", empty_revision)
+    assert invoke("plan", success=False)["error"]["category"] == "branch_unavailable"
+    assert not backend.post_calls
+
+
+def test_branch_sync_refuses_incomplete_acquisition(workspace, tmp_path, backend, invoke):
+    policy = workspace / ".fetchcore" / "indexing.yaml"
+    policy.parent.mkdir()
+    policy.write_text("version: 1\nlimits:\n  max_files: 5\n")
+    commit(workspace, "bound the scan")
+    branch = git(workspace, "branch", "--show-current")
+    repositories = RepositoryApplicationService(cache_root=tmp_path / "cache", allowed_roots=(tmp_path,))
+    repositories.add(str(workspace), branch=branch)
+    revision = invoke("rebuild")["result"]["published_revision"]
+    for count in range(12):
+        (workspace / f"new_{count}.py").write_text(f"value = {count}\n")
+    commit(workspace, "exceed the acquisition budget")
+    backend.post_calls.clear()
+    assert invoke("plan")["result"]["reason"] == "unsafe_snapshot"
+    assert invoke("sync", success=False)["error"]["category"] == "unsafe_snapshot"
+    assert invoke("status")["result"]["indexed_revision"] == revision
+    assert not backend.post_calls
+
+
+def test_branch_refresh_leaves_other_cached_refs_unchanged(workspace, tmp_path):
+    branch = git(workspace, "branch", "--show-current")
+    git(workspace, "branch", "unselected")
+    repos = RepositoryApplicationService(cache_root=tmp_path / "cache", allowed_roots=(tmp_path,))
+    record = repos.add(str(workspace), provider="git")
+    mirror = Path(record.cache_path)
+    refs = git(mirror, "for-each-ref", "--format=%(refname) %(objectname)")
+    record = repos.add(str(workspace), provider="git", branch=branch)
+    (workspace / "new.py").write_text("value = 7\n")
+    target = commit(workspace, "new selected branch tip")
+    git(workspace, "branch", "-f", "unselected", target)
+    with repos.materialize_branch(record, revision=target) as snapshot:
+        assert snapshot.revision == target
+        assert git(snapshot.workspace, "rev-parse", "HEAD") == target
+        assert git(snapshot.workspace, "branch", "--show-current") == ""
+    assert git(mirror, "for-each-ref", "--format=%(refname) %(objectname)") == refs
+    assert git(workspace, "rev-parse", "refs/heads/unselected") == target

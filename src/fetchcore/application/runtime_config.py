@@ -215,6 +215,7 @@ class FetchCoreRuntimeConfig:
     revision: str | None = None
     knowledge_types: tuple[str, ...] = ()
     repository_paths: tuple[str, ...] = ()
+    branch: str | None = None
     sources: Mapping[str, RuntimeConfigValueSource] = field(
         default_factory=dict, compare=False, repr=False,
     )
@@ -226,6 +227,11 @@ class FetchCoreRuntimeConfig:
                 category="unsupported_backend",
             )
         validate_backend_settings(self.backend, self.backend_settings)
+        if self.branch is not None:
+            from fetchcore.repository.registry import normalize_sync_branch
+            if self.backend == "local-semantic":
+                raise ValueError("runtime.branch requires a persisted backend")
+            object.__setattr__(self, "branch", normalize_sync_branch(self.branch))
         OllamaRuntimeSettings.from_mapping(self.ollama.to_mapping())
         for gateway, settings in self.gateways.items():
             GatewayRuntimeSettings.from_mapping(gateway, settings.to_mapping())
@@ -448,7 +454,7 @@ def load_runtime_config(
         raise ValueError("unsupported runtime config version")
     runtime = _mapping(data.get("runtime", {}), "runtime")
     _fields(runtime, {
-        "backend", "workspace", "repository", "revision", "knowledge_types", "repository_paths"
+        "backend", "workspace", "repository", "revision", "branch", "knowledge_types", "repository_paths"
     }, "runtime")
     backend = _string(runtime.get("backend", "local-semantic"), "runtime.backend")
     if backend not in BUILTIN_BACKEND_IDS:
@@ -490,6 +496,8 @@ def load_runtime_config(
     workspace = Path(_string(runtime.get("workspace", os.getcwd()), "runtime.workspace")).expanduser()
     repository_raw = runtime.get("repository")
     repository = None if repository_raw is None else _string(repository_raw, "runtime.repository")
+    branch_raw = runtime.get("branch")
+    branch = None if branch_raw is None else _string(branch_raw, "runtime.branch")
     revision_raw = runtime.get("revision")
     revision = None if revision_raw is None else _string(revision_raw, "runtime.revision")
 
@@ -537,6 +545,7 @@ def load_runtime_config(
         workspace=workspace,
         repository=repository,
         revision=revision,
+        branch=branch,
         knowledge_types=string_tuple("knowledge_types"),
         repository_paths=string_tuple("repository_paths"),
         sources=sources,
@@ -561,6 +570,7 @@ def service_from_runtime_config(
         workspace=config.workspace,
         backend=config.backend,
         revision=config.revision,
+        branch=config.branch,
         settings=dict(config.backend_settings),
         retrieval=config.retrieval,
         knowledge_types=config.knowledge_types,

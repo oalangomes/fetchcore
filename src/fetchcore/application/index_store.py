@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from fetchcore.projection import corpus_checksum
+from fetchcore.repository.incremental import GitDeltaPlan, GitRepositoryChangeDetector
 from fetchcore.repository.indexing import (
     KnowledgeDocument,
     RepositoryIndexer,
@@ -66,6 +67,23 @@ class IndexSnapshot(Protocol):
 
     @property
     def status(self) -> str: ...
+
+
+def branch_sync_problem(
+    runtime: RepositoryIndexRuntimeView, snapshot: IndexSnapshot, discovery: GitDeltaPlan | None = None,
+) -> str | None:
+    """Require a scoped sync to keep branch identity and advance on proven Git history."""
+    if not getattr(runtime, "branch_scoped", False):
+        return None
+    if snapshot.branch != runtime.branch:
+        return "snapshot_branch_mismatch"
+    if discovery is None:
+        discovery = GitRepositoryChangeDetector().plan(
+            runtime.workspace, previous_revision=snapshot.revision, current_revision=runtime.revision,
+        )
+    if discovery.mode != "git-delta":
+        return discovery.reason or "branch_history_unverifiable"
+    return None
 
 
 def complete_corpus_observation(result: RepositoryIndexResult) -> bool:
