@@ -96,6 +96,7 @@ from fetchcore.retrieval.contracts import (
     SearchRequirement,
     SearchResult,
     SearchScope,
+    require_snapshot_branch,
 )
 
 
@@ -2476,6 +2477,7 @@ class QdrantVectorBackend:
                 category="snapshot_missing",
                 metadata={"repository": repository},
             )
+        require_snapshot_branch(scope.branch, snapshot.branch)
         if scope.revision is not None and scope.revision != snapshot.revision:
             raise KnowledgeSearchError(
                 "requested revision does not match the active Qdrant vector snapshot",

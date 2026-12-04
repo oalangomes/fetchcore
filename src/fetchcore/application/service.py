@@ -34,6 +34,7 @@ from fetchcore.retrieval.contracts import (
     SearchIntent,
     SearchMode,
     SearchScope,
+    require_snapshot_branch,
 )
 
 if TYPE_CHECKING:
@@ -101,6 +102,7 @@ class RepositoryBinding:
     retrieval: RetrievalConfig | None = None
     knowledge_types: tuple[str, ...] = ()
     repository_paths: tuple[str, ...] = ()
+    branch: str | None = None
 
     def __post_init__(self) -> None:
         if not self.repository.strip():
@@ -220,6 +222,7 @@ class RetrievalApplicationService:
         scope = SearchScope(
             workspace=binding.workspace,
             revision=binding.revision,
+            branch=binding.branch,
             repository=binding.repository,
             knowledge_types=knowledge_types,
             max_results=request.limit,
@@ -274,6 +277,7 @@ class RetrievalApplicationService:
         )
         store = self._navigation_store(binding) if self._navigation_store else self._default_navigation_store(binding)
         snapshot = store.load_snapshot(binding.repository)
+        require_snapshot_branch(binding.branch, getattr(snapshot, "branch", None))
         if getattr(snapshot, "indexing_fingerprint", None) != runtime.fingerprint:
             raise KnowledgeSearchError("graph knowledge indexing contract is incompatible",
                                        category="schema_mismatch")
@@ -400,6 +404,7 @@ class RetrievalApplicationService:
             )
             store = self._navigation_store(binding) if self._navigation_store else self._default_navigation_store(binding)
             snapshot = store.load_snapshot(binding.repository)
+            require_snapshot_branch(binding.branch, getattr(snapshot, "branch", None))
             observed_fingerprint = getattr(snapshot, "indexing_fingerprint", None)
             if observed_fingerprint != runtime.fingerprint:
                 raise KnowledgeSearchError(
@@ -642,9 +647,23 @@ class RetrievalApplicationService:
                 "source path is outside the authorized repository scope",
                 category="unauthorized_source",
             )
-        if binding.knowledge_types:
+        if binding.knowledge_types or binding.branch is not None:
             store = self._navigation_store(binding) if self._navigation_store else self._default_navigation_store(binding)
             snapshot = store.load_snapshot(repository)
+            if binding.branch is not None:
+                require_snapshot_branch(binding.branch, getattr(snapshot, "branch", None))
+                if binding.revision is not None and binding.revision != snapshot.revision:
+                    raise KnowledgeSearchError("source binding is stale", category="snapshot_revision_mismatch")
+                with LocalWorkspaceSourceProvider().materialize(
+                    RepositorySourceRequest(binding.workspace, repository=repository)
+                ) as source:
+                    if source.revision != snapshot.revision:
+                        raise KnowledgeSearchError(
+                            "source workspace does not match the authorized branch snapshot",
+                            category="source_revision_mismatch",
+                        )
+                binding = replace(binding, revision=snapshot.revision)
+        if binding.knowledge_types:
             if not isinstance(getattr(snapshot, "structural_coverage", None), str):
                 raise KnowledgeSearchError(
                     "source authorization requires a compatible structural projection",
@@ -661,7 +680,8 @@ class RetrievalApplicationService:
                 )
             current = store.load_snapshot(repository)
             if (current.revision != snapshot.revision
-                    or current.corpus_checksum != snapshot.corpus_checksum):
+                    or current.corpus_checksum != snapshot.corpus_checksum
+                    or (binding.branch is not None and current.branch != snapshot.branch)):
                 raise KnowledgeSearchError(
                     "source authorization snapshot changed during lookup",
                     category="snapshot_revision_mismatch",

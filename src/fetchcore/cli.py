@@ -136,12 +136,21 @@ def repo_group(ctx: click.Context, cache_root: Path | None, allowed_root: tuple[
 @click.argument("source")
 @click.option("--provider", type=click.Choice(("local-workspace", "git")),
               help="Defaults to local-workspace for paths, git for URLs/SSH remotes.")
+@click.option("--branch", help="Authorize one exact Git branch for committed-only indexing.")
 @click.option("--json", "as_json", is_flag=True, help="Emit deterministic JSON.")
 @click.pass_obj
 def repo_add(service: RepositoryApplicationService, source: str,
-             provider: str | None, as_json: bool) -> None:
-    """Materialize and register SOURCE; an existing source is never refreshed."""
-    _run_repo_operation("add", as_json, lambda: service.present(service.add(source, provider=provider)))
+             provider: str | None, branch: str | None, as_json: bool) -> None:
+    """Register SOURCE and optionally authorize a Git branch."""
+    def add() -> dict[str, object]:
+        repository = (
+            service.add(source, provider=provider, branch=branch)
+            if branch is not None
+            else service.add(source, provider=provider)
+        )
+        return service.present(repository)
+
+    _run_repo_operation("add", as_json, add)
 
 
 @repo_group.command("list")
@@ -764,7 +773,7 @@ def _dispatch_index(ctx: click.Context, operation: str, reference: str | None,
     options = parent.obj
     if reference is not None:
         def execute() -> dict[str, object]:
-            for name in ("workspace", "repository", "branch", "revision"):
+            for name in ("workspace", "repository"):
                 if parent.get_parameter_source(name) == click.core.ParameterSource.COMMANDLINE:
                     raise RepositoryRegistryError(
                         "invalid_repository_reference",
@@ -799,7 +808,11 @@ def _dispatch_index(ctx: click.Context, operation: str, reference: str | None,
                     providers=providers,
                     reconciliation=runtime.reconciliation,
                 )
-                return service.run(operation, reference)
+                selection = {
+                    name: options[name] for name in ("branch", "revision")
+                    if parent.get_parameter_source(name) == click.core.ParameterSource.COMMANDLINE
+                }
+                return service.run(operation, reference, **selection)
             except RepositoryRegistryError:
                 raise
             except (KnowledgeSearchError, RepositoryIndexPolicyError, OSError, ValueError) as exc:

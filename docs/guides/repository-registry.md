@@ -72,7 +72,7 @@ returns. The registry retains the mirror `cache_path`, source and observed
 branch/revision; `workspace` is `null`, never a dead temporary path. Mirror origin
 must match the requested source before fetching an existing cache.
 
-Repeated `add` of the same source returns the original registration without Git,
+Repeated `add` of the same source without a branch option returns the original registration without Git,
 refresh, revision changes, or duplicate records. Git spellings sharing the
 provider's existing mirror key (for example a trailing `.git`) reuse that entry.
 There is no implicit repair or refresh. `inspect` and repeated `add` fail when
@@ -80,6 +80,13 @@ the registered workspace/mirror is missing. `list` still exposes the registratio
 with `materialization_state: "absent"`. Read operations do not run Git, rescan,
 clone, or index. `present` means the directory exists, not that its content still
 matches the recorded revision.
+
+Use `repo add SOURCE --branch NAME` to authorize an exact branch for
+[committed-only synchronization](repository-indexing.md#synchronize-one-authorized-branch).
+This explicit opt-in works with local Git workspaces and Git origins. Branch
+names and exact `refs/heads/` spellings are supported. A different authorized
+branch requires another explicit registration with that option and a separate
+rebuild decision for any existing snapshot.
 
 SDK consumers can use
 `fetchcore.application.repositories.RepositoryApplicationService.inspect()` to
@@ -98,6 +105,7 @@ JSON keys and list ordering are deterministic. Records expose:
 
 - `repository`, `provider`, `source`, `source_ref`;
 - `branch`, `revision` (registration observations);
+- `sync_branch` (present for an explicit branch sync authorization);
 - `workspace`, `cache_path` (intended absolute local location contracts);
 - `registration_status: "registered"`, `materialization_state: "present" | "absent"`.
 

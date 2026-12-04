@@ -97,6 +97,7 @@ from fetchcore.retrieval.contracts import (
     SearchIntent,
     SearchRequirement,
     SearchResult,
+    require_snapshot_branch,
 )
 from fetchcore.retrieval.contracts import SearchScope as KnowledgeSearchScope
 
@@ -1429,6 +1430,7 @@ class OpenSearchBackend:
             scope.workspace
         )
         snapshot = store.load_snapshot(repository)
+        require_snapshot_branch(scope.branch, snapshot.branch)
         if scope.revision is not None and scope.revision != snapshot.revision:
             raise KnowledgeSearchError(
                 "requested revision does not match the active OpenSearch snapshot",

@@ -166,6 +166,8 @@ class RuntimeInspectionService:
             runtime["repository"] = self.config.repository
         if self.config.revision is not None:
             runtime["revision"] = self.config.revision
+        if self.config.branch is not None:
+            runtime["branch"] = self.config.branch
         values: dict[str, object] = {
             "version": RUNTIME_CONFIG_VERSION,
             "runtime": runtime,

@@ -266,6 +266,7 @@ def targeted_incremental_sync(
             cause=exc,
         )
 
+    duration_ms = max(0, round((store.timer() - started) * 1_000))
     return SolrIndexSyncResult(
         mode="incremental",
         snapshot=expected_snapshot,
@@ -273,7 +274,10 @@ def targeted_incremental_sync(
         updated=len(changes.updated),
         deleted=len(changes.removed),
         unchanged=len(changes.unchanged),
-        duration_ms=max(0, round((store.timer() - started) * 1_000)),
+        duration_ms=duration_ms,
+        telemetry=IndexSyncTelemetry(
+            duration_ms=duration_ms, backend_writes=len(upserts), backend_deletes=len(changes.removed),
+        ),
     )
 
 

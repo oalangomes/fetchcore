@@ -8,7 +8,7 @@ from pathlib import Path
 from collections.abc import Iterator
 from urllib.parse import unquote
 
-from fetchcore.repository.registry import RegisteredRepository, RepositoryRegistryError
+from fetchcore.repository.registry import RegisteredRepository, RepositoryRegistryError, validate_sync_revision
 from fetchcore.repository.sources import (
     LocalWorkspaceSourceProvider,
     MaterializedRepository,
@@ -76,6 +76,7 @@ class RepositoryRetrievalApplicationService:
         registered = self._resolve_repository(request.repository)
         needs_workspace = (
             registered.provider == "local-workspace"
+            or registered.sync_branch is not None
             or self._runtime.backend == "local-semantic"
         )
         with self._retrieval_service(registered, materialize=needs_workspace) as service:
@@ -175,11 +176,37 @@ class RepositoryRetrievalApplicationService:
         expected_revision: str | None = None,
     ) -> Iterator[RetrievalApplicationService]:
         with ExitStack() as stack:
+            branch = self._runtime.branch
+            context: AbstractContextManager[MaterializedRepository] | None
+            if registered.sync_branch is not None:
+                if self._runtime.backend == "local-semantic":
+                    raise KnowledgeSearchError(
+                        "Branch-scoped serving requires a persisted backend", category="unsupported_capability",
+                    )
+                if branch is not None and branch != registered.sync_branch:
+                    raise KnowledgeSearchError(
+                        "runtime branch conflicts with the authorized branch",
+                        category="branch_not_authorized",
+                    )
+                branch = registered.sync_branch
+                revision_pin = self._runtime.revision or expected_revision
+                if revision_pin is None:
+                    raise KnowledgeSearchError(
+                        "Set runtime.revision to the published commit for branch-scoped serving",
+                        category="snapshot_revision_required",
+                    )
+                validate_sync_revision(revision_pin)
+                request = RepositorySourceRequest(
+                    source=registered.source, repository=registered.repository,
+                    branch=branch, revision=revision_pin,
+                )
+                context = self._repositories.git.materialize(request, refresh=False)
+            else:
+                context = self._materialization(registered) if materialize else None
             if materialize:
                 try:
-                    source = stack.enter_context(
-                        self._materialization(registered)
-                    )
+                    assert context is not None
+                    source = stack.enter_context(context)
                 except (OSError, ValueError) as exc:
                     raise RepositoryRegistryError(
                         "materialization_failure",
@@ -212,6 +239,7 @@ class RepositoryRetrievalApplicationService:
                 workspace=workspace,
                 repository=registered.repository,
                 revision=revision,
+                branch=branch,
             )
             yield service_from_runtime_config(
                 runtime,

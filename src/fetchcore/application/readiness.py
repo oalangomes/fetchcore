@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal, TYPE_CHECKING, cast
 
-from fetchcore.retrieval.contracts import KnowledgeSearchError
+from fetchcore.retrieval.contracts import KnowledgeSearchError, require_snapshot_branch
 from fetchcore.retrieval.config import EmbeddingConfig
 
 if TYPE_CHECKING:
@@ -254,6 +254,9 @@ def inspect_readiness(inspector: RuntimeInspectionService) -> ReadinessReport:
                 category="repository_binding_mismatch",
             )
         indexed_revision = snapshot.revision
+        if config.branch is not None:
+            observations["branch"] = {"requested": config.branch, "indexed": snapshot.branch}
+            require_snapshot_branch(config.branch, snapshot.branch)
         fingerprints["projection"] = snapshot.projection_fingerprint
         fingerprints["embedding_serializer"] = snapshot.embedding_serializer_fingerprint if hasattr(
             snapshot, "embedding_serializer_fingerprint"
@@ -399,7 +402,7 @@ def inspect_readiness(inspector: RuntimeInspectionService) -> ReadinessReport:
         if category in {"snapshot_missing", "index_missing"}:
             checks["snapshot"] = ReadinessFact("absent", "snapshot_missing")
             checks["currentness"] = ReadinessFact("absent", "snapshot_missing")
-        elif category in {"schema_mismatch", "index_stale", "response_parsing_failure"}:
+        elif category in {"schema_mismatch", "index_stale", "response_parsing_failure", "snapshot_branch_mismatch"}:
             checks["snapshot"] = ReadinessFact("incompatible", category)
         elif checks["snapshot"].state == "unknown":
             checks["snapshot"] = failure
