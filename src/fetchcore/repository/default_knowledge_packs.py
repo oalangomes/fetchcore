@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from fetchcore.repository.knowledge_pack import RepositoryKnowledgePack
+from pathlib import Path
+
+from fetchcore.repository.extractors.frameworks.fastapi import FastApiKnowledgePack
 from fetchcore.repository.extractors.frameworks.sap_commerce.pack import SapCommerceKnowledgePack
+from fetchcore.repository.knowledge_pack import RepositoryKnowledgePack
 
 
-def default_repository_knowledge_packs() -> tuple[RepositoryKnowledgePack, ...]:
+def default_repository_knowledge_packs(workspace: Path) -> tuple[RepositoryKnowledgePack, ...]:
     """Return built-in packs without coupling RepositoryIndexer to any domain."""
 
-    return (SapCommerceKnowledgePack(),)
+    fastapi = FastApiKnowledgePack.detect(workspace)
+    return (SapCommerceKnowledgePack(),) if fastapi is None else (SapCommerceKnowledgePack(), fastapi)

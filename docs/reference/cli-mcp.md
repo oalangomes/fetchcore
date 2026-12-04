@@ -20,6 +20,7 @@
 | `fetchcore index graph-rebuild <repo>` | Explicitly build and activate a full graph generation for the current knowledge snapshot. |
 | `fetchcore index graph-status <repo>` | Inspect graph readiness and retained generations without mutation. |
 | `fetchcore navigate-graph <canonical-symbol-id> --repo <repo>` | Compose a bounded map of resolved relations and evidence, up to three hops. |
+| `fetchcore navigate-graph --repo <repo> --method POST --route-path <path>` | Start a bounded map from an exact registered HTTP route. |
 | `fetchcore index bootstrap` | Validate the Solr schema contract. |
 | `fetchcore index status` | Report snapshot compatibility and repository freshness. |
 | `fetchcore index dry-run` | Preview indexing changes without persistent writes. |
@@ -180,6 +181,16 @@ fetchcore navigate-graph 'symbol:v1:sha256:<64-hex-digits>' --repo owner/repo \
   --revision <indexed-revision> --relation-type calls --depth 3 \
   --max-nodes 30 --max-edges 60 --max-paths 60 --expansion-budget 30 --json
 ```
+
+For a registered HTTP route, supply `--method` and `--route-path` without a
+symbol seed. Optional `--application` (for example `backend/main.py:app`)
+and `--route-source-ref` qualify the selection. The SDK accepts
+`NavigateGraphRequest(route=RouteSelector(method, path, application, source_ref), ...)`.
+MCP and the local Search Lab endpoint `POST /api/graph` accept a nested
+`route` object with those same four fields and the existing graph budgets.
+An exact path matches its declaration, including parameters and trailing
+slash. A collision is reported as `ambiguous_source`. An exhausted lookup
+budget returns a partial response without a selected seed.
 
 The map is source-derived static evidence. A call edge does not prove runtime
 execution or a complete business flow. The extractor currently supplies

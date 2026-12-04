@@ -234,3 +234,53 @@ def test_sdk_cli_mcp_return_the_same_bounded_map(
     assert command.exit_code == 0, command.output
     import json
     assert json.loads(command.output)["result"] == sdk
+
+
+def test_exact_route_lookup_respects_application_source_and_budget(tmp_path: Path) -> None:
+    from fetchcore.application.graph_navigation import RouteSelector
+    from fetchcore.repository.route_entities import registered_routes
+
+    (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["fastapi"]')
+    for name in ("one", "two"):
+        (tmp_path / f"{name}.py").write_text(
+            'from fastapi import FastAPI\napp = FastAPI()\n'
+            '@app.get("/Items/")\ndef read_items():\n    pass\n'
+            '@app.post("/Else")\ndef create_item():\n    pass\n',
+        )
+    runtime = prepare_repository_index_runtime(
+        tmp_path, repository="owner/routes", branch=None, revision="fixture",
+    )
+    documents = tuple(
+        document for document in runtime.indexer.index(tmp_path).documents
+        if registered_routes(document)
+    )
+
+    class RouteStore:
+        def lookup_route_documents(self, repository, revision, *, limit, **kwargs):
+            assert repository == "owner/routes" and revision == "fixture"
+            return StructuralDocumentPage(documents[:limit], len(documents) > limit)
+
+    binding = RepositoryBinding(runtime.repository, tmp_path, "solr")
+    lookup = RetrievalApplicationService._graph_route_seed
+    store = RouteStore()
+    with pytest.raises(KnowledgeSearchError) as collision:
+        lookup(store, binding, "fixture", RouteSelector("get", "/Items/"),
+               limit=100, timeout_seconds=1)
+    assert collision.value.category == "ambiguous_source"
+    by_app = lookup(
+        store, binding, "fixture", RouteSelector("GET", "/Items/", application="one.py:app"),
+        limit=100, timeout_seconds=1,
+    )
+    by_source = lookup(store, binding, "fixture", RouteSelector(
+        "GET", "/Items/", source_ref="repository://owner/routes/one.py",
+    ), limit=100, timeout_seconds=1)
+    assert by_app == by_source
+    for selector in (RouteSelector("GET", "/items/"), RouteSelector("POST", "/Items/")):
+        with pytest.raises(KnowledgeSearchError) as absent:
+            lookup(store, binding, "fixture", selector, limit=100, timeout_seconds=1)
+        assert absent.value.category == "source_missing"
+    assert lookup(store, binding, "fixture", RouteSelector(
+        "GET", "/Items/", application="one.py:app",
+    ), limit=1, timeout_seconds=1) is None
+    assert lookup(store, replace(binding, repository_paths=("one.py",)), "fixture",
+                  RouteSelector("GET", "/Items/"), limit=100, timeout_seconds=1) == by_app

@@ -1,0 +1,8 @@
+version: 1
+selection:
+  replace_default_includes: true
+  include:
+    - backend/open_webui/*.py
+    - backend/open_webui/**/*.py
+    - pyproject.toml
+    - src/lib/components/notes/NoteEditor.svelte

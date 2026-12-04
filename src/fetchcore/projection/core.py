@@ -16,6 +16,7 @@ from fetchcore.knowledge.evidence import KnowledgeEvidence
 from fetchcore.repository.api_contracts import ApiEvidenceV1
 from fetchcore.repository.indexing import KnowledgeDocument, KnowledgeProvenance
 from fetchcore.repository.lexical import supports_lexical_analysis
+from fetchcore.repository.route_entities import registered_routes
 
 
 class ProjectionError(ValueError):
@@ -278,6 +279,7 @@ def _route_channel_values(
     document: KnowledgeDocument,
 ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
     routes = document.evidence.behavior.routes
+    executable_routes = registered_routes(document)
     api_routes: list[ApiEvidenceV1] = []
     for envelope in document.evidence.semantic:
         if envelope.namespace != "api_contract" or envelope.kind not in {
@@ -296,12 +298,14 @@ def _route_channel_values(
             (
                 *(route.http_method for route in routes if route.http_method is not None),
                 *(route.method for route in api_routes if route.method is not None),
+                *(route.method for route in executable_routes),
             )
         ),
         _casefold_identifiers(
             (
                 *(route.path for route in routes),
                 *(route.route for route in api_routes if route.route is not None),
+                *(route.path for route in executable_routes),
             )
         ),
         _casefold_identifiers(

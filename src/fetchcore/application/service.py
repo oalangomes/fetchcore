@@ -19,10 +19,14 @@ from .navigation import (
     navigation_result, validate_navigation_request,
 )
 from .graph_navigation import (
-    GraphNavigationResult, NavigateGraphRequest, compose_graph_map, walk_graph,
+    GRAPH_RELATION_TYPES, GraphNavigationResult, GraphWalk, NavigateGraphRequest,
+    RouteLookupStore, RouteSelector, _path_allowed, compose_graph_map, walk_graph,
 )
 from fetchcore.repository.navigation import NavigationDirection, RelatedEvidence, StructuralNavigationError, SymbolDefinition
 from fetchcore.repository.indexing import KnowledgeDocument
+from fetchcore.repository.route_entities import RegisteredRoute, registered_routes
+from fetchcore.repository.table_entities import mapped_tables
+from fetchcore.knowledge.graph_projection import ROUTE_GRAPH_PROJECTION_VERSION
 from fetchcore.repository.structure_lookup import structural_coverage_from_summary
 from fetchcore.knowledge.structure import StructuralCapability, StructuralCoverage
 from fetchcore.application.index_store import OperationalIndexStore
@@ -269,7 +273,7 @@ class RetrievalApplicationService:
         if binding.backend != "solr":
             raise KnowledgeSearchError("graph capability is unavailable for this backend",
                                        category="unsupported_capability")
-        if set(request.relation_types) - RELATION_CAPABILITIES.keys():
+        if set(request.relation_types) - (RELATION_CAPABILITIES.keys() | GRAPH_RELATION_TYPES):
             raise KnowledgeSearchError("graph relation type is unsupported",
                                        category="unsupported_capability")
         runtime = prepare_repository_index_runtime(
@@ -289,23 +293,27 @@ class RetrievalApplicationService:
         if not isinstance(summary, str):
             raise KnowledgeSearchError("graph requires structural coverage metadata",
                                        category="schema_mismatch")
-        seed_result = self.find_symbol(FindSymbolRequest(
-            request.seed, repository=binding.repository, revision=snapshot.revision,
-            limit=2,
-        ))
-        if not seed_result.results:
-            raise KnowledgeSearchError("graph seed is absent from the selected snapshot",
-                                       category="source_missing")
-        if len(seed_result.results) != 1:
-            raise KnowledgeSearchError("graph seed is ambiguous in the selected snapshot",
-                                       category="ambiguous_source")
-        seed = seed_result.results[0]
-        assert isinstance(seed, SymbolDefinition)
+        seed_id = request.seed
+        seed_document_id = ""
+        if request.route is None:
+            seed_result = self.find_symbol(FindSymbolRequest(
+                request.seed, repository=binding.repository, revision=snapshot.revision, limit=2,
+            ))
+            if not seed_result.results:
+                raise KnowledgeSearchError("graph seed is absent from the selected snapshot",
+                                           category="source_missing")
+            if len(seed_result.results) != 1:
+                raise KnowledgeSearchError("graph seed is ambiguous in the selected snapshot",
+                                           category="ambiguous_source")
+            seed = seed_result.results[0]
+            assert isinstance(seed, SymbolDefinition)
+            seed_document_id = seed.document_id
         remaining()
         publisher = (self._graph_publication(binding) if self._graph_publication
                      else self._default_graph_publication(binding))
         capabilities: tuple[StructuralCapability, ...] = tuple(dict.fromkeys(
             RELATION_CAPABILITIES[kind] for kind in request.relation_types
+            if kind in RELATION_CAPABILITIES
         )) if request.relation_types else (
             "calls_observed", "references_observed", "tests_observed",
             "imports", "inheritance", "cross_file_resolution",
@@ -314,14 +322,32 @@ class RetrievalApplicationService:
                          for capability in capabilities)
         with publisher.read_active(binding.repository, snapshot.revision,
                                    cast(SolrIndexSnapshot, snapshot)) as session:
+            if request.route is not None:
+                if session.manifest.projection_version != ROUTE_GRAPH_PROJECTION_VERSION:
+                    raise KnowledgeSearchError("registered route navigation is unavailable",
+                                               category="unsupported_capability")
+                match = self._graph_route_seed(
+                    store, binding, snapshot.revision, request.route,
+                    limit=request.expansion_budget, timeout_seconds=remaining(),
+                )
+                if match is None:
+                    walk = GraphWalk((), (), (), ("route_lookup_budget_reached",), 0, 0, 0, 1, None)
+                    return compose_graph_map(
+                        request, walk, (), repository=binding.repository,
+                        revision=snapshot.revision, generation=session.manifest.generation,
+                        coverage=coverage,
+                    )
+                seed_id, seed_document_id = match
             traversal_request = replace(request, timeout_seconds=remaining())
             walk = walk_graph(
                 session.store, session.graph_collection, binding.repository,
                 snapshot.revision, session.manifest.generation, traversal_request,
-                allowed_paths=binding.repository_paths,
+                allowed_paths=binding.repository_paths, seed_identity=seed_id,
             )
+            if request.route is not None:
+                walk = replace(walk, backend_queries=walk.backend_queries + 1)
             remaining()
-            identifiers = tuple(sorted({seed.document_id} | {
+            identifiers = tuple(sorted({seed_document_id} | {
                 document_id for edge in walk.edges
                 for document_id in (edge.source_document_id, edge.target_document_id)
             }))
@@ -335,6 +361,33 @@ class RetrievalApplicationService:
             if set(identifiers) != hydrated.keys():
                 raise KnowledgeSearchError("graph canonical hydration is incomplete",
                                            category="snapshot_revision_mismatch")
+            visited = set(walk.node_ids)
+            try:
+                proof_ids = {
+                    route.registration_document_id
+                    for document in hydrated.values() for route in registered_routes(document)
+                    if route.identity(binding.repository) in visited
+                } | {
+                    table.base_document_id
+                    for document in hydrated.values() for table in mapped_tables(document)
+                    if table.identity(binding.repository) in visited
+                }
+                proof_ids -= hydrated.keys()
+            except ValueError as exc:
+                raise KnowledgeSearchError("graph route proof is incompatible",
+                                           category="schema_mismatch") from exc
+            if len(proof_ids) > request.max_edges:
+                raise KnowledgeSearchError("graph route proof exceeds hydration budget",
+                                           category="output_budget_exceeded")
+            remaining()
+            if proof_ids:
+                for document in store.load_structural_targets(
+                    binding.repository, snapshot.revision, tuple(sorted(proof_ids)),
+                ):
+                    hydrated[document.id] = _at_snapshot_revision(document, snapshot.revision)
+                if not proof_ids <= hydrated.keys():
+                    raise KnowledgeSearchError("graph route proof is absent",
+                                               category="snapshot_revision_mismatch")
             if binding.knowledge_types and any(
                 doc.knowledge_type not in binding.knowledge_types for doc in hydrated.values()
             ):
@@ -350,7 +403,7 @@ class RetrievalApplicationService:
             result = compose_graph_map(
                 request, walk, tuple(hydrated.values()), repository=binding.repository,
                 revision=snapshot.revision, generation=session.manifest.generation,
-                coverage=coverage,
+                coverage=coverage, seed_identity=seed_id,
             )
             remaining()
             current = store.load_snapshot(binding.repository)
@@ -362,6 +415,69 @@ class RetrievalApplicationService:
                                            category="snapshot_revision_mismatch")
         remaining()
         return result
+
+    @staticmethod
+    def _graph_route_seed(
+        store: OperationalIndexStore, binding: RepositoryBinding, revision: str,
+        selector: RouteSelector, *, limit: int, timeout_seconds: float,
+    ) -> tuple[str, str] | None:
+        if not callable(getattr(store, "lookup_route_documents", None)):
+            raise KnowledgeSearchError("registered route lookup is unavailable",
+                                       category="unsupported_capability")
+        page = cast(RouteLookupStore, store).lookup_route_documents(
+            binding.repository, revision, method=selector.method, path=selector.path,
+            source_ref=selector.source_ref, paths=binding.repository_paths,
+            knowledge_types=binding.knowledge_types, limit=limit, timeout_seconds=timeout_seconds,
+        )
+        candidates: list[tuple[KnowledgeDocument, RegisteredRoute]] = []
+        try:
+            for document in page.documents:
+                if document.repository != binding.repository:
+                    raise KnowledgeSearchError("route lookup escaped repository binding",
+                                               category="schema_mismatch")
+                if not _path_allowed(document.path, binding.repository, binding.repository_paths):
+                    continue
+                if binding.knowledge_types and document.knowledge_type not in binding.knowledge_types:
+                    continue
+                for route in registered_routes(document):
+                    if selector.matches(route, document) and _path_allowed(
+                        route.registration_source_ref, binding.repository, binding.repository_paths,
+                    ):
+                        candidates.append((document, route))
+        except KnowledgeSearchError:
+            raise
+        except ValueError as exc:
+            raise KnowledgeSearchError("registered route evidence is incompatible",
+                                       category="schema_mismatch") from exc
+        if binding.knowledge_types:
+            proof_ids = tuple(sorted({route.registration_document_id for _, route in candidates}))
+            if len(proof_ids) > limit:
+                return None
+            proofs = {item.id: item for item in store.load_structural_targets(
+                binding.repository, revision, proof_ids,
+            )}
+            if set(proof_ids) != proofs.keys() or any(
+                not route.registration_matches(proofs[route.registration_document_id])
+                for _, route in candidates
+            ):
+                raise KnowledgeSearchError("route registration proof is inconsistent",
+                                           category="schema_mismatch")
+            candidates = [
+                (document, route) for document, route in candidates
+                if proofs[route.registration_document_id].knowledge_type in binding.knowledge_types
+            ]
+        matches = {
+            route.identity(binding.repository): document.id for document, route in candidates
+        }
+        if len(matches) > 1 or any(route.resolution == "ambiguous" for _, route in candidates):
+            raise KnowledgeSearchError("route selector matches more than one identity",
+                                       category="ambiguous_source")
+        if page.has_more:
+            return None
+        if not matches:
+            raise KnowledgeSearchError("registered route is absent from this scope",
+                                       category="source_missing")
+        return next(iter(matches.items()))
 
     @staticmethod
     def _default_graph_publication(binding: RepositoryBinding) -> GraphPublicationService:

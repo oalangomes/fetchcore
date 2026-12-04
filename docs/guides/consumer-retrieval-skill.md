@@ -1,6 +1,6 @@
 # Consumer retrieval skill
 
-The canonical [FetchCore retrieval skill](../../skills/fetchcore-retrieval/SKILL.md) guides consumers of an existing FetchCore MCP connection. It is policy version **1.0.0**, not a FetchCore retrieval mode or an enforced call/token quota. It does not configure the MCP server, install a backend, index a repository or grant authority to act. Use the [MCP guide](mcp.md) to configure a repository binding separately.
+The canonical [FetchCore retrieval skill](../../skills/fetchcore-retrieval/SKILL.md) guides consumers of an existing FetchCore MCP connection. It is policy version **1.1.0**, not a FetchCore retrieval mode or an enforced call/token quota. It does not configure the MCP server, install a backend, index a repository or grant authority to act. Use the [MCP guide](mcp.md) to configure a repository binding separately.
 
 The repository keeps one policy directory, `skills/fetchcore-retrieval/`. Its `SKILL.md`, `references/mcp-contract.md` and `references/examples.md` are fingerprinted by `POLICY.sha256`. From that directory, run `sha256sum -c POLICY.sha256`; compute the aggregate policy fingerprint with `sha256sum POLICY.sha256`. The manifest lists relative paths, so the aggregate stays stable when the same directory is installed elsewhere. Update the version and regenerate the manifest when canonical instructions or references change. Record both version and aggregate fingerprint in consumer validation reports.
 
