@@ -243,7 +243,7 @@ in the [corpus integrity contract](../architecture/semantic-corpus-integrity.md)
 
 | Adjudicated evidence | Master | Candidate |
 | --- | ---: | ---: |
-| Open WebUI M1/M2 required links | 4/4 | 4/4 in the canonical graph comparison |
+| Open WebUI M1/M2 required links | 4/4 | 4/4 in isolated SolrCloud |
 | Private corpus, fixed direct-call sample | 12/12 | 12/12 |
 | Private corpus, fixed member-call sample | 0/12 | 12/12 |
 | Private corpus, route through logical collection | 0/4 | 3/4, including 3/3 supported links |
@@ -258,13 +258,56 @@ These adjudicated counts describe the selected cases. They do not estimate
 precision across the entire graph. Private cases, source revisions, and raw
 results remain in the operator's local audit directory.
 
+### Observed cost and parity
+
+| Corpus | Admitted documents | Canonical acquisition, master → candidate | Serialized graph, master → candidate |
+| --- | ---: | ---: | ---: |
+| Open WebUI | 1,911 | 7.64 s → 7.12 s | 1.20 MB → 1.20 MB |
+| Private corpus | 9,002 | 14.01 s → 40.20 s | 1.21 MB → 1.62 MB |
+| Spring PetClinic, native pipeline | 237 | 0.89 s → 1.17 s | 522 B → 522 B |
+
+These are individual local acquisition runs with shared host activity. The
+optional compiler process reached 514 MiB peak RSS in the private corpus
+run. It was disabled for the public native comparisons, where the corpus
+digest and indexing fingerprint matched the master. The Java probe adds the
+adjudicated proof separately from the native comparison. For a two-source
+target-rename fixture, five acquisition replays had medians of 13 ms on
+master and 421 ms with the producer. The optional compiler runs in each
+replay. The live test confirms equivalence of the committed incremental
+digest and a fresh rebuild.
+
+The isolated Open WebUI comparison preserved the notes map, three reserved
+routes, update observations, and SDK/CLI/MCP/HTTP parity. The main response
+was 19,246 bytes in both variants. The private candidate also returned equal
+maps at all four entry points. Its three calls were 58–65 ms, with three
+adjudicated links in 23,231 bytes per response. The baseline returned
+`unsupported_capability` for the private route selector. That response has
+no comparable evidence density.
+
+SolrCloud knowledge and graph publication took 57/45 s on master and
+66/15 s on the candidate for Open WebUI, and 266/115 s versus 30/19 s for the
+private corpus. Container and competing-job state varied during the run.
+These timings record observed publication cost without a speedup claim.
+The separate isolated SolrCloud/Ollama cache test generated one vector for
+one edited document and zero vectors for a warm rebuild with identical
+inputs, including after a rollback attempt. Artifact size and latency for a
+full Java semantic publication remain outside the contract proof.
+
+The default Projection v3 embedding serializer produced identical inputs for
+1,911/1,911 Open WebUI documents, 5,825/9,002 private documents, and
+237/237 documents in the native PetClinic pipeline. These counts compare
+serialized inputs, with the same serializer identity and unchanged document
+IDs. The 3,177 changed inputs in the private corpus need fresh vectors if
+that semantic configuration is published in hybrid mode. The three-corpus
+publication comparison ran in lexical mode.
+
 On Spring PetClinic, the [reproducible public contract probe](../../scripts/experiments/java_route_contract.py)
 uses the existing Java extractor and an independently checked annotation.
 It projects and hydrates a v2 route with the same canonical contracts.
 The repository call remains observed because the target depends on inherited
 Spring Data declarations and a Java analysis classpath. The probe exercises
-237 canonical documents and adds one adjudicated edge. There is no
-automated SCIP/Java or Spring/JPA producer in this increment.
+237 canonical documents and adds one adjudicated edge. Automated SCIP/Java
+ingestion and Spring/JPA resolution remain unvalidated.
 
 The private async audit found BullMQ queue and worker constructions with
 both literal and computed names, and Redis settings supplied by the
