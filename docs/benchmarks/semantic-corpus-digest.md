@@ -81,6 +81,17 @@ activation, verifying refusal and rollback. The standalone Solr test verifies
 stage recovery after an interrupted publication. Live delta tests compare the
 restored semantic digest with the digest from a clean rebuild.
 
+The isolated SolrCloud lifecycle also rehearsed a v30 snapshot with the legacy
+metadata shape. Lexical search stayed available, reconciliation reported
+`rebuild_required`, an injected cutover failure restored the legacy alias,
+and an explicit rebuild upgraded it with the same content checksum.
+
+The Open WebUI run on `a7271532f8a38da46785afcaa7e65f9a45e7d753` persisted 5,539
+knowledge records and 1,040 graph edges in disposable SolrCloud. It recovered
+M1 and M2, all three reserved routes and the independent update flow. The
+negative route and authorization cases returned `source_missing`. The M1
+response matched across SDK, CLI, MCP and HTTP.
+
 The timed corpus and embeddings are synthetic. Wall times are development
 observations on a single Docker host with loopback transport and deliberate
 faults in dedicated test collections. They do not establish production p95 or
