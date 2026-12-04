@@ -131,3 +131,34 @@ The [digest benchmark](../benchmarks/semantic-corpus-digest.md) describes the
 reproduction and isolated comparison. Unit and adapter tests cover the
 versioned wire format, evidence-only corruption, ordering, proof changes,
 rollback, and graph generation mismatch.
+
+### Optional TypeScript Language Service
+
+Set `FETCHCORE_TYPESCRIPT_REPOSITORIES` to a comma-separated allowlist of
+canonical repository IDs and `FETCHCORE_TYPESCRIPT_COMPILER` to the absolute
+path of an operator-installed TypeScript `lib/typescript.js`. Pass the same
+environment to index, readiness and serving processes. FetchCore resolves
+Node.js on the operator's PATH. Disabled repositories keep their original
+indexing composition and require neither Node.js nor TypeScript.
+
+The compiler version, compiler bytes and bundled worker bytes form the
+optional resolver identity in the existing indexing fingerprint. The
+worker defines a fixed project model and receives the text snapshot already
+admitted by the safe scanner. Its virtual host resolves relative imports
+from those inputs. Dependency packages, repository compiler configuration,
+compiler plugins, project scripts, and runtime application configuration
+are outside this host. An unavailable, failed, or incompatible enabled
+producer fails indexing explicitly before publication. An incompatible
+snapshot fails the serving fingerprint check. For an enabled repository
+on a legacy composition, activate the new fingerprint through an explicit
+rebuild in an authorized index.
+
+The TypeScript resolver validates the returned repository and revision and
+checks source references, source hashes and spans against the admitted corpus.
+Line positions in definition evidence start at one. Columns are zero-based
+UTF-16 offsets with an exclusive end. Only unambiguous admissible definitions
+with canonical declarations become graph edges. The optional resolution
+replays all admitted source text on a changed snapshot, including callers with
+unchanged text. The publication diff and embedding compatibility rules still
+apply. Both rebuild and sync run the same semantic resolution. The replay can
+cost more than source-local native incremental resolution.

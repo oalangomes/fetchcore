@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import cast
 from urllib.parse import quote
 
+from fetchcore.repository.safe_scan import SafeSource
+
 from fetchcore.repository.corpus_policy import (
     resolve_corpus_purpose,
     resolve_source_origin,
@@ -160,6 +162,15 @@ class DocumentRepositoryIndexer(HtmlRepositoryIndexer):
         *,
         previous_documents: Iterable[KnowledgeDocument] = (),
     ) -> RepositoryIndexResult:
+        return self._index_with_document_sources(workspace, previous_documents=previous_documents)
+
+    def _index_with_document_sources(
+        self,
+        workspace: Path,
+        *,
+        previous_documents: Iterable[KnowledgeDocument],
+        capture_sources: Callable[[tuple[SafeSource, ...]], None] | None = None,
+    ) -> RepositoryIndexResult:
         started = self.timer()
         previous = tuple(previous_documents)
         previous_text = tuple(
@@ -169,7 +180,9 @@ class DocumentRepositoryIndexer(HtmlRepositoryIndexer):
             item for item in previous if item.source_type == _DOCUMENT_SOURCE_TYPE
         )
 
-        base = super().index(workspace, previous_documents=previous_text)
+        base = self._index(
+            workspace, previous_documents=previous_text, capture_sources=capture_sources,
+        )
         scan = scan_repository_documents(
             workspace,
             include_patterns=(
