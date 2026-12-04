@@ -11,7 +11,10 @@ from fetchcore.repository.indexing import KnowledgeDocument
 from fetchcore.repository.safe_scan import SafeSource
 
 if TYPE_CHECKING:
-    from tree_sitter import Node, Tree
+    from tree_sitter import Node as _Node  # type: ignore[import-not-found,unused-ignore]
+    from tree_sitter import Tree  # type: ignore[import-not-found,unused-ignore]
+
+    Node = _Node
 
 
 class JavascriptSyntax:

@@ -20,7 +20,7 @@ from fetchcore.repository.safe_scan import SafeSource
 from fetchcore.repository.semantic import SemanticRelationEvidence
 
 if TYPE_CHECKING:
-    from tree_sitter import Node
+    from fetchcore.repository.extractors.languages.javascript_syntax import Node
 
 _LITERAL_PATH = re.compile(r"(?:/[A-Za-z0-9_-]*|:[A-Za-z_][A-Za-z0-9_]*|[A-Za-z0-9_-])+")
 
@@ -218,7 +218,7 @@ class ExpressRouteResolver:
     """Compose statically registered routes using canonical handler references."""
 
     indexing_contract_id: ClassVar[str] = "fetchcore.express-registration"
-    indexing_contract_version: ClassVar[str] = "1"
+    indexing_contract_version: str
 
     def resolve(self, documents: tuple[KnowledgeDocument, ...]) -> tuple[KnowledgeDocument, ...]:
         raise ValueError("Express route resolution requires admitted sources")

@@ -18,7 +18,7 @@ from fetchcore.repository.semantic import SemanticEvidenceEnvelope, SemanticRela
 from fetchcore.repository.table_entities import MappedCollection
 
 if TYPE_CHECKING:
-    from tree_sitter import Node
+    from fetchcore.repository.extractors.languages.javascript_syntax import Node
 
 _OPERATIONS = frozenset({
     "aggregate", "countDocuments", "create", "deleteMany", "deleteOne", "exists",
@@ -162,7 +162,7 @@ class MongooseModelResolver:
     """Resolve model uses by import binding and acquire explicit storage mappings."""
 
     indexing_contract_id: ClassVar[str] = "fetchcore.mongoose-model"
-    indexing_contract_version: ClassVar[str] = "1"
+    indexing_contract_version: str
 
     def resolve(self, documents: tuple[KnowledgeDocument, ...]) -> tuple[KnowledgeDocument, ...]:
         raise ValueError("Mongoose model resolution requires admitted sources")

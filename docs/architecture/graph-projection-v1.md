@@ -167,8 +167,10 @@ Express registration currently recognizes top-level app and router instances
 from explicit Express imports. It follows literal path patterns in direct
 `use` calls whose router binding resolves through supported imports. The
 route may have middleware arguments and must end at a handler with a proven
-identity. Computed paths and indirect registration remain outside this
-coverage. These are static registrations. Request dispatch, middleware
+identity. When only the router can be proven, the path is relative to that
+router. Its selector requires the explicit application qualifier carried by
+the result, and traversal reports `router_scope_only`. Computed paths and
+indirect registrations remain outside this coverage. Request dispatch, middleware
 outcomes, and selection at runtime require different evidence.
 
 The independent Mongoose resolver recognizes supported model factories and
