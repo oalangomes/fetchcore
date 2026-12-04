@@ -290,8 +290,13 @@ private corpus. Container and competing-job state varied during the run.
 These timings record observed publication cost without a speedup claim.
 The separate isolated SolrCloud/Ollama cache test generated one vector for
 one edited document and zero vectors for a warm rebuild with identical
-inputs, including after a rollback attempt. Artifact size and latency for a
-full Java semantic publication remain outside the contract proof.
+inputs, including after a rollback attempt.
+
+For the Java proof, SolrCloud knowledge and graph publication took
+1.67/2.26 s on the baseline and 1.02/2.02 s on the adjudicated candidate.
+The serialized graph grew from 529 to 1,826 bytes. The three candidate
+reads took 36–53 ms and returned the verified edge and anchors in 6,901
+bytes per response. The baseline recognized no exact registration.
 
 The default Projection v3 embedding serializer produced identical inputs for
 1,911/1,911 Open WebUI documents, 5,825/9,002 private documents, and
@@ -311,10 +316,11 @@ ingestion and Spring/JPA resolution remain unvalidated.
 
 The private async audit found BullMQ queue and worker constructions with
 both literal and computed names, and Redis settings supplied by the
-environment. The evidence supports static observations of the components.
-The match across process configuration and successful delivery remains
-unresolved. M3 therefore remains partial in both the private corpus and
-Open WebUI.
+environment. The source audit found one matching literal queue and worker
+name and four constructor names that it could not resolve locally. Redis
+connection and namespace identity across processes remain unresolved, as
+does successful delivery. M3 therefore remains partial in both the private
+corpus and Open WebUI.
 
 The external coding-agent trial used the pinned public Open WebUI revision
 and the existing map capture. Both arms recovered the six graded fields for
@@ -332,3 +338,7 @@ and graph configsets. Run `tests/integration/test_multilingual_graph_live.py`.
 The test checks SDK, CLI, MCP and HTTP parity, rejects an unauthorized
 producer composition, and compares the committed incremental semantic digest
 with a fresh rebuild after a target changes.
+
+Pass `--solr-url` to the Java contract probe to reproduce its paired
+publication and bounded read. It provisions separate benchmark collections
+and aliases in the supplied disposable SolrCloud.
