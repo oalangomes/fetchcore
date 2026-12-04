@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections.abc import Sequence
+from itertools import accumulate
 from pathlib import PurePosixPath
 from typing import Protocol
 
@@ -48,11 +49,13 @@ class JavascriptSyntax:
         language = ("typescript" if suffix in {".ts", ".mts", ".cts"} else
                     "tsx" if suffix == ".tsx" else "javascript")
         self.data = source.content.encode()
-        self.newlines = tuple(index for index, byte in enumerate(self.data) if byte == 10)
+        self.line_ends = tuple(accumulate(
+            len(line.encode()) for line in source.content.splitlines(keepends=True)
+        ))
         self.tree: _Tree = _parser(language).parse(self.data)
 
     def line(self, offset: int) -> int:
-        return bisect_right(self.newlines, offset - 1) + 1
+        return bisect_right(self.line_ends, offset) + 1
 
     def text(self, node: Node | None) -> str:
         return self.data[node.start_byte:node.end_byte].decode() if node is not None else ""
