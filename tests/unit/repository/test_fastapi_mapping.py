@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from fetchcore.application.index_operations import prepare_repository_index_runtime
 from fetchcore.knowledge.graph_projection import project_graph
 from fetchcore.repository.route_entities import registered_routes
@@ -115,3 +117,97 @@ def test_route_collision_observations_do_not_become_graph_edges(tmp_path: Path) 
     assert len({route.identity(runtime.repository) for route in routes}) == 2
     graph = project_graph(documents, generation="g", indexing_fingerprint=runtime.fingerprint)
     assert not any(edge.relation_kind == "handled_by" for edge in graph.edges)
+
+
+def test_local_router_registration_uses_each_inclusions_source_order(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["fastapi==0.126.0"]')
+    (tmp_path / "application.py").write_text(
+        'from fastapi import APIRouter, FastAPI\napp = FastAPI()\nrouter = APIRouter(prefix="/router")\n'
+        'app.include_router(router, prefix="/early")\n'
+        '@router.get("/first")\ndef first():\n    pass\n'
+        'app.include_router(router, prefix="/middle")\n'
+        '@router.get("/second")\ndef second():\n    pass\n'
+        'app.include_router(router, prefix="/late")\n'
+        'app.include_router(router, prefix="/middle")\n'
+        '@router.get("/unmounted")\ndef unmounted():\n    pass\n',
+    )
+    runtime = prepare_repository_index_runtime(
+        tmp_path, repository="owner/repo", branch=None, revision="fixture",
+    )
+    documents = runtime.indexer.index(tmp_path).documents
+    routes = [route for document in documents for route in registered_routes(document)]
+    assert {(route.path, route.registration_line) for route in routes} == {
+        ("/middle/router/first", 8),
+        ("/middle/router/first", 13),
+        ("/middle/router/second", 13),
+        ("/late/router/first", 12),
+        ("/late/router/second", 12),
+    }
+    graph = project_graph(documents, generation="g", indexing_fingerprint=runtime.fingerprint)
+    assert {edge.source_identity for edge in graph.edges if edge.relation_kind == "handled_by"} == {
+        route.identity(runtime.repository) for route in routes
+    }
+    observations = [item for document in documents for item in document.evidence.relations.semantic
+                    if item.kind == "route_declaration"]
+    assert [(item.target, item.resolution) for item in observations] == [("GET /unmounted", "observed")]
+
+
+@pytest.mark.parametrize(("constructor_args", "expected_path"), [
+    ("", "/api/items"),
+    ('tags=["items"]', "/api/items"),
+    ('prefix="/static"', "/api/static/items"),
+    ("**config", None),
+    ('prefix="/static", **config', None),
+    ('prefix=config["prefix"]', None),
+    ('prefix="invalid"', None),
+])
+def test_router_prefix_requires_static_constructor_arguments(
+    tmp_path: Path, constructor_args: str, expected_path: str | None,
+) -> None:
+    (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["fastapi==0.126.0"]')
+    (tmp_path / "routes.py").write_text(
+        'from fastapi import APIRouter\nconfig = {"prefix": "/runtime"}\n'
+        f'custom_routes = APIRouter({constructor_args})\n'
+        '@custom_routes.get("/items")\ndef items():\n    pass\n',
+    )
+    (tmp_path / "application.py").write_text(
+        'from fastapi import FastAPI\nfrom routes import custom_routes\n'
+        'app = FastAPI()\napp.include_router(custom_routes, prefix="/api")\n',
+    )
+    runtime = prepare_repository_index_runtime(
+        tmp_path, repository="owner/repo", branch=None, revision="fixture",
+    )
+    documents = runtime.indexer.index(tmp_path).documents
+    graph = project_graph(documents, generation="g", indexing_fingerprint=runtime.fingerprint)
+    routes = [route for document in documents for route in registered_routes(document)]
+    handled_by = [edge for edge in graph.edges if edge.relation_kind == "handled_by"]
+    if expected_path is not None:
+        assert [route.path for route in routes] == [expected_path]
+        assert [edge.resolution for edge in handled_by] == ["exact-unique"]
+    else:
+        assert not routes
+        assert not handled_by
+        observations = [item for document in documents for item in document.evidence.relations.semantic
+                        if item.kind == "route_declaration"]
+        assert [(item.target, item.resolution) for item in observations] == [("GET /items", "observed")]
+        assert observations[0].evidence_basis == "fastapi-constructor-prefix-unproven"
+
+
+def test_unpacking_application_configuration_keeps_decorators_inconclusive(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["fastapi==0.126.0"]')
+    (tmp_path / "application.py").write_text(
+        'from fastapi import APIRouter, FastAPI\napp_options = {"title": "items"}\n'
+        'app = FastAPI(**app_options)\nrouter = APIRouter()\n'
+        '@app.get("/direct")\ndef direct():\n    pass\n'
+        '@router.get("/mounted")\ndef mounted():\n    pass\n'
+        'app.include_router(router)\n',
+    )
+    runtime = prepare_repository_index_runtime(
+        tmp_path, repository="owner/repo", branch=None, revision="fixture",
+    )
+    documents = runtime.indexer.index(tmp_path).documents
+    assert not any(registered_routes(document) for document in documents)
+    assert {item.target for document in documents for item in document.evidence.relations.semantic
+            if item.kind == "route_declaration" and item.resolution == "observed"} == {
+        "GET /direct", "GET /mounted",
+    }

@@ -1,0 +1,237 @@
+{
+  "original_observed_sha256": "a58c613eb859953a4cc9e704600b62e0fba7e6d7d5e900d57b95414f2388fcc0",
+  "previous_candidate_revision": "e24121c95a9e2994dddd9e460f07970275f384d5",
+  "runtime_fixture": {
+    "fastapi": "0.126.0",
+    "paths": {
+      "/late/router/first": 200,
+      "/late/router/second": 200,
+      "/middle/router/first": 200,
+      "/mount/runtime/dynamic": 200,
+      "/early/router/first": 404,
+      "/early/router/second": 404,
+      "/early/router/unmounted": 404,
+      "/late/router/unmounted": 404,
+      "/middle/router/second": 404,
+      "/middle/router/unmounted": 404,
+      "/mount/dynamic": 404
+    },
+    "previous_false_routes": [
+      "/early/router/first",
+      "/early/router/second",
+      "/early/router/unmounted",
+      "/late/router/unmounted",
+      "/middle/router/second",
+      "/middle/router/unmounted",
+      "/mount/dynamic"
+    ],
+    "corrected_static_routes": [
+      {
+        "path": "/late/router/first",
+        "registration_line": 17
+      },
+      {
+        "path": "/late/router/second",
+        "registration_line": 17
+      },
+      {
+        "path": "/middle/router/first",
+        "registration_line": 11
+      }
+    ],
+    "corrected_observations": [
+      {
+        "target": "GET /unmounted",
+        "resolution": "observed",
+        "basis": "fastapi-router-local-declaration"
+      },
+      {
+        "target": "GET /dynamic",
+        "resolution": "observed",
+        "basis": "fastapi-constructor-prefix-unproven"
+      }
+    ]
+  },
+  "live_open_webui": {
+    "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+    "transports": [
+      "SDK",
+      "CLI",
+      "MCP",
+      "HTTP"
+    ],
+    "projected_edges": 1034,
+    "matched_original_paths_and_edge_ids": {
+      "DELETE /api/v1/chats/{id}/tags #1": {
+        "status": "partial",
+        "edges": [
+          {
+            "id": "graph-edge:v1:sha256:1149fdc296785b174964e16c9bb61796fd53b224522929fa49a2beca03abfae9",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "line": 1037,
+            "target_text": "Tags.delete_tag_by_name_and_user_id"
+          },
+          {
+            "id": "graph-edge:v1:sha256:452373678652c6b87b99b69b4551f2f1a8ac5f98b4576c6730fc211f94ac112f",
+            "relation_kind": "handled_by",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "line": 1028,
+            "target_text": "backend.open_webui.routers.chats.delete_tag_by_id_and_tag_name"
+          },
+          {
+            "id": "graph-edge:v1:sha256:4d42b6f45deed0768ff149741a8298772dea0998a19f4182bdc49072e24e73df",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "line": 1036,
+            "target_text": "Chats.count_chats_by_tag_name_and_user_id"
+          },
+          {
+            "id": "graph-edge:v1:sha256:818891b0d96e97ab4acd670443b6f39107b111ad24af45fb83a031d1de8c5784",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "line": 1032,
+            "target_text": "Chats.get_chat_by_id_and_user_id"
+          },
+          {
+            "id": "graph-edge:v1:sha256:82b4315871ccee67a89126455eed3705c729a1c8f1ea709c6cc29a9b04badc47",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "line": 1034,
+            "target_text": "Chats.delete_tag_by_id_and_user_id_and_tag_name"
+          },
+          {
+            "id": "graph-edge:v1:sha256:983edbf19df48a4c1992437c162739f14f3efd5a7a1b982a9fa4339b3e7070ef",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "line": 1039,
+            "target_text": "Chats.get_chat_by_id_and_user_id"
+          },
+          {
+            "id": "graph-edge:v1:sha256:98bdcce5d94f02b8dbcde232f460ab01023b1c19f67fdcdb1f1674fcadd8e07b",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/chats.py",
+            "line": 1041,
+            "target_text": "Tags.get_tags_by_ids_and_user_id"
+          }
+        ]
+      },
+      "GET /api/v1/files/ #1": {
+        "status": "partial",
+        "edges": [
+          {
+            "id": "graph-edge:v1:sha256:03a4ab225b394c5547641d2e804ed114a92f7b202ac7607db1d0886ecbd5385f",
+            "relation_kind": "handled_by",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/files.py",
+            "line": 304,
+            "target_text": "backend.open_webui.routers.files.list_files"
+          },
+          {
+            "id": "graph-edge:v1:sha256:d9214fb08e2158e06f90278226c09949822fa48b2b3810fa2bab6522149b1ccd",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/files.py",
+            "line": 309,
+            "target_text": "Files.get_files_by_user_id"
+          },
+          {
+            "id": "graph-edge:v1:sha256:d9bc930775a4301ce24d304f1d0c82006ab94c961f19709b41bbe81df81a5d21",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/files.py",
+            "line": 307,
+            "target_text": "Files.get_files"
+          }
+        ]
+      },
+      "POST /api/v1/models/model/delete #1": {
+        "status": "partial",
+        "edges": [
+          {
+            "id": "graph-edge:v1:sha256:c9f6a9b65138ab60e310e8425cdcb0b0dc63e96c71a86922b3c2885e807c6c40",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/models.py",
+            "line": 416,
+            "target_text": "Models.delete_model_by_id"
+          },
+          {
+            "id": "graph-edge:v1:sha256:ce5778ab2ae59073535964944716f11653942d8b707692d30426d8c1817924e3",
+            "relation_kind": "handled_by",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/models.py",
+            "line": 397,
+            "target_text": "backend.open_webui.routers.models.delete_model_by_id"
+          },
+          {
+            "id": "graph-edge:v1:sha256:f5b058d6af1ab9dd9b6e87feb8ce832f4f2c1cc54e344cbfa4c185c4b09d4436",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/models.py",
+            "line": 399,
+            "target_text": "Models.get_model_by_id"
+          }
+        ]
+      },
+      "POST /api/v1/notes/create #1": {
+        "status": "partial",
+        "edges": [
+          {
+            "id": "graph-edge:v1:sha256:dc593ede5a3cd99c11cdf49ce107157fa8ca1066307dec18cd1a3659433ce0ca",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "line": 145,
+            "target_text": "Notes.insert_new_note"
+          },
+          {
+            "id": "graph-edge:v1:sha256:fc9674731eb57bebcb8f00d398851d04e76df195066b92048712418210acacc0",
+            "relation_kind": "handled_by",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "line": 132,
+            "target_text": "backend.open_webui.routers.notes.create_new_note"
+          }
+        ]
+      },
+      "storage": {
+        "status": "partial",
+        "edges": [
+          {
+            "id": "graph-edge:v1:sha256:a4065e6edf86f82eca4a862a4c8b945908d6b170faa3d601d781e12fc735e8f4",
+            "relation_kind": "mapped_to",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py",
+            "line": 27,
+            "target_text": "note"
+          },
+          {
+            "id": "graph-edge:v1:sha256:d2d44d71d3ee83cc15730b8f179fbbb74bec6df482c40633993e4a8695355adc",
+            "relation_kind": "instantiates",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/models/notes.py",
+            "line": 229,
+            "target_text": "Note"
+          }
+        ]
+      },
+      "update route": {
+        "status": "partial",
+        "edges": [
+          {
+            "id": "graph-edge:v1:sha256:2d1f769d1e8986090ad54ad388dfd06fbf0ac9d7f391549a30bf85052134f2ab",
+            "relation_kind": "handled_by",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "line": 203,
+            "target_text": "backend.open_webui.routers.notes.update_note_by_id"
+          },
+          {
+            "id": "graph-edge:v1:sha256:94166111fa5c2622f65a5d55b50f35db83ca5bd2dc0642c23dccfb4743f6e92e",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "line": 215,
+            "target_text": "Notes.get_note_by_id"
+          },
+          {
+            "id": "graph-edge:v1:sha256:b507904460c443edd9849462abb055228ad4a208654249ba3ad9b77f53828747",
+            "relation_kind": "calls",
+            "source_ref": "repository://open-webui/open-webui/backend/open_webui/routers/notes.py",
+            "line": 242,
+            "target_text": "Notes.update_note_by_id"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -97,6 +97,14 @@ Each route carries the decorator span and registration source reference,
 checksum and line. Routes colliding within one application remain canonical
 ambiguous observations and produce no navigable route edge.
 
+For a router in the same module, each inclusion resolves only decorators
+preceding that inclusion. A later inclusion can add newly declared routes.
+Omitted prefixes default to the empty string only when the arguments are
+known. If an unpacked constructor argument or nonliteral prefix prevents
+that proof, the decorator remains a source observation without a composed
+route. These rules do not evaluate Python expressions or imports at
+indexing time.
+
 The same pack recognizes direct SQLAlchemy declarative bases, models with a
 literal `__tablename__`, and a restricted construction-and-add pattern.
 A table entity identifies a logical model mapping. Endpoint tests or traces

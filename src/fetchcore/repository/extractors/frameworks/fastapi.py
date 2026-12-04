@@ -26,14 +26,14 @@ from fetchcore.repository.semantic_indexing import (
 )
 from fetchcore.repository.table_entities import MappedTable
 
-_MODULE_FACTS = "fastapi/module@1"
+_MODULE_FACTS = "fastapi/module@2"
 _ROUTE_BASIS = "fastapi-static-registration"
 _CALL_BASIS = "python-static-constructed-receiver"
 
 
 class _ModuleFacts(TypedDict):
     bindings: list[str]
-    receivers: dict[str, tuple[str, str, int]]
+    receivers: dict[str, tuple[str, str | None, int]]
     instances: dict[str, str]
     methods: dict[str, list[str]]
     routes: list[dict[str, object]]
@@ -50,7 +50,7 @@ class FastApiKnowledgePack:
 
     source_root: str
     pack_id = "fetchcore.fastapi"
-    version = "1"
+    version = "2"
 
     @classmethod
     def detect(cls, workspace: Path) -> FastApiKnowledgePack | None:
@@ -98,7 +98,7 @@ class FastApiKnowledgePack:
 
 class _FastApiEnricher:
     indexing_contract_id = "fetchcore.fastapi.source"
-    indexing_contract_version = "2"
+    indexing_contract_version = "3"
 
     def enrich(self, source: SafeSource, document: KnowledgeDocument) -> KnowledgeDocument:
         if document.language != "python" or document.line_start != 1:
@@ -123,7 +123,7 @@ class _FastApiEnricher:
             if item.source == "fastapi" and item.kind == "named"
             and item.name in {"FastAPI", "APIRouter"}
         }
-        receivers: dict[str, tuple[str, str, int]] = {}
+        receivers: dict[str, tuple[str, str | None, int]] = {}
         instances: dict[str, str] = {}
         methods: dict[str, list[str]] = {}
         mounts: list[tuple[str, str, str, int]] = []
@@ -153,9 +153,11 @@ class _FastApiEnricher:
             if constructor not in stable:
                 continue
             if constructor in factories:
-                prefix = _keyword_literal(node.value, "prefix")
-                if prefix is not None:
-                    receivers[target.id] = (factories[constructor], prefix, node.lineno)
+                kind = factories[constructor]
+                prefix = None if node.value.args else _literal_prefix(node.value)
+                if kind == "FastAPI" and prefix is not None:
+                    prefix = ""
+                receivers[target.id] = (kind, prefix, node.lineno)
             else:
                 instances[target.id] = constructor
                 if constructor in sqlalchemy_factories:
@@ -169,14 +171,12 @@ class _FastApiEnricher:
             owner = call.func.value
             if not isinstance(owner, ast.Name) or owner.id not in receivers:
                 continue
-            kind, _, creation_line = receivers[owner.id]
-            if (kind != "FastAPI" or node.lineno <= creation_line or len(call.args) != 1
+            kind, app_prefix, creation_line = receivers[owner.id]
+            if (kind != "FastAPI" or app_prefix is None or node.lineno <= creation_line or len(call.args) != 1
                     or "include_router" in attribute_writes.get(owner.id, [])):
                 continue
-            if any(keyword.arg is None for keyword in call.keywords):
-                continue
-            prefix = _keyword_literal(call, "prefix")
-            if prefix is None or (prefix and (not valid_route_path(prefix) or prefix.endswith("/"))):
+            prefix = _literal_prefix(call)
+            if prefix is None:
                 continue
             child = call.args[0]
             if isinstance(child, ast.Name) or (
@@ -204,18 +204,25 @@ class _FastApiEnricher:
             "attribute_writes": dict(attribute_writes),
         }
         envelope = SemanticEvidenceEnvelope.from_payload(
-            namespace="fastapi", kind="module", version="1", payload=dict(facts),
+            namespace="fastapi", kind="module", version="2", payload=dict(facts),
         )
         return replace(document, evidence=replace(
             document.evidence, semantic=(*document.evidence.semantic, envelope),
         ))
 
 
-def _keyword_literal(call: ast.Call, name: str) -> str | None:
-    value = next((item.value for item in call.keywords if item.arg == name), None)
+def _literal_prefix(call: ast.Call) -> str | None:
+    """Use the empty default only when unpacking cannot supply a prefix."""
+    if any(item.arg is None for item in call.keywords):
+        return None
+    value = next((item.value for item in call.keywords if item.arg == "prefix"), None)
     if value is None:
         return ""
-    return value.value if isinstance(value, ast.Constant) and isinstance(value.value, str) else None
+    if isinstance(value, ast.Constant) and isinstance(value.value, str):
+        prefix = value.value
+        if not prefix or (valid_route_path(prefix) and not prefix.endswith("/")):
+            return prefix
+    return None
 
 
 def _plain_methods(node: ast.ClassDef) -> list[str]:
@@ -300,7 +307,7 @@ class _FastApiResolver:
 
     def __init__(self, source_root: str) -> None:
         self.source_root = source_root
-        self.indexing_contract_version = f"2:{source_root}"
+        self.indexing_contract_version = f"3:{source_root}"
 
     def resolve(self, documents: tuple[KnowledgeDocument, ...]) -> tuple[KnowledgeDocument, ...]:
         by_path: dict[str, list[KnowledgeDocument]] = defaultdict(list)
@@ -330,8 +337,10 @@ class _FastApiResolver:
                 registration = _document_at(module.documents, line)
                 if resolved is not None and registration is not None:
                     child, router = resolved
-                    self._routes(child, router, prefix, application, registration, line,
-                                 routes, relations)
+                    self._routes(
+                        child, router, prefix, application, registration, line, routes, relations,
+                        before_line=line if child is module else None,
+                    )
             for receiver, (kind, _, line) in module.facts["receivers"].items():
                 if kind == "FastAPI" and (registration := _document_at(module.documents, line)):
                     self._routes(module, receiver, "", receiver, registration, line, routes, relations)
@@ -373,9 +382,15 @@ class _FastApiResolver:
                 if any(item.decorator_line == observation.line for item in routes[document.id]):
                     continue
                 assert symbol.identity is not None
+                receiver = (observation.mechanism or "").removeprefix("@").partition(".")[0]
+                binding = module.facts["receivers"].get(receiver)
+                basis = (
+                    "fastapi-constructor-prefix-unproven" if binding is not None and binding[1] is None
+                    else "fastapi-router-local-declaration"
+                )
                 relations[document.id].append(SemanticRelationEvidence(
                     "route_declaration", f"{observation.http_method} {observation.path}",
-                    evidence_basis="fastapi-router-local-declaration",
+                    evidence_basis=basis,
                     source_identity=symbol.identity.key, line=observation.line,
                 ))
 
@@ -486,13 +501,18 @@ class _FastApiResolver:
         module: _Module, receiver: str, prefix: str, application: str,
         registration: KnowledgeDocument, line: int,
         routes: dict[str, list[RegisteredRoute]], relations: dict[str, list[SemanticRelationEvidence]],
+        *, before_line: int | None = None,
     ) -> None:
         _, router_prefix, receiver_line = module.facts["receivers"][receiver]
+        if router_prefix is None:
+            return
         for data in module.facts["routes"]:
             fact = RouteEvidence.from_mapping(data)
             if (
                 fact.line is None or fact.line <= receiver_line or fact.http_method is None
                 or not (fact.mechanism or "").startswith(f"@{receiver}.")
+                # An inclusion copies the routes registered at that point in the module.
+                or (before_line is not None and fact.line >= before_line)
             ):
                 continue
             path = prefix + router_prefix + fact.path
