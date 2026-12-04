@@ -194,3 +194,43 @@ SDK, CLI, MCP and HTTP binding. Both retain raw timing, payloads and
 provenance. Run each comparator separately with its local output directory
 and the same corpus SHA. The resource measurements are process peak RSS
 and elapsed wall time and do not include the backend server.
+
+## Review follow-up on router registration
+
+FastAPI 0.126.0 included only the routes present at each call to
+`include_router`. In the [isolated fixture](../../benchmarks/knowledge-mapping/fastapi-registration-case.py),
+HTTP returned 200 for the three routes declared before their respective
+inclusions and for the route whose prefix came from `APIRouter(**options)`.
+It returned 404 for seven paths that the previous FetchCore revision
+`e24121c` had resolved. The corrected resolver recovered the three static
+paths and kept the router-local dynamic-prefix declaration as an
+inconclusive observation. See the [pinned FastAPI implementation](https://github.com/fastapi/fastapi/blob/0.126.0/fastapi/routing.py#L1398-L1433).
+
+The [separate revalidation artifact](../../benchmarks/knowledge-mapping/registration-revalidation.json)
+records the runtime responses and the repeated Open WebUI results. M1, M2,
+the three reserved routes, and the independent update flow retained the
+same edge IDs and paths. SDK, CLI, MCP, and HTTP returned equivalent maps on
+the repeated SolrCloud run. The original benchmark payload and Ground Truth
+retain their original bytes.
+
+Run the fixture through FastAPI with the same dependency versions used in
+the review. Use the revalidation artifact's `runtime_fixture.paths` for the
+paths and expected status codes.
+
+```bash
+uv run --no-project --with fastapi==0.126.0 --with httpx==0.28.1 python - <<'PY'
+import json
+import runpy
+
+from fastapi.testclient import TestClient
+
+root = "benchmarks/knowledge-mapping"
+app = runpy.run_path(f"{root}/fastapi-registration-case.py")["app"]
+with open(f"{root}/registration-revalidation.json", encoding="utf-8") as report:
+    expected = json.load(report)["runtime_fixture"]["paths"]
+with TestClient(app) as client:
+    statuses = {path: client.get(path).status_code for path in expected}
+assert statuses == expected
+print(statuses)
+PY
+```

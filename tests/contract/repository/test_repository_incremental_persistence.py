@@ -1205,3 +1205,11 @@ def test_fastapi_graph_sync_matches_rebuild_through_route_and_target_changes(tmp
     compare("repair import", {"handled_by", "calls"})
     handlers.unlink()
     compare("delete handler", set())
+
+    local_router = 'from fastapi import APIRouter, FastAPI\napp = FastAPI()\nrouter = APIRouter()\n'
+    declaration = '@router.post("/items")\ndef create():\n    pass\n'
+    inclusion = 'app.include_router(router, prefix="/v2")\n'
+    application.write_text(local_router + declaration + inclusion)
+    compare("include local router after decorator", {"handled_by"})
+    application.write_text(local_router + inclusion + declaration)
+    compare("move inclusion before decorator", set())
