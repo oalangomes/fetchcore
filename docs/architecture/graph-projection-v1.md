@@ -152,3 +152,37 @@ inspection with existing SolrCloud reconciliation commands and an explicit
 reset automatically. A newly indexed knowledge generation makes old graph
 navigation unavailable until its compatible graph is rebuilt. Search and
 `get_related` remain independent of graph readiness.
+
+## Independent HTTP and persistence proof
+
+The optional TypeScript composition can publish `http/registered_route@2`.
+Each route carries a declaration anchor, an ordered chain of mount anchors,
+and a handler anchor. Each anchor identifies a canonical document and source
+reference, checksum and line interval. Hydration validates those anchors
+within the authorized snapshot and path/type scope. The `handled_by` edge
+must name the same handler and canonical handler document. Legacy v1
+registrations retain their wire shape and identities.
+
+Express registration currently recognizes top-level app and router instances
+from explicit Express imports. It follows literal path patterns in direct
+`use` calls whose router binding resolves through supported imports. The
+route may have middleware arguments and must end at a handler with a proven
+identity. When only the router can be proven, the path is relative to that
+router. Its selector requires the explicit application qualifier carried by
+the result, and traversal reports `router_scope_only`. Computed paths and
+indirect registrations remain outside this coverage. Request dispatch, middleware
+outcomes, and selection at runtime require different evidence.
+
+The independent Mongoose resolver recognizes supported model factories and
+schema construction. It binds static calls to the imported canonical model
+through compiler evidence of the receiver. An explicit collection literal
+produces a typed `collection` with its own schema anchor and a `mapped_to`
+edge. An implicit collection remains unresolved. The existing SQLAlchemy
+table proof keeps its wire shape and identity. The SQLAlchemy pack can
+run on its own for a workspace that declares SQLAlchemy. The existing
+FastAPI composition delegates to the same storage resolver and retains
+its fingerprint and fact ordering. Writes, database selection, and
+delivery of async work depend on runtime.
+
+See the [corpus integrity contract](semantic-corpus-integrity.md) for
+operator activation and fingerprint behavior.

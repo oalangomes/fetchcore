@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from fetchcore.repository.extractors.documents import DocumentSourceExtractor
 from fetchcore.repository.document_indexing import DocumentRepositoryIndexer
@@ -97,14 +97,30 @@ class KnowledgeCorpusResolver(Protocol):
     classification, ordering, or membership.
     """
 
-    indexing_contract_id: str
-    indexing_contract_version: str
+    @property
+    def indexing_contract_id(self) -> str: ...
+
+    @property
+    def indexing_contract_version(self) -> str: ...
 
     def resolve(
         self,
         documents: tuple[KnowledgeDocument, ...],
     ) -> tuple[KnowledgeDocument, ...]:
         """Return the same corpus with evidence-only deterministic resolution."""
+        ...
+
+
+@runtime_checkable
+class AdmittedSourceCorpusResolver(KnowledgeCorpusResolver, Protocol):
+    """Corpus resolver requiring the exact text already admitted by the scanner."""
+
+    def resolve_admitted(
+        self,
+        documents: tuple[KnowledgeDocument, ...],
+        sources: tuple[SafeSource, ...],
+    ) -> tuple[KnowledgeDocument, ...]:
+        """Enrich canonical evidence from the same source bytes used for indexing."""
         ...
 
 
@@ -217,14 +233,26 @@ class SemanticDocumentRepositoryIndexer(DocumentRepositoryIndexer):
 
         started = self.timer()
         previous = tuple(previous_documents)
-        base = super().index(workspace, previous_documents=previous)
+        sources: list[SafeSource] = []
+        requires_sources = any(
+            isinstance(resolver, AdmittedSourceCorpusResolver) for resolver in self.corpus_resolvers
+        )
+        base = self._index_with_document_sources(
+            workspace, previous_documents=previous,
+            capture_sources=sources.extend if requires_sources else None,
+        )
         if not self.corpus_resolvers:
             return base
 
         current = base.documents
+        admitted = tuple(sources)
         for resolver in self.corpus_resolvers:
+            resolved = (
+                resolver.resolve_admitted(current, admitted)
+                if isinstance(resolver, AdmittedSourceCorpusResolver) else resolver.resolve(current)
+            )
             current = _validate_corpus_resolution(
-                current, resolver.resolve(current), resolver=resolver,
+                current, resolved, resolver=resolver,
             )
 
         changes = _diff_documents(
