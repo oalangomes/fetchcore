@@ -137,6 +137,8 @@ class _Observation:
         if reason is not None and (reason != "observed_mutation" or resolution != "unresolved"):
             raise _invalid()
         raw_receiver = raw.get("receiver")
+        if reason is not None and raw_receiver is not None:
+            raise _invalid()
         receiver = (
             _Anchor.load(_object(raw_receiver), sources) if raw_receiver is not None else None
         )
@@ -465,6 +467,8 @@ class TypeScriptKnowledgePack:
         return ()
 
     def corpus_resolvers(self) -> tuple[KnowledgeCorpusResolver, ...]:
-        framework_version = f"2:tree-sitter-{self.grammar_version}"
-        return (self.resolver, MongooseModelResolver(framework_version),
-                ExpressRouteResolver(framework_version))
+        return (
+            self.resolver,
+            MongooseModelResolver(f"3:tree-sitter-{self.grammar_version}"),
+            ExpressRouteResolver(f"2:tree-sitter-{self.grammar_version}"),
+        )

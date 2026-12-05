@@ -342,3 +342,78 @@ with a fresh rebuild after a target changes.
 Pass `--solr-url` to the Java contract probe to reproduce its paired
 publication and bounded read. It provisions separate benchmark collections
 and aliases in the supplied disposable SolrCloud.
+
+## Final acceptance for #267
+
+| Gate | Disposition | Evidence |
+| --- | --- | --- |
+| Optional TypeScript acquisition and shared composition | Delivered | The fixed private sample still resolves 12/12 direct and 12/12 member calls. Indexing and serving validate the same fingerprint. The structural CI job verifies the external TypeScript 5.9.3 tarball against a pinned SHA-512, checks the compiler version, and requires the producer tests to run. |
+| Mutations, shadowing, ambiguous bindings, and route collisions | Implementation defects corrected | Visible property writes, method replacement, aliases, computed targets, and competing registrations block exact links where proof is lost. Express binds the callback at its source span. One previously emitted model-use edge in the private corpus now reports `observed_mutation` and is excluded from traversal. Independently bound homonyms keep their evidence. |
+| Private Express router → handler → service → model | Delivered | The isolated SolrCloud rerun returned all 3 adjudicated links across SDK, CLI, MCP, and HTTP. This covers 3/4 links in the complete Ground Truth. The public Open WebUI M1/M2 and reserved routes also pass. |
+| Effective Express application mount and deployment URL | Static-analysis limit | The private source joins its router path to a configuration-driven mount. A source fallback is conditional evidence. The stored route is relative to its router, and the selector requires that scope. Effective scheme, authority and proxy path depend on deployment. |
+| Fourth private link to the implicit Mongoose collection | Static-analysis limit | The admitted model factory and schema provide no explicit collection. With the pinned Mongoose build, the same model input resolves to distinct logical names under different configurations. The graph preserves the model and leaves the collection relationship unresolved. |
+| Explicit collection in a real held-out corpus | Delivered | The pinned Reload Backend user model maps to `users`. The separately held-out green-gis-server map model maps to `maps`. Both use their original CommonJS sources. Mongoose and SQLAlchemy storage acquisition also pass their independent framework tests. |
+| Java extensibility | Delivered at the contract boundary | The Spring PetClinic rerun published and hydrated the adjudicated v2 route in isolated SolrCloud. The inherited repository call remains a source observation. |
+| M3 async flow | Static-analysis limit | The private audit found one matching literal queue/worker name and four unresolved constructor names. Effective Redis connection and namespace identity are configuration-dependent. Open WebUI still preserves its emit observation. |
+| Semantic digest, incremental equivalence and costs | Delivered | The isolated test checks four-interface parity, verifies changed-target sync against rebuild, and exercises legacy digest compatibility. The measurements below retain the cost of compiler restart and changed embedding inputs. |
+
+### Concrete limits and real explicit cases
+
+The admitted private lock names Mongoose 8.24.2 and Express 5.1.0. The source
+review found 31 Mongoose model calls and zero literal `collection` options
+or pluralizer calls in the reviewed JavaScript. The adjudicated factory's
+model argument was verified against the pinned source. Running that same
+model input in isolated Mongoose instances, without connecting to MongoDB,
+produced different names with the library default, disabled pluralization,
+and a custom pluralizer. A plugin changed the schema-derived name. The third
+model argument took precedence over the schema option. The test used local
+library binaries and a separate fixture. It exercised configuration
+alternatives with the actual version and left the deployed choice unresolved.
+See the [pinned model implementation](https://github.com/Automattic/mongoose/blob/8.24.2/lib/mongoose.js#L634-L680)
+and [collection-name helper](https://github.com/Automattic/mongoose/blob/8.24.2/lib/utils.js).
+
+The Express fixture mounted the same router leaf on two different prefixes.
+For both configurations, the current path returned HTTP 200, the alternate
+path returned 404, and `req.route.path` stayed constant while `req.baseUrl`
+changed. An application registration thus needs evidence for its mount.
+A deployed URL needs additional evidence for ingress, protocol and host.
+See the [Express request API](https://expressjs.com/en/5x/api/request/).
+
+The [Reload Backend source](https://github.com/Project-Reload/Reload-Backend/blob/a0a35e799231e49749809902cc7839348dbc0896/model/user.js#L17-L24)
+established the supported CommonJS form. The separate held-out
+[green-gis-server source](https://github.com/shengzheng1981/green-gis-server/blob/ae09f799b610b92fbfdcecc57f31e25cf484092a/models/map.js#L15-L20)
+uses a local Schema alias. To reproduce the held-out check, materialize that
+revision with `models/` present, authorize the repository with the compiler
+configuration above, and run the canonical indexer and graph projector.
+The expected result is one `mapped_to` edge at line 19 in
+`models/map.js`, with collection `maps` and the schema anchor in the same file.
+
+### Cost and regression rerun
+
+The private 9,002-document acquisition took 20.20 s in the profiled run.
+The isolated compiler invocation accounted for 4.31 s including startup,
+transfer and analysis. Observed peak RSS was 530 MiB for the largest child
+and 201 MiB for the Python process. Five two-source sync rehearsals had a
+median of 273 ms, with 261 ms in compiler invocations. Each sync created one
+compiler process. These measurements describe the tested cases and host load.
+
+The private isolated SolrCloud pair took 13.95/10.10 s on master and
+16.04/16.23 s on the candidate for knowledge/graph publication. Three
+candidate route reads took 44–49 ms and returned the adjudicated links
+in 23,231 bytes each. The baseline reported the selector as unavailable.
+Open WebUI kept 1,034 graph edges and the 19,246-byte notes map with parity
+across all four interfaces. Java again recovered its one adjudicated link
+on SolrCloud, with three reads of 30–38 ms.
+
+With the same Projection v3 serializer, 5,823/9,002 private inputs matched
+master and 8,934/9,002 matched the earlier PR revision. The 68 differences
+against the earlier PR revision are changed embedding inputs even though
+the document IDs match. No compiler-lifecycle or embedding optimization
+was added in this pass.
+
+Retrievalgate again recovered 2/2 links in each public route and storage
+scenario. The repeated external public agent trial recovered 6/6 fields
+with both direct exploration and the captured map. Direct exploration used
+three shell calls and 111,776 input tokens. Map-assisted exploration used
+six shell calls and 218,467 input tokens. These results vary across the two
+paired trials and support no general token-saving claim.

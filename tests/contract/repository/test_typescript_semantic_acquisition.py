@@ -405,3 +405,26 @@ def test_commonjs_mongoose_requires_an_unshadowed_import(tmp_path, monkeypatch, 
     _, graph = _graph(tmp_path)
     mappings = [edge.target_text for edge in graph.edges if edge.relation_kind == "mapped_to"]
     assert mappings == ([] if shadow else ["explicit_override"])
+
+
+def test_global_mongoose_plugin_can_change_schema_collection_but_not_explicit_argument(
+    tmp_path, monkeypatch, compiler,
+):
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_REPOSITORIES", _REPOSITORY)
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_COMPILER", compiler)
+    (tmp_path / "setup.js").write_text(
+        'import mongoose from "mongoose";\n'
+        'mongoose.plugin(schema => schema.set("collection", process.env.TARGET));\n',
+    )
+    (tmp_path / "model.js").write_text(
+        'import mongoose from "mongoose";\n'
+        'const schema = new mongoose.Schema({}, { collection: "declared" });\n'
+        'export const First = mongoose.model("First", schema);\n'
+        'export const Second = mongoose.model("Second", schema, "override");\n',
+    )
+    result, graph = _graph(tmp_path)
+    assert [edge.target_text for edge in graph.edges if edge.relation_kind == "mapped_to"] == ["override"]
+    assert {
+        item.payload()["name"]: item.payload()["collection_resolution"]
+        for doc in result.documents for item in doc.evidence.semantic if item.kind == "model_declaration"
+    } == {"First": "unresolved", "Second": "explicit"}

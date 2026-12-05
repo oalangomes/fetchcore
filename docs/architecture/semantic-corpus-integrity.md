@@ -163,3 +163,15 @@ replays all admitted source text on a changed snapshot, including callers with
 unchanged text. The publication diff and embedding compatibility rules still
 apply. Both rebuild and sync run the same semantic resolution. The replay can
 cost more than source-local native incremental resolution.
+
+When the optional compiler can identify a declaration, its link describes
+the static source binding. Recognized property writes, replacements and
+prototype changes in the admitted corpus can invalidate the target proof.
+In that case the worker reports `observed_mutation` on the unresolved fact,
+and framework resolvers receive no stable receiver from that observation.
+Unknown inputs, out-of-corpus code, and runtime dispatch remain outside
+this proof. Express handles known literal registrations with separate
+callback and mount spans. Effective deployment URLs require ingress and
+request configuration. Mongoose records supported explicit collection
+bindings, with dynamic schema options, observed plugins and colliding
+model registrations retained as limitations on the proof.
