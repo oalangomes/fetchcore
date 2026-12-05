@@ -120,6 +120,7 @@ class _Observation:
     target_kind: str | None
     target_container: str | None
     receiver: _Anchor | None
+    reason: str | None = None
 
     @classmethod
     def load(
@@ -131,6 +132,9 @@ class _Observation:
         kind = required_text(raw, "kind")
         resolution = required_text(raw, "resolution")
         if kind not in {"calls", "references"} or resolution not in _RESOLUTIONS:
+            raise _invalid()
+        reason = raw.get("reason")
+        if reason is not None and (reason != "observed_mutation" or resolution != "unresolved"):
             raise _invalid()
         raw_receiver = raw.get("receiver")
         receiver = (
@@ -145,7 +149,10 @@ class _Observation:
         if resolution != "exact-unique":
             if raw.get("target") is not None:
                 raise _invalid()
-            return cls(anchor, expression, kind, resolution, None, None, None, None, receiver)
+            return cls(
+                anchor, expression, kind, resolution, None, None, None, None, receiver,
+                "observed_mutation" if reason is not None else None,
+            )
         target = _object(raw.get("target"))
         name = required_text(target, "name")
         target_kind = required_text(target, "kind")
@@ -394,6 +401,7 @@ class TypeScriptRelationResolver:
                     "owner": owner,
                     "receiver": observation.receiver.mapping(doc.repository)
                     if observation.receiver is not None else None,
+                    **({"reason": observation.reason} if observation.reason is not None else {}),
                 },
             ))
         result = []
@@ -457,6 +465,6 @@ class TypeScriptKnowledgePack:
         return ()
 
     def corpus_resolvers(self) -> tuple[KnowledgeCorpusResolver, ...]:
-        framework_version = f"1:tree-sitter-{self.grammar_version}"
+        framework_version = f"2:tree-sitter-{self.grammar_version}"
         return (self.resolver, MongooseModelResolver(framework_version),
                 ExpressRouteResolver(framework_version))

@@ -70,10 +70,17 @@ def test_invalid_producer_output_fails_closed(tmp_path, monkeypatch):
     assert error.value.category == "semantic_producer_invalid"
 
 
-def test_member_resolution_preserves_direct_calls_and_replays_dependencies(tmp_path, monkeypatch):
-    compiler = os.environ.get("FETCHCORE_TEST_TYPESCRIPT_COMPILER")
-    if not compiler:
+@pytest.fixture
+def compiler() -> str:
+    path = os.environ.get("FETCHCORE_TEST_TYPESCRIPT_COMPILER")
+    if not path:
+        if os.environ.get("FETCHCORE_REQUIRE_TYPESCRIPT_TESTS") == "1":
+            pytest.fail("required TypeScript producer has no compiler")
         pytest.skip("set FETCHCORE_TEST_TYPESCRIPT_COMPILER to an installed compiler")
+    return path
+
+
+def test_member_resolution_preserves_direct_calls_and_replays_dependencies(tmp_path, monkeypatch, compiler):
     _workspace(tmp_path)
     monkeypatch.delenv("FETCHCORE_TYPESCRIPT_REPOSITORIES", raising=False)
     baseline = _runtime(tmp_path)
@@ -118,10 +125,7 @@ def test_member_resolution_preserves_direct_calls_and_replays_dependencies(tmp_p
     )
 
 
-def test_express_map_binds_independent_declaration_mounts_and_handler(tmp_path, monkeypatch):
-    compiler = os.environ.get("FETCHCORE_TEST_TYPESCRIPT_COMPILER")
-    if not compiler:
-        pytest.skip("set FETCHCORE_TEST_TYPESCRIPT_COMPILER to an installed compiler")
+def test_express_map_binds_independent_declaration_mounts_and_handler(tmp_path, monkeypatch, compiler):
     monkeypatch.setenv("FETCHCORE_TYPESCRIPT_REPOSITORIES", _REPOSITORY)
     monkeypatch.setenv("FETCHCORE_TYPESCRIPT_COMPILER", compiler)
     (tmp_path / "application.js").write_text(
@@ -187,10 +191,7 @@ def test_express_map_binds_independent_declaration_mounts_and_handler(tmp_path, 
     )
 
 
-def test_mongoose_explicit_collection_and_shadowed_model_without_express(tmp_path, monkeypatch):
-    compiler = os.environ.get("FETCHCORE_TEST_TYPESCRIPT_COMPILER")
-    if not compiler:
-        pytest.skip("set FETCHCORE_TEST_TYPESCRIPT_COMPILER to an installed compiler")
+def test_mongoose_explicit_collection_and_shadowed_model_without_express(tmp_path, monkeypatch, compiler):
     monkeypatch.setenv("FETCHCORE_TYPESCRIPT_REPOSITORIES", _REPOSITORY)
     monkeypatch.setenv("FETCHCORE_TYPESCRIPT_COMPILER", compiler)
     (tmp_path / "model.js").write_text(
@@ -238,3 +239,169 @@ def test_mongoose_explicit_collection_and_shadowed_model_without_express(tmp_pat
         for doc in result.documents for evidence in doc.evidence.semantic
         if evidence.kind == "model_declaration"
     )
+
+
+def _graph(root: Path):
+    runtime = _runtime(root)
+    result = runtime.indexer.index(root)
+    return result, project_graph(
+        result.documents, generation="test", indexing_fingerprint=runtime.fingerprint,
+    )
+
+
+@pytest.mark.parametrize("mutation", [
+    "service.run = replacement;",
+    "if (enabled) { const alias = service; alias[method] = replacement; }",
+    'Object.defineProperty(service, "run", { value: replacement });',
+    'delete service["run"];',
+])
+def test_member_definition_is_inconclusive_after_admitted_mutation(
+    tmp_path, monkeypatch, compiler, mutation,
+):
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_REPOSITORIES", _REPOSITORY)
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_COMPILER", compiler)
+    _workspace(tmp_path)
+    (tmp_path / "write.js").write_text(
+        'import service from "./service.js";\n'
+        'function replacement() {}\n' + mutation + "\n",
+    )
+    result, graph = _graph(tmp_path)
+    assert not any(edge.target_text == "service.run" for edge in graph.edges)
+    fact, = [
+        item.payload() for doc in result.documents if doc.path == "caller.js"
+        for item in doc.evidence.semantic if item.namespace == "typescript"
+        and item.payload()["expression"] == "service.run"
+    ]
+    assert (fact["resolution"], fact["target"], fact["receiver"]) == ("unresolved", None, None)
+    assert fact["reason"] == "observed_mutation"
+    assert any(edge.relation_kind == "calls" and edge.target_path == "direct.js" for edge in graph.edges)
+
+
+def test_homonym_mutation_and_union_have_distinct_outcomes(tmp_path, monkeypatch, compiler):
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_REPOSITORIES", _REPOSITORY)
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_COMPILER", compiler)
+    _workspace(tmp_path)
+    (tmp_path / "other.ts").write_text(
+        'import service from "./service.js";\n'
+        'function scratch() { const service = { run() {} }; service.run = () => {}; }\n'
+        'class Left { run() {} }\nclass Right { run() {} }\n'
+        'export function ambiguous(receiver: Left | Right) { receiver.run(); }\n'
+    )
+    result, graph = _graph(tmp_path)
+    assert any(edge.target_text == "service.run" and edge.target_path == "service.js" for edge in graph.edges)
+    assert not any(edge.target_text == "receiver.run" for edge in graph.edges)
+    assert any(
+        item.payload()["resolution"] == "ambiguous"
+        for doc in result.documents for item in doc.evidence.semantic
+        if item.namespace == "typescript" and item.payload()["expression"] == "receiver.run"
+    )
+
+
+@pytest.mark.parametrize(("registration", "mutation"), [
+    ('app.get("/items", handler);', "if (enabled) { handler = replacement; }"),
+    ('app.get("/items", handler);', 'if (enabled) { const alias = app; alias["get"] = replacement; }'),
+    ('app.get("/items", handler);', 'Object.defineProperty(app, "get", { value: replacement });'),
+    ('app.get(process.env.SUFFIX, handler);', ""),
+    ('app.get("/items", handler); app.get("/items", replacement);', ""),
+])
+def test_express_rejects_replaced_handlers_and_nonunique_registrations(
+    tmp_path, monkeypatch, compiler, registration, mutation,
+):
+    from fetchcore.repository.route_entities import registered_routes
+
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_REPOSITORIES", _REPOSITORY)
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_COMPILER", compiler)
+    (tmp_path / "application.js").write_text(
+        'import express from "express";\n'
+        'const app = express();\n'
+        'function handler() {}\nfunction replacement() {}\n'
+        + mutation + "\n" + registration + "\n",
+    )
+    result, graph = _graph(tmp_path)
+    assert not any(edge.relation_kind == "handled_by" for edge in graph.edges)
+    if registration.count("app.get") == 2:
+        routes = [route for doc in result.documents for route in registered_routes(doc)]
+        assert len(routes) == 2 and {route.resolution for route in routes} == {"ambiguous"}
+
+
+@pytest.mark.parametrize("configuration", [
+    'if (enabled) { const alias = schema; alias.options.collection = process.env.DESTINATION; }',
+    'if (enabled) { schema.set("collection", process.env.DESTINATION); }',
+    'schema.plugin(dynamicPlugin);',
+])
+def test_mongoose_retains_model_but_excludes_dynamic_schema_mapping(
+    tmp_path, monkeypatch, compiler, configuration,
+):
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_REPOSITORIES", _REPOSITORY)
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_COMPILER", compiler)
+    (tmp_path / "model.js").write_text(
+        'import mongoose from "mongoose";\n'
+        'const schema = new mongoose.Schema({}, { collection: "reference" });\n'
+        + configuration + '\nexport const Record = mongoose.model("Record", schema);\n',
+    )
+    result, graph = _graph(tmp_path)
+    assert not any(edge.relation_kind == "mapped_to" for edge in graph.edges)
+    assert any(
+        item.payload()["collection_resolution"] == "unresolved"
+        for doc in result.documents for item in doc.evidence.semantic if item.kind == "model_declaration"
+    )
+
+
+def test_model_method_replacement_and_duplicate_registration_do_not_invent_edges(
+    tmp_path, monkeypatch, compiler,
+):
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_REPOSITORIES", _REPOSITORY)
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_COMPILER", compiler)
+    for file, collection in (("model.js", "records"), ("other.js", "other")):
+        (tmp_path / file).write_text(
+            'import mongoose from "mongoose";\nconst schema = new mongoose.Schema({});\n'
+            f'export const Record = mongoose.model("Record", schema, "{collection}");\n',
+        )
+    (tmp_path / "writer.js").write_text(
+        'import { Record } from "./model.js";\n'
+        'Reflect.set(Record, "create", replacement);\n'
+        'export function persist(input) { return Record.create(input); }\n',
+    )
+    result, graph = _graph(tmp_path)
+    assert not any(edge.relation_kind in {"uses_model", "mapped_to"} for edge in graph.edges)
+    assert [
+        item.payload()["collection_resolution"]
+        for doc in result.documents for item in doc.evidence.semantic if item.kind == "model_declaration"
+    ] == ["ambiguous", "ambiguous"]
+
+
+def test_express_unresolved_handler_still_counts_as_competing_registration(
+    tmp_path, monkeypatch, compiler,
+):
+    from fetchcore.repository.route_entities import registered_routes
+
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_REPOSITORIES", _REPOSITORY)
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_COMPILER", compiler)
+    (tmp_path / "app.js").write_text(
+        'import express from "express";\nconst app = express();\n'
+        'function known() {}\n'
+        'app.get("/items", known);\n'
+        'app.get("/items", chooseHandler());\n',
+    )
+    result, graph = _graph(tmp_path)
+    route, = [route for doc in result.documents for route in registered_routes(doc)]
+    assert route.resolution == "ambiguous"
+    assert not any(edge.relation_kind == "handled_by" for edge in graph.edges)
+
+
+@pytest.mark.parametrize("shadow", [
+    "", "function require(name) { return localFactory(name); }\n",
+    "if (enabled) { var require = localFactory; }\n",
+])
+def test_commonjs_mongoose_requires_an_unshadowed_import(tmp_path, monkeypatch, compiler, shadow):
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_REPOSITORIES", _REPOSITORY)
+    monkeypatch.setenv("FETCHCORE_TYPESCRIPT_COMPILER", compiler)
+    (tmp_path / "model.cjs").write_text(
+        shadow + 'const mongoose = require("mongoose");\n'
+        'const schema = new mongoose.Schema({}, { collection: "declared" });\n'
+        'const Record = mongoose.model("Record", schema, "explicit_override");\n'
+        'module.exports = Record;\n',
+    )
+    _, graph = _graph(tmp_path)
+    mappings = [edge.target_text for edge in graph.edges if edge.relation_kind == "mapped_to"]
+    assert mappings == ([] if shadow else ["explicit_override"])
