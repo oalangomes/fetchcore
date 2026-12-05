@@ -57,6 +57,11 @@ class JavascriptSyntax:
     def line(self, offset: int) -> int:
         return bisect_right(self.line_ends, offset) + 1
 
+    def utf16_column(self, offset: int) -> int:
+        line = self.line(offset)
+        start = self.line_ends[line - 2] if line > 1 else 0
+        return len(self.data[start:offset].decode().encode("utf-16-le")) // 2
+
     def text(self, node: Node | None) -> str:
         return self.data[node.start_byte:node.end_byte].decode() if node is not None else ""
 
@@ -74,6 +79,52 @@ class JavascriptSyntax:
         if receiver is None or receiver.type != "identifier" or prop is None:
             return None
         return self.text(receiver), self.text(prop)
+
+    def changed_bindings(self, configuration_methods: frozenset[str] = frozenset()) -> set[str]:
+        """Conservatively collect local writes and framework mutators through const aliases."""
+        nodes = [self.tree.root_node]
+        changed: set[str] = set()
+        aliases: dict[str, set[str]] = {}
+        while nodes:
+            node = nodes.pop()
+            nodes.extend(node.named_children)
+            target = None
+            if node.type in {"assignment_expression", "augmented_assignment_expression"}:
+                target = node.child_by_field_name("left")
+            elif node.type == "update_expression" or (
+                node.type == "unary_expression" and node.children[0].type == "delete"
+            ):
+                target = node.child_by_field_name("argument")
+            elif node.type == "call_expression":
+                member = self.member(node.child_by_field_name("function"))
+                if member and member[1] in configuration_methods:
+                    changed.add(member[0])
+                if member in {
+                    ("Object", "assign"), ("Object", "defineProperty"), ("Object", "defineProperties"),
+                    ("Object", "setPrototypeOf"), ("Reflect", "set"), ("Reflect", "defineProperty"),
+                    ("Reflect", "deleteProperty"), ("Reflect", "setPrototypeOf"),
+                }:
+                    args = node.child_by_field_name("arguments")
+                    if args is not None:
+                        target = next((item for item in args.named_children if item.type != "comment"), None)
+            elif node.type == "lexical_declaration" and node.children[0].type == "const":
+                for entry in node.named_children:
+                    name = entry.child_by_field_name("name")
+                    value = entry.child_by_field_name("value")
+                    if (name is not None and name.type == "identifier"
+                            and value is not None and value.type == "identifier"):
+                        aliases.setdefault(self.text(name), set()).add(self.text(value))
+            while target is not None and target.type in {"member_expression", "subscript_expression"}:
+                target = target.child_by_field_name("object")
+            if target is not None and target.type == "identifier":
+                changed.add(self.text(target))
+        stack = list(changed)
+        while stack:
+            for original in aliases.get(stack.pop(), ()):
+                if original not in changed:
+                    changed.add(original)
+                    stack.append(original)
+        return changed
 
 
 def smallest_covering_chunk(

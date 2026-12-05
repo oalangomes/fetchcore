@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
+import re
 from typing import TYPE_CHECKING, ClassVar
 
 from fetchcore.knowledge.evidence import SymbolEvidence
@@ -37,7 +38,13 @@ def _schema_collection(syntax: JavascriptSyntax, schema: Node) -> str | None:
     if len(args) != 2 or args[1].type != "object":
         return None
     keys = args[1].named_children
-    if any(item.type not in {"pair", "comment"} for item in keys):
+    if any(
+        item.type != "comment" and (
+            item.type != "pair" or (key := item.child_by_field_name("key")) is None
+            or key.type not in {"property_identifier", "string", "number"}
+        )
+        for item in keys
+    ):
         return None
     values = [
         syntax.literal(item.child_by_field_name("value")) for item in keys
@@ -45,6 +52,26 @@ def _schema_collection(syntax: JavascriptSyntax, schema: Node) -> str | None:
             or syntax.literal(item.child_by_field_name("key")) == "collection")
     ]
     return values[0] if len(values) == 1 else None
+
+
+def _commonjs_require(syntax: JavascriptSyntax, root: Node, writes: set[str]) -> bool:
+    if "require" in writes:
+        return False
+    if any(node.type in {"import_statement", "export_statement"} for node in root.named_children):
+        return False
+    nodes = list(root.named_children)
+    while nodes:
+        node = nodes.pop()
+        nodes.extend(node.named_children)
+        if node.type in {"lexical_declaration", "variable_declaration"}:
+            bindings = [item.child_by_field_name("name") for item in node.named_children]
+        elif node.type in {"function_declaration", "generator_function_declaration", "class_declaration"}:
+            bindings = [node.child_by_field_name("name")]
+        else:
+            continue
+        if any(re.search(r"\brequire\b", syntax.text(name)) for name in bindings):
+            return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -69,7 +96,9 @@ def _models(source: SafeSource) -> tuple[_Model, ...]:
     variables: dict[str, Node] = {}
     exported: dict[str, str] = {}
     default_factory: Node | None = None
-    mutated: set[str] = set()
+    writes = syntax.changed_bindings()
+    configured = syntax.changed_bindings(frozenset({"set", "setOption", "plugin"}))
+    commonjs = _commonjs_require(syntax, root, writes)
     for item in root.named_children:
         if item.type == "import_statement" and syntax.literal(item.child_by_field_name("source")) == "mongoose":
             clause = next((part for part in item.named_children if part.type == "import_clause"), None)
@@ -101,16 +130,16 @@ def _models(source: SafeSource) -> tuple[_Model, ...]:
                     variables[syntax.text(binding_node)] = value
                     if declaration is not item:
                         exported[syntax.text(binding_node)] = syntax.text(binding_node)
-        if item.type == "expression_statement":
-            for expr in item.named_children:
-                member = syntax.member(expr.child_by_field_name("left"))
-                if expr.type in {"assignment_expression", "augmented_assignment_expression"} and member:
-                    mutated.add(member[0])
-                member = syntax.member(expr.child_by_field_name("function"))
-                if expr.type == "call_expression" and member and member[1] in {"set", "setOption"}:
-                    mutated.add(member[0])
-
-    mongoose -= mutated
+    if commonjs:
+        for name, value in variables.items():
+            if (value.type == "call_expression"
+                    and syntax.text(value.child_by_field_name("function")) == "require"):
+                args = _arguments(value)
+                if len(args) == 1 and syntax.literal(args[0]) == "mongoose":
+                    mongoose.add(name)
+    mongoose -= writes
+    factories -= writes
+    schema_factories -= writes
     schema_factories.update(
         name for name, value in variables.items()
         if (member := syntax.member(value)) is not None
@@ -121,7 +150,7 @@ def _models(source: SafeSource) -> tuple[_Model, ...]:
         calls.append(("", default_factory))
     models = []
     for binding, call in calls:
-        if call.type != "call_expression" or binding in mutated:
+        if call.type != "call_expression":
             continue
         function = call.child_by_field_name("function")
         member = syntax.member(function)
@@ -136,8 +165,6 @@ def _models(source: SafeSource) -> tuple[_Model, ...]:
         if not model_name or len(model_name) > 256:
             continue
         schema_name = syntax.text(args[1]) if args[1].type == "identifier" else ""
-        if schema_name in mutated:
-            continue
         schema = variables.get(schema_name) if schema_name else args[1]
         if schema is None or schema.type != "new_expression" or schema.start_byte >= call.end_byte:
             continue
@@ -148,6 +175,8 @@ def _models(source: SafeSource) -> tuple[_Model, ...]:
         ):
             continue
         collection = syntax.literal(args[2]) if len(args) == 3 else _schema_collection(syntax, schema)
+        if binding in writes or mongoose & configured or (len(args) == 2 and schema_name in configured):
+            collection = None
         exports = tuple(name for name, local in exported.items() if local == binding)
         models.append(_Model(
             model_name, binding or model_name, exports if binding else ("default",),
@@ -176,11 +205,13 @@ class MongooseModelResolver:
                 by_path[doc.path].append(doc)
         changed: dict[str, KnowledgeDocument] = {}
         exported: dict[tuple[str, str], list[tuple[str, SymbolEvidence]]] = defaultdict(list)
-        for source in sources:
-            if source.relative not in by_path or "mongoose" not in source.content:
-                continue
-            chunks = by_path[source.relative]
-            models = _models(source)
+        models_by_path = {
+            source.relative: _models(source) for source in sources
+            if source.relative in by_path and "mongoose" in source.content
+        }
+        model_names = Counter(model.name for models in models_by_path.values() for model in models)
+        for source_path, models in models_by_path.items():
+            chunks = by_path[source_path]
             for model in models:
                 if sum(item.binding == model.binding for item in models) != 1:
                     continue
@@ -197,7 +228,11 @@ class MongooseModelResolver:
                     model.binding, identity=identity,
                 )
                 for export in model.exports:
-                    exported[(source.relative, export)].append((doc.id, symbol))
+                    exported[(source_path, export)].append((doc.id, symbol))
+                collection_resolution = (
+                    "ambiguous" if model_names[model.name] != 1 else
+                    "explicit" if model.collection else "unresolved"
+                )
                 evidence = doc.evidence
                 facts = [SemanticEvidenceEnvelope.from_payload(
                     namespace="mongoose", kind="model_declaration", version="1",
@@ -207,11 +242,11 @@ class MongooseModelResolver:
                         "schema_source_ref": schema.source_ref,
                         "schema_checksum": schema.provenance.source_checksum,
                         "schema_line": model.schema_line,
-                        "collection_resolution": "explicit" if model.collection else "unresolved",
+                        "collection_resolution": collection_resolution,
                     },
                 )]
                 relations = evidence.relations
-                if model.collection is not None:
+                if model.collection is not None and collection_resolution == "explicit":
                     mapping = MappedCollection(
                         model.collection, identity.key, model.declaration_line,
                         schema.id, schema.source_ref, schema.provenance.source_checksum, model.schema_line,

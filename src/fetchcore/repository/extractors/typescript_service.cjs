@@ -49,6 +49,98 @@ const service = ts.createLanguageService({
 const program = service.getProgram();
 const checker = program.getTypeChecker();
 const relations = [];
+const replaced = new Set();
+const memberWrites = new Map();
+
+function symbolAt(node) {
+  const symbol = checker.getSymbolAtLocation(node);
+  if (!(symbol?.flags & ts.SymbolFlags.Alias)) return symbol;
+  const original = checker.getAliasedSymbol(symbol);
+  return original.getDeclarations()?.length ? original : symbol;
+}
+
+function binding(node) {
+  if (ts.isIdentifier(node)) return symbolAt(node);
+  return ts.isPropertyAccessExpression(node) ? symbolAt(node.name) : undefined;
+}
+
+function receiverBindings(node) {
+  const seen = new Set();
+  let symbol = binding(node);
+  while (symbol && !seen.has(symbol)) {
+    seen.add(symbol);
+    const declaration = symbol.valueDeclaration;
+    if (!declaration || !ts.isVariableDeclaration(declaration) ||
+        !declaration.initializer || !(declaration.parent.flags & ts.NodeFlags.Const)) break;
+    symbol = binding(declaration.initializer);
+  }
+  return seen;
+}
+
+function memberName(node) {
+  return ts.isStringLiteralLike(node) || ts.isNumericLiteral(node) ? node.text : undefined;
+}
+
+function recordMemberWrite(receiver, name) {
+  const property = name === undefined ? undefined :
+    checker.getPropertyOfType(checker.getTypeAtLocation(receiver), name);
+  if (property) replaced.add(property);
+  for (const symbol of receiverBindings(receiver)) {
+    if (!memberWrites.has(symbol)) memberWrites.set(symbol, new Set());
+    memberWrites.get(symbol).add(name);
+  }
+}
+
+function recordWrite(node) {
+  node = ts.skipOuterExpressions(node);
+  if (ts.isPropertyAccessExpression(node)) {
+    recordMemberWrite(node.expression, node.name.text);
+  } else if (ts.isElementAccessExpression(node)) {
+    recordMemberWrite(node.expression, memberName(node.argumentExpression));
+  } else if (ts.isIdentifier(node)) {
+    const symbol = binding(node);
+    if (symbol) replaced.add(symbol);
+  } else if (ts.isArrayLiteralExpression(node) || ts.isObjectLiteralExpression(node)) {
+    for (const element of ts.isArrayLiteralExpression(node) ? node.elements : node.properties) {
+      if (ts.isPropertyAssignment(element)) recordWrite(element.initializer);
+      else if (ts.isShorthandPropertyAssignment(element)) {
+        const symbol = checker.getShorthandAssignmentValueSymbol(element);
+        if (symbol) replaced.add(symbol);
+      } else if (ts.isSpreadElement(element) || ts.isSpreadAssignment(element)) recordWrite(element.expression);
+      else recordWrite(element);
+    }
+  }
+}
+
+function observeWrites(node) {
+  if (ts.isBinaryExpression(node) && ts.isAssignmentOperator(node.operatorToken.kind)) {
+    recordWrite(node.left);
+  } else if (ts.isDeleteExpression(node)) {
+    recordWrite(node.expression);
+  } else if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+      [ts.SyntaxKind.PlusPlus, ts.SyntaxKind.MinusMinus].includes(node.operator)) {
+    recordWrite(node.operand);
+  } else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.arguments.length) {
+    const api = node.expression.expression.getText();
+    const method = node.expression.name.text;
+    if ((api === "Object" && ["assign", "defineProperties", "setPrototypeOf"].includes(method)) ||
+        (api === "Reflect" && method === "setPrototypeOf")) {
+      recordMemberWrite(node.arguments[0], undefined);
+    } else if ((api === "Object" && method === "defineProperty") ||
+        (api === "Reflect" && ["set", "defineProperty", "deleteProperty"].includes(method))) {
+      recordMemberWrite(node.arguments[0], node.arguments[1] ? memberName(node.arguments[1]) : undefined);
+    }
+  }
+  ts.forEachChild(node, observeWrites);
+}
+
+function memberMayChange(access) {
+  for (const symbol of receiverBindings(access.expression)) {
+    const writes = memberWrites.get(symbol);
+    if (replaced.has(symbol) || writes?.has(undefined) || writes?.has(access.name.text)) return true;
+  }
+  return replaced.has(symbolAt(access.name));
+}
 
 function span(file, node) {
   const start = file.getLineAndCharacterOfPosition(node.getStart(file));
@@ -84,11 +176,11 @@ function declarationProof(declaration) {
 }
 
 function targetProof(sourceFile, access) {
+  if (memberMayChange(access)) return ["unresolved", null, "observed_mutation"];
   const receiver = checker.getTypeAtLocation(access.expression);
   if (receiver.isUnionOrIntersection()) return ["ambiguous", null];
   if (receiver.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return ["unresolved", null];
-  let symbol = checker.getSymbolAtLocation(access.name);
-  if (symbol?.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+  const symbol = symbolAt(access.name);
   const declarations = symbol?.getDeclarations() ?? [];
   const definitions = service.getDefinitionAtPosition(sourceFile.fileName, access.name.getStart());
   if (declarations.length > 1 || definitions?.length > 1) return ["ambiguous", null];
@@ -102,9 +194,8 @@ function targetProof(sourceFile, access) {
 }
 
 function receiverProof(access) {
-  if (!ts.isIdentifier(access.expression)) return null;
-  let symbol = checker.getSymbolAtLocation(access.expression);
-  if (symbol?.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+  if (!ts.isIdentifier(access.expression) || memberMayChange(access)) return null;
+  const symbol = binding(access.expression);
   const declarations = symbol?.getDeclarations() ?? [];
   if (declarations.length !== 1) return null;
   const [declaration] = declarations;
@@ -114,30 +205,50 @@ function receiverProof(access) {
   return { path: source.path, checksum: source.checksum, span: span(file, declaration) };
 }
 
+for (const filename of files.keys()) {
+  const file = program.getSourceFile(filename);
+  if (!file) throw Error("missing program source");
+  observeWrites(file);
+}
+
 for (const [filename, source] of files) {
   const actual = "sha256:" + createHash("sha256").update(source.text, "utf8").digest("hex");
   if (actual !== source.checksum) throw Error("source checksum mismatch");
   const file = program.getSourceFile(filename);
   if (!file) throw Error("missing program source");
   function visit(node) {
-    if (ts.isPropertyAccessExpression(node)) {
-      const parent = node.parent;
-      const call = (ts.isCallExpression(parent) && parent.expression === node);
-      const reference = ts.isCallExpression(parent) && parent.arguments.includes(node);
+    const parent = node.parent;
+    if (parent && ts.isCallExpression(parent) &&
+        (ts.isPropertyAccessExpression(node) || ts.isIdentifier(node))) {
+      const call = ts.isPropertyAccessExpression(node) && parent.expression === node;
+      const reference = parent.arguments.includes(node);
       const expression = node.getText(file);
       if ((call || reference) && expression.length <= 240) {
-        if (relations.length >= 50000) throw Error("semantic relation budget exceeded");
-        const [resolution, target] = targetProof(file, node);
-        relations.push({
-          path: source.path,
-          checksum: source.checksum,
-          span: span(file, node),
-          expression,
-          kind: call ? "calls" : "references",
-          resolution,
-          target,
-          receiver: call ? receiverProof(node) : null,
-        });
+        let fact;
+        if (ts.isPropertyAccessExpression(node)) {
+          fact = targetProof(file, node);
+        } else {
+          const symbol = symbolAt(node);
+          const declarations = symbol?.getDeclarations() ?? [];
+          const proof = declarations.length === 1 ? declarationProof(declarations[0]) : null;
+          if (proof) fact = replaced.has(symbol) ?
+            ["unresolved", null, "observed_mutation"] : ["exact-unique", proof];
+        }
+        if (fact) {
+          if (relations.length >= 50000) throw Error("semantic relation budget exceeded");
+          const [resolution, target, reason] = fact;
+          relations.push({
+            path: source.path,
+            checksum: source.checksum,
+            span: span(file, node),
+            expression,
+            kind: call ? "calls" : "references",
+            resolution,
+            target,
+            reason,
+            receiver: call ? receiverProof(node) : null,
+          });
+        }
       }
     }
     ts.forEachChild(node, visit);

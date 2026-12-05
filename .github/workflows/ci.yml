@@ -88,6 +88,29 @@ jobs:
         run: |
           python -c 'import tree_sitter_language_pack'
           python -m pytest -q tests/unit/repository/test_optional_grammars.py tests/unit/repository/test_structured_navigation.py tests/unit/repository/test_multilingual_structure_ci.py tests/unit/repository/test_canonical_structure.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.13.0"
+      - name: Verify and unpack the pinned TypeScript compiler outside the corpus
+        env:
+          TYPESCRIPT_VERSION: "5.9.3"
+          TYPESCRIPT_INTEGRITY: "jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
+        run: |
+          set -euo pipefail
+          tool_dir="$(mktemp -d "$RUNNER_TEMP/fetchcore-typescript.XXXXXX")"
+          archive="$tool_dir/compiler.tgz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://registry.npmjs.org/typescript/-/typescript-${TYPESCRIPT_VERSION}.tgz" \
+            --output "$archive"
+          test "$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" = "$TYPESCRIPT_INTEGRITY"
+          tar -xzf "$archive" -C "$tool_dir" package/package.json package/lib/typescript.js
+          compiler="$tool_dir/package/lib/typescript.js"
+          node -e 'if (require(process.argv[1]).version !== process.env.TYPESCRIPT_VERSION) process.exit(1)' "$compiler"
+          printf 'FETCHCORE_TEST_TYPESCRIPT_COMPILER=%s\n' "$compiler" >> "$GITHUB_ENV"
+      - name: Run required TypeScript producer and framework regressions
+        env:
+          FETCHCORE_REQUIRE_TYPESCRIPT_TESTS: "1"
+        run: python -m pytest -q -rA tests/contract/repository/test_typescript_semantic_acquisition.py
 
   structural-live-backends:
     name: structural live (${{ matrix.backend }})
