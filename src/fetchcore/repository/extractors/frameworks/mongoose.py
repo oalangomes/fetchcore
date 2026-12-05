@@ -83,13 +83,14 @@ class _Model:
     declaration_end: int
     schema_line: int
     collection: str | None
+    collection_from_schema: bool
 
 
-def _models(source: SafeSource) -> tuple[_Model, ...]:
+def _models(source: SafeSource) -> tuple[tuple[_Model, ...], bool]:
     syntax = JavascriptSyntax(source)
     root = syntax.tree.root_node
     if root.has_error:
-        return ()
+        return (), False
     mongoose: set[str] = set()
     schema_factories: set[str] = set()
     factories: set[str] = set()
@@ -137,6 +138,9 @@ def _models(source: SafeSource) -> tuple[_Model, ...]:
                 args = _arguments(value)
                 if len(args) == 1 and syntax.literal(args[0]) == "mongoose":
                     mongoose.add(name)
+    plugin_configuration = bool(
+        mongoose & syntax.changed_bindings(frozenset({"plugin"}))
+    ) if "plugin" in source.content else False
     mongoose -= writes
     factories -= writes
     schema_factories -= writes
@@ -181,9 +185,9 @@ def _models(source: SafeSource) -> tuple[_Model, ...]:
         models.append(_Model(
             model_name, binding or model_name, exports if binding else ("default",),
             syntax.line(call.start_byte), syntax.line(call.end_byte - 1),
-            syntax.line(schema.start_byte), collection,
+            syntax.line(schema.start_byte), collection, len(args) == 2,
         ))
-    return tuple(models)
+    return tuple(models), plugin_configuration
 
 
 @dataclass(frozen=True)
@@ -205,10 +209,12 @@ class MongooseModelResolver:
                 by_path[doc.path].append(doc)
         changed: dict[str, KnowledgeDocument] = {}
         exported: dict[tuple[str, str], list[tuple[str, SymbolEvidence]]] = defaultdict(list)
-        models_by_path = {
+        files = {
             source.relative: _models(source) for source in sources
             if source.relative in by_path and "mongoose" in source.content
         }
+        models_by_path = {path: models for path, (models, _) in files.items()}
+        global_plugin = any(configured for _, configured in files.values())
         model_names = Counter(model.name for models in models_by_path.values() for model in models)
         for source_path, models in models_by_path.items():
             chunks = by_path[source_path]
@@ -229,9 +235,12 @@ class MongooseModelResolver:
                 )
                 for export in model.exports:
                     exported[(source_path, export)].append((doc.id, symbol))
+                has_explicit_collection = model.collection is not None and not (
+                    model.collection_from_schema and global_plugin
+                )
                 collection_resolution = (
                     "ambiguous" if model_names[model.name] != 1 else
-                    "explicit" if model.collection else "unresolved"
+                    "explicit" if has_explicit_collection else "unresolved"
                 )
                 evidence = doc.evidence
                 facts = [SemanticEvidenceEnvelope.from_payload(
