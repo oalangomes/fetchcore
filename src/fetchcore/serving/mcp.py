@@ -1,8 +1,7 @@
 """MCP v2 adapter for the FetchCore retrieval application service."""
 
-from __future__ import annotations
-
-from typing import TYPE_CHECKING, cast
+import json
+from typing import Annotated, TYPE_CHECKING, cast
 
 from fetchcore.application import RetrievalApplicationService, SearchRequest, SourceReadRequest
 from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest
@@ -19,11 +18,12 @@ def service_from_environment() -> RetrievalApplicationService:
     return service_from_runtime_config(load_runtime_config())
 
 
-def create_mcp_server(service: RetrievalApplicationService) -> MCPServer:
+def create_mcp_server(service: RetrievalApplicationService) -> "MCPServer":
     """Create the thin MCP transport adapter around a retrieval service."""
     try:
         from mcp.server import MCPServer
         from mcp.server.mcpserver.exceptions import ToolError
+        from mcp.types import CallToolResult, TextContent
     except ModuleNotFoundError as exc:  # pragma: no cover - packaging guard
         if exc.name == "mcp":
             raise RuntimeError(
@@ -120,10 +120,10 @@ def create_mcp_server(service: RetrievalApplicationService) -> MCPServer:
         timeout_seconds: float = 30.0,
         max_output_bytes: int = 100_000,
         route: RouteSelector | None = None,
-    ) -> dict[str, object]:
+    ) -> Annotated[CallToolResult, dict[str, object]]:
         """Return a bounded map of exact canonical relations and their provenance."""
         try:
-            return service.navigate_graph(NavigateGraphRequest(
+            payload = service.navigate_graph(NavigateGraphRequest(
                 seed=seed, target=target, repository=repository, revision=revision,
                 relation_types=tuple(relation_types or ()), direction=cast(GraphDirection, direction),
                 depth=depth, max_nodes=max_nodes, max_edges=max_edges,
@@ -132,6 +132,13 @@ def create_mcp_server(service: RetrievalApplicationService) -> MCPServer:
             )).to_mapping()
         except KnowledgeSearchError as exc:
             raise ToolError(f"FetchCore graph navigation failed: {exc.category}") from exc
+        return CallToolResult(
+            content=[TextContent(
+                type="text",
+                text=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+            )],
+            structured_content=payload,
+        )
 
     @server.tool(name="get_source")
     def get_source_tool(

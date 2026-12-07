@@ -168,7 +168,10 @@ its individual edge IDs; every edge carries source and target provenance.
 The response also contains hydrated entities, inconclusive observations from
 the canonical corpus, extraction coverage, examined counts, consumed backend
 queries, diagnostics, `target_reached`, and a `success`, `partial`, or
-`not_found` status. When a target is supplied, paths ending at that canonical
+`not_found` status. MCP returns the same object in `structuredContent` and
+as compact JSON in the text content for clients that read text. The
+`max_output_bytes` limit applies to the map before MCP serialization.
+When a target is supplied, paths ending at that canonical
 identity show the bounded route; `not_found` is returned only after a complete
 bounded scan with no such path.
 `fetchcore capabilities` advertises the declared `graph.bounded_navigation`

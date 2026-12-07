@@ -417,3 +417,216 @@ with both direct exploration and the captured map. Direct exploration used
 three shell calls and 111,776 input tokens. Map-assisted exploration used
 six shell calls and 218,467 input tokens. These results vary across the two
 paired trials and support no general token-saving claim.
+
+## K3 consumer efficiency audit
+
+The two historical comparisons explain the apparent reversal in token consumption.
+They reused the same four canonical edge IDs across the route and storage
+fragments. The first trial gave the model a selected seven-key view of each
+fragment. The second gave it both canonical 23-key objects, including 63
+inconclusive observations, coverage, diagnostics and budgets. The file grew
+3.05×. Both trials answered all six fields, supporting static mapping on
+the pinned question and leaving general consumer savings open.
+
+### Historical traces
+
+Both pairs used the public Open WebUI notes question. The direct arms inspected
+the pinned checkout with shell tools. The map arms had a local JSON file
+and made shell calls. Live FetchCore calls, retrieval latency and a conventional
+retrieval arm were outside those four sessions.
+
+| Capture | Arm | Shell calls | Shell stdout bytes | Stdout tokens, est. | Model input | Cache reads | Uncached input | Model output |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short | direct | 3 | 7,621 | 1,965 | 110,491 | 88,832 | 21,659 | 674 |
+| Short | map | 2 | 14,788 | 5,410 | 85,586 | 60,544 | 25,042 | 409 |
+| Complete | direct | 3 | 9,617 | 2,572 | 111,776 | 82,304 | 29,472 | 676 |
+| Complete | map | 6 | 25,511 | 8,453 | 218,467 | 182,528 | 35,939 | 588 |
+
+The short map was 14,359 bytes. The agent first listed the file, examined keys
+and ran a pattern search, then read the full file. The complete map was
+43,807 bytes. The six calls searched for route and storage strings, printed
+ranges 1–90 and 190–370, printed 370–570, searched for table/storage/commit
+terms, printed four additional ranges, and isolated 727–759. Lines 370 and
+565–570 were reread by the `sed` ranges, in addition to the targeted
+search excerpts. The direct arms used one discovery call and two grouped
+source inspections. They read route and model excerpts and looked up the
+database session/configuration and related declarations. Tool payload totals
+above include that complementary exploration.
+
+Compared with direct exploration, the short map reduced summed input
+by 24,905 tokens (−22.5%) while reducing cache reads by 28,288. The complete
+map increased summed input by 106,691 (+95.5%) and increased cache reads
+by 100,224. Uncached input increased in both pairs (+15.6% and +21.9%).
+Cache writes and reasoning output were zero in all four summaries. The
+original `--ephemeral` captures contain command arguments, stdout and a
+turn total. Exact request-level tokens, stage latencies and the final
+context size are unavailable for those historical sessions.
+
+### Controlled comparison
+
+Thirty fresh Codex CLI 0.172.0 sessions used `gpt-6.2-sol` with low reasoning
+effort. Five blocks used both questions and all three arms, with a seeded
+per-block submission order, at most five concurrent sessions and identical
+prompt/output contracts within each question except for the arm's permitted
+strategy. The external harness presented the same tool schemas and enforced
+eight admitted invocations and a cumulative 150,000-byte limit on admitted
+MCP tool envelopes. Every session had a 180-second deadline and the same
+400-word answer target. Actual attempts include rejected excess calls. The
+direct arm used bounded regex and line reads, the conventional arm had search,
+exact symbol/relation lookup and bounded source, and the map arm additionally
+requested graph acquisition before answering. Tool-only execution and every
+admission error were checked against the captured calls.
+
+- Open WebUI `a7271532f8a38da46785afcaa7e65f9a45e7d753` asked how
+  `POST /api/v1/notes/create` reaches the logical table and what storage outcome
+  requires runtime evidence. Ground truth used `main.py:1394`,
+  `routers/notes.py:132–145` and `models/notes.py:26–27,213–233` under
+  `backend/open_webui/`. The existing benchmark policy yielded 1,911
+  canonical documents and 1,034 projected edges.
+- green-gis-server `ae09f799b610b92fbfdcecc57f31e25cf484092a` asked what a
+  migration of the Map model must preserve. Ground truth used
+  `models/map.js:7–21` for the factory, export, explicit collection, order
+  and reference types. Database identity and existing records require
+  runtime evidence. A model-source policy yielded 35 canonical documents
+  and three projected edges. Direct inspection could access the whole
+  pinned checkout in both questions.
+
+FetchCore `40d8773c2f48c4bf1102340f192cd9f3c5cb65f6` served both
+revision-pinned snapshots over MCP on an isolated local SolrCloud 9.10.1.
+An earlier pilot was invalidated by a queue on the disposable container
+and a later attempt by the account usage limit. Both are retained outside
+the measured matrix. The replacement SolrCloud instance served the same
+payloads on loopback. All 30 measured turns completed. Five additional
+fresh map sessions per corpus repeated the question on the compact
+adapter. These later sessions form a descriptive comparison across
+sequential batches, with naturally varying cache state and query choices.
+
+Quality counts anchored answer fields, checked against pinned source.
+A correct logical table with an incorrect citation fails that field.
+Omissions preserve a distinction from false links. Each source-backed
+fact needs an accurate line. Runtime limits are evaluated as explicit
+uncertainty about execution. Density below is the total number of correct
+fields divided by 1,000 estimated tokens of model-visible tool output,
+including discovery and tool-error messages. This denominator uses
+`o200k_base` and is a proxy, since the provider tokenizer is unavailable.
+
+| Corpus | Arm | Correct fields | Complete answers | Input p50 | Cache reads p50 | Uncached p50 | Output p50 | Attempts / successful p50 | Wall p50, s | Fields / k tool-output tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Open WebUI | Direct | 30/30 | 5/5 | 127,271 | 95,488 | 27,541 | 732 | 8 / 8 | 26.2 | 1.8 |
+| Open WebUI | Conventional | 25/30 | 0/5 | 157,359 | 127,616 | 30,264 | 1,024 | 9 / 6 | 31.8 | 1.0 |
+| Open WebUI | Map | 25/30 | 2/5 | 200,386 | 160,768 | 32,809 | 884 | 8 / 5 | 33.9 | 0.5 |
+| Open WebUI | Map, compact | 26/30 | 2/5 | 197,553 | 174,720 | 32,129 | 933 | 8 / 5 | 36.2 | 0.6 |
+| green-gis-server | Direct | 30/30 | 5/5 | 119,951 | 72,832 | 25,729 | 482 | 4 / 4 | 21.9 | 4.8 |
+| green-gis-server | Conventional | 29/30 | 4/5 | 161,114 | 123,136 | 37,978 | 638 | 5 / 2 | 25.1 | 0.6 |
+| green-gis-server | Map | 30/30 | 5/5 | 124,899 | 98,304 | 39,024 | 615 | 4 / 3 | 24.6 | 0.5 |
+| green-gis-server | Map, compact | 30/30 | 5/5 | 162,933 | 122,880 | 39,182 | 674 | 5 / 5 | 23.8 | 0.5 |
+
+Each input total sums the prompt sent at every model request, including
+the re-fed context. Uncached input is input minus cache reads and may
+include previously seen content after a cache miss. Newly delivered tool
+output, which can itself repeat evidence, is estimated separately. The rollout also
+records reasoning as a subset of output and cache writes separately.
+The p50s above are calculated independently. As an example, the first
+Open WebUI map session accumulated 161,961 input tokens across six
+requests. The input window grew from 23,570 to 32,413 tokens. Its
+per-stage accounting is below. Tool-output estimates are assigned to the
+completed call stage and generally enter the following request.
+
+| Request | Input window | Cache reads | Uncached input | Output | Tool output after request, est. |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 23,570 | 0 | 23,570 | 64 | 1,051 |
+| 2 | 24,695 | 23,424 | 1,271 | 49 | 41 |
+| 3 | 24,795 | 24,704 | 91 | 76 | 46 |
+| 4 | 24,927 | 24,704 | 223 | 174 | 6,450 |
+| 5 | 31,561 | 24,704 | 6,857 | 133 | 709 |
+| 6 | 32,413 | 31,616 | 797 | 371 | 0 |
+
+On Open WebUI the conventional arm stopped at the router-local decorator
+in 5/5 sessions. It often guessed source around the wrong section of
+`main.py` and returned 62 previously read source lines across its five
+sessions. The baseline map recovered the registration in 4/5 sessions
+and needed complementary code reads for persistence or runtime facts.
+In the baseline, 12 of 20 graph attempts failed across the two corpora. Five Open WebUI attempts exceeded the
+agent-selected canonical graph budget and four failed schema validation.
+The green-gis map typically added the collection link to a question that
+the model declaration already answered with one bounded source read. One
+green-gis conventional session exhausted its response allowance before
+confirming the factory. The agent never selected `get_related` in the
+controlled sessions. Its cost below comes from fixed live requests.
+
+The harness rejected eight conventional and six map `search` requests
+in Open WebUI before compacting the map. Some were individually above
+the entire budget. For example, a two-hit route query produced 295,946
+UTF-8 bytes in the MCP text representation on a live probe. Most of the
+structured payload came from observations and relationships on the
+two candidates. Selecting an evidence subset there would require a
+separate contract and relevance comparison. The traces show at least one
+printed envelope with both MCP representations in 25 of 40 sessions.
+Other calls printed only `structuredContent` or selected excerpts. The client path explains why
+the wire byte reduction and model-reported input changes differ.
+
+### Response sizes and lossless change
+
+Five fixed requests per `navigate_graph` specimen ran on each side of the
+adapter comparison against the same exact snapshots. The existing
+`find_symbol`, `get_related` and `get_source` responses each had five probes
+per corpus. Specimens are deliberately
+scoped lookups of the same source facts. Useful atoms are individually
+traceable items in the fixed response: app mount, handler declaration,
+delegation, method declaration, ORM instance, table, session or commit
+for Open WebUI, and model, export, collection, order or reference for
+green-gis-server. Context and diagnostics stay in the denominator.
+Density is useful atoms per 1,000 estimated text tokens. The two
+Open WebUI graph fragments share the method declaration and have six
+unique facts across their combined payload.
+
+| Corpus / fixed request | Atoms | MCP text bytes p50 | Text tokens p50, est. | Density | Full MCP payload bytes p50 | MCP round trip p50, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| open-webui/route | 4 | 24,037 → 18,344 | 7,503 → 5,784 | 0.5 → 0.7 | 44,802 → 38,436 | 80.8 → 72.8 |
+| open-webui/storage | 3 | 19,766 → 16,181 | 6,854 → 5,549 | 0.4 → 0.5 | 37,864 → 33,794 | 114.4 → 69.6 |
+| open-webui/find_symbol | 1 | 2,127 | 649 | 1.5 | 4,046 | 25.8 |
+| open-webui/get_related | 2 | 12,209 | 3,505 | 0.6 | 22,636 | 19.0 |
+| open-webui/get_source | 4 | 965 | 264 | 15.2 | 2,067 | 3.6 |
+| green-gis/storage | 2 | 4,800 → 3,921 | 1,710 → 1,400 | 1.2 → 1.4 | 9,244 → 8,244 | 69.5 → 82.4 |
+| green-gis/find_symbol | 1 | 1,964 | 568 | 1.8 | 3,716 | 25.7 |
+| green-gis/get_related | 1 | 3,626 | 1,000 | 1.0 | 6,712 | 28.2 |
+| green-gis/get_source | 5 | 638 | 202 | 24.8 | 1,391 | 4.2 |
+
+The change makes the textual JSON of MCP `navigate_graph` compact and
+keeps both protocol representations. All 15 paired live responses matched
+after JSON decoding, ignoring the backend's live query time. The response
+schema, canonical IDs, spans, source references, checksums, path structure,
+fields, coverage, errors, diagnostics and limits were preserved. Every
+fixed probe took the same number of requests and returned the same links.
+Across the three specimens, the text estimate fell by 18.1–22.9% and the
+MCP payload fell by 10.7–14.2%. Encoding both representations, as some
+agents did, reduced the token estimate by 13.1–16.8%. Round-trip variations
+had both directions across the two corpora, so the byte reduction supports
+no causal latency claim.
+
+The model sessions after compacting the fallback showed a small decrease
+in Open WebUI median total input (−1.4%) and an increase in green-gis-server
+(+30.5%). Uncached medians changed by −2.1% and +0.4%, respectively.
+Answer coverage held or improved by one field in this sample, with
+remaining errors in graph request formation, route anchoring and source
+line citation. The fixed payload comparison isolates the code change.
+The model sessions reflect the full consumer trajectory, including
+query formation, selected budgets, supplemental source reads, cache
+reuse and choices about rendering tool responses.
+
+K3 supports the bounded, opt-in map as one acquisition path for exact
+structural evidence. The historical reversal comes from the experimental
+design, cache accounting and consumer exploration. The FetchCore
+deficiency verified here is the avoidable indentation of the MCP graph
+text. The compact fallback addresses that deficiency while preserving the
+full evidence contract. Results from two fixed engineering questions
+support a scoped transport improvement and leave general agent token
+savings open. The multilingual acquisition remains scoped to its
+separately adjudicated acceptance evidence.
+
+The retained run bundle contains the original command/stdout traces and
+map hashes, 40 Codex turn logs, per-request context and token accounting,
+MCP request/response records, both pinned questions, citation checks and
+the paired transport report. Its primary indexes are
+`analysis/historical.json`, `analysis/matrix.json`, `analysis/transport.json`
+and `analysis/summary.json`.
