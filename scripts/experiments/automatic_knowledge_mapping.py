@@ -251,11 +251,15 @@ def verify_transports(service, request, sdk):
     assert not mcp.is_error and normalized(mcp.structured_content) == normalized(sdk)
     assert sdk["runtime_observed"] is False
 
+    qualifiers = []
+    for key, option in (("application", "--application"), ("source_ref", "--route-source-ref")):
+        if route[key] is not None:
+            qualifiers.extend((option, route[key]))
     with patch.object(cli.RepositoryRetrievalApplicationService, "from_sources", return_value=service):
         command = CliRunner().invoke(cli.main, [
             "navigate-graph", "--repo", request.repository, "--revision", request.revision,
             "--depth", str(request.depth), "--method", route["method"], "--route-path", route["path"],
-            "--json",
+            *qualifiers, "--json",
         ])
     assert command.exit_code == 0, command.output
     assert normalized(json.loads(command.output)["result"]) == normalized(sdk)

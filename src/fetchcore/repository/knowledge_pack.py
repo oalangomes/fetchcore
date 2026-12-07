@@ -17,8 +17,11 @@ from fetchcore.repository.semantic_indexing import (
 class RepositoryKnowledgePack(Protocol):
     """Workspace-selected bundle of repository indexing capabilities."""
 
-    pack_id: str
-    version: str
+    @property
+    def pack_id(self) -> str: ...
+
+    @property
+    def version(self) -> str: ...
 
     def matches(self, workspace: Path) -> bool:
         """Return whether explicit workspace evidence activates this pack."""

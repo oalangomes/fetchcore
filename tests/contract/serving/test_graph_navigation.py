@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import subprocess
 from dataclasses import replace
 from pathlib import Path
@@ -163,6 +164,8 @@ def test_hydration_rejects_stale_edge_checksum_and_output_overflow(tmp_path: Pat
 def test_sdk_cli_mcp_return_the_same_bounded_map(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from mcp.types import TextContent
+
     from fetchcore import cli
     from fetchcore.mcp_server import create_mcp_server
 
@@ -223,6 +226,11 @@ def test_sdk_cli_mcp_return_the_same_bounded_map(
     }))
     assert not mcp_result.is_error
     assert mcp_result.structured_content == sdk
+    assert len(mcp_result.content) == 1
+    text_result = mcp_result.content[0]
+    assert isinstance(text_result, TextContent)
+    assert json.loads(text_result.text) == sdk
+    assert text_result.text == json.dumps(sdk, ensure_ascii=False, separators=(",", ":"))
 
     monkeypatch.setattr(cli.RepositoryRetrievalApplicationService, "from_sources",
                         lambda **_kwargs: app)
@@ -232,7 +240,6 @@ def test_sdk_cli_mcp_return_the_same_bounded_map(
         "--depth", "3", "--json",
     ])
     assert command.exit_code == 0, command.output
-    import json
     assert json.loads(command.output)["result"] == sdk
 
 
