@@ -26,6 +26,7 @@ from fetchcore.retrieval.contracts import KnowledgeSearchError
 
 
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
+_SOLRCLOUD = {"deployment_mode": "solrcloud", "configset": "fetchcore-projection-v3"}
 _API_PROBE = (
     "import json,urllib.request; "
     "r=urllib.request.urlopen('http://127.0.0.1:8765/api/readiness',timeout=5); "
@@ -37,6 +38,16 @@ _MCP_PROBE = (
     "request=urllib.request.Request('http://127.0.0.1:8766/mcp',body,"
     "headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'}); "
     "print(urllib.request.urlopen(request,timeout=5).read().decode())"
+)
+_BINDING_PROBE = (
+    "import json; from fetchcore.application.runtime_config import load_runtime_config; "
+    "c=load_runtime_config(); print(json.dumps({'revision':c.revision, "
+    "'deployment_mode':c.backend_settings.get('deployment_mode'), "
+    "'configset':c.backend_settings.get('configset')}))"
+)
+_GRAPH_PROBE = (
+    "import json; from fetchcore.operational.reconcile import inspect_serving_graph; "
+    "print(json.dumps(inspect_serving_graph()))"
 )
 
 
@@ -89,8 +100,8 @@ def build_serving_images(compose_file: Path, workspace: Path, output: Path) -> N
 
 
 def verify_live_serving(compose_file: Path, workspace: Path, output: Path,
-                        revision: str) -> None:
-    """Require the recreated API and MCP to use the published hybrid snapshot."""
+                        revision: str) -> dict[str, object]:
+    """Require the live SolrCloud binding and observe optional graph readiness."""
     env = dict(os.environ)
     env["FETCHCORE_OPERATIONAL_SOURCE_PATH"] = str(workspace)
     env["FETCHCORE_OPERATIONAL_RUNTIME_CONFIG"] = str(output)
@@ -99,23 +110,54 @@ def verify_live_serving(compose_file: Path, workspace: Path, output: Path,
     mcp = _run([*compose, "ps", "-q", "mcp"], env=env)
     if not api or not mcp or _run(["docker", "inspect", "-f", "{{.State.Running}}", mcp]) != "true":
         raise ValueError("serving_activation_failed: containers are not running")
+
+    def probe(container: str, code: str, *, timeout: int = 15) -> object:
+        return json.loads(_run(["docker", "exec", container, "python", "-c", code], timeout=timeout))
+
+    expected_binding = {"revision": revision, **_SOLRCLOUD}
     for _ in range(20):
         try:
-            payload = json.loads(_run(["docker", "exec", api, "python", "-c", _API_PROBE],
-                                      timeout=15))
-            tools = json.loads(_run(["docker", "exec", mcp, "python", "-c", _MCP_PROBE],
-                                    timeout=15))
-        except (ValueError, json.JSONDecodeError):
+            payload = probe(api, _API_PROBE)
+            if (not isinstance(payload, dict) or payload.get("ready") is not True
+                    or payload.get("mode") != "hybrid"
+                    or payload.get("requested_revision") != revision
+                    or payload.get("indexed_revision") != revision):
+                raise ValueError("hybrid readiness or revision differs")
+            try:
+                tools = probe(mcp, _MCP_PROBE)
+            except ValueError as exc:
+                raise ValueError("MCP tools/list unavailable") from exc
+            if (not isinstance(tools, dict) or "error" in tools
+                    or not isinstance(tools.get("result"), dict)):
+                raise ValueError("MCP tools/list unavailable")
+            tools = tools["result"].get("tools")
+            if not isinstance(tools, list):
+                raise ValueError("MCP tools/list unavailable")
+            names = {item["name"] for item in tools if isinstance(item, dict)
+                     and isinstance(item.get("name"), str)}
+            if not {"search", "get_source", "find_symbol", "get_related", "navigate_graph"} <= names:
+                raise ValueError("MCP tools differ")
+            for container in (api, mcp):
+                binding = probe(container, _BINDING_PROBE)
+                if binding != expected_binding:
+                    raise ValueError("API or MCP SolrCloud binding differs")
+        except ValueError as exc:
+            last_failure = str(exc)
             sleep(2)
             continue
-        if (payload.get("ready") is True and payload.get("mode") == "hybrid"
-                and payload.get("indexed_revision") == revision
-                and {"search", "get_source", "find_symbol", "get_related"} <= {
-                    item.get("name") for item in tools.get("result", {}).get("tools", [])
-                }):
-            return
-        sleep(2)
-    raise ValueError("serving_activation_failed: hybrid readiness, revision or MCP tools differ")
+        break
+    else:
+        raise ValueError(f"serving_activation_failed: {last_failure}")
+
+    # A knowledge sync can legitimately leave the old graph ineligible.
+    try:
+        graph = probe(mcp, _GRAPH_PROBE, timeout=20)
+        if (not isinstance(graph, dict) or type(graph.get("ready")) is not bool
+                or not isinstance(graph.get("reason"), str)):
+            raise ValueError("invalid graph status")
+    except ValueError:
+        graph = {"ready": None, "reason": "graph_status_unavailable"}
+    return {"mcp_transport": "ready", "navigate_graph_exposed": True, "graph": graph}
 
 
 def reconcile_after_sync(*, workspace: Path, output: Path, config: Path,
@@ -130,6 +172,8 @@ def reconcile_after_sync(*, workspace: Path, output: Path, config: Path,
             or profile.retrieval.mode != "hybrid"
             or profile.retrieval.dense.embedding.provider != "ollama"):
         raise ValueError("unsupported_serving_profile: expected FetchCore hybrid Ollama")
+    if any(profile.backend_settings.get(key) != value for key, value in _SOLRCLOUD.items()):
+        raise ValueError("unsupported_serving_profile: expected the operational SolrCloud binding")
     materialize_target(workspace, revision)
     _current_master(workspace, revision)
     checked_revision, report = validate_candidate(
@@ -144,11 +188,11 @@ def reconcile_after_sync(*, workspace: Path, output: Path, config: Path,
     with patch.dict(os.environ, {"FETCHCORE_OPERATIONAL_SOURCE_PATH": str(workspace)}):
         activate_serving(
             compose_file, output, config_path=config, workspace=workspace,
-            revision=revision,
+            revision=revision, force_recreate=False,
         )
-    verify_live_serving(compose_file, workspace, output, revision)
+    verification = verify_live_serving(compose_file, workspace, output, revision)
     return {"status": "activated", "revision": revision, "mode": "hybrid",
-            "readiness": "ready"}
+            "readiness": "ready", **verification}
 
 
 def main(argv: list[str] | None = None) -> int:

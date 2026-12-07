@@ -20,6 +20,8 @@ backends:
   solr:
     url: http://solr:8983/solr
     collection: fc-operational-fetchcore-635ab7352c2850f2-cloud
+    deployment_mode: solrcloud
+    configset: fetchcore-projection-v3
     projection_version: "3"
 embedding:
   ollama:
