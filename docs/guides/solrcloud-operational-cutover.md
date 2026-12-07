@@ -319,6 +319,27 @@ Update the writer and all consumers as a coordinated change:
    projection/indexing fingerprints, and embedding identity before accepting
    traffic. A consumer that still points to Standalone is not migrated.
 
+### Verify the serving handoff
+
+The automatic reconciler renders the SolrCloud mode and knowledge configset
+from the versioned runtime template. Verify that API and MCP mount that binding
+at the published revision. Repeat the reconciliation for the same revision and
+check that the binding file is kept and Compose does not force-recreate the
+readers when their mounts already match. Compose still applies image changes.
+
+The reconciliation report checks hybrid API readiness and MCP transport through
+`tools/list`. It also requires the `navigate_graph` tool to be exposed and
+reports the compatible graph generation separately. A missing alias, a stale
+manifest, or a failed graph probe leaves lexical and hybrid readiness independent
+of graph availability. Verify with both a compatible graph and the old graph
+after a knowledge-only sync, then repeat bounded lexical and hybrid requests.
+
+The existing workflow only syncs knowledge and reconciles serving. After
+validating the new knowledge generation, use the read-only `index graph-status`
+and the existing explicit graph publication procedure when authorized. Validate
+the new graph with a bounded `navigate_graph` request, and retain the previous
+knowledge generation and serving binding for rollback.
+
 ## Success criteria
 
 Cutover is successful only when all of the following are true:

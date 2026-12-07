@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import replace
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -110,8 +111,8 @@ def validate_candidate(
     return head, report
 
 
-def write_binding(config_path: Path, output: Path, revision: str) -> None:
-    """Atomically write an operator-owned config without changing corpus policy."""
+def write_binding(config_path: Path, output: Path, revision: str) -> bool:
+    """Atomically update the operator-owned config, keeping an identical bind mount."""
     source = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     if not isinstance(source, dict) or not isinstance(source.get("runtime"), dict):
         raise ValueError("invalid_runtime_configuration")
@@ -120,6 +121,9 @@ def write_binding(config_path: Path, output: Path, revision: str) -> None:
     if output.is_symlink() or not parent.is_dir():
         raise ValueError("invalid_output_path")
     content = yaml.safe_dump(source, sort_keys=False)
+    if (output.is_file() and output.stat().st_mode & 0o777 == 0o600
+            and output.read_bytes() == content.encode("utf-8")):
+        return False
     fd, temporary = tempfile.mkstemp(prefix=".fetchcore-serving-", suffix=".yml", dir=parent)
     try:
         os.fchmod(fd, 0o600)
@@ -129,6 +133,7 @@ def write_binding(config_path: Path, output: Path, revision: str) -> None:
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+    return True
 
 
 def _validate_serving_mounts(
@@ -213,6 +218,7 @@ def _validate_serving_mounts(
 
 def activate_serving(
     compose_file: Path, output: Path, *, config_path: Path, workspace: Path, revision: str,
+    force_recreate: bool = True,
 ) -> None:
     """Validate the deployment before writing and recreating serving processes."""
     environment = dict(os.environ)
@@ -227,11 +233,53 @@ def activate_serving(
         json.loads(resolved.stdout), workspace=workspace,
         container_workspace=config.workspace, output=output,
     )
-    write_binding(config_path, output, revision)
+    binding_changed = write_binding(config_path, output, revision)
+    # Docker file bind mounts keep the old inode after an atomic replacement.
+    needs_recreate = binding_changed or force_recreate
+    if not needs_recreate:
+        containers = subprocess.run(
+            [*command, "ps", "-q", "mcp", "api"], env=environment,
+            capture_output=True, text=True, check=True, timeout=15,
+        ).stdout.split()
+        expected = sha256(output.read_bytes()).hexdigest()
+        # A prior attempt can write the file and fail before recreating the readers.
+        needs_recreate = len(containers) != 2 or any(
+            subprocess.run(
+                ["docker", "exec", container, "sha256sum", _CONTAINER_CONFIG],
+                capture_output=True, text=True, check=False, timeout=15,
+            ).stdout.split()[:1] != [expected] for container in containers
+        )
+    recreate = ["--force-recreate"] if needs_recreate else []
     subprocess.run(
-        [*command, "up", "-d", "--no-deps", "--force-recreate", "mcp", "api"],
+        [*command, "up", "-d", "--no-deps", *recreate, "mcp", "api"],
         env=environment, check=True,
     )
+
+
+def inspect_serving_graph() -> dict[str, object]:
+    """Inspect the graph for the mounted revision through the read-only index operation."""
+    from fetchcore.application.indexing import SolrCloudOperationalIndex, build_index_context
+
+    config = load_runtime_config()
+    if config.backend != "solr" or not config.repository or not config.revision:
+        raise ValueError("invalid_graph_serving_binding")
+    context = build_index_context(
+        workspace=config.workspace, repository=config.repository, branch=config.branch,
+        revision=config.revision, backend=config.backend, backend_settings=dict(config.backend_settings),
+    )
+    driver = context.driver
+    if not isinstance(driver, SolrCloudOperationalIndex):
+        raise ValueError("invalid_graph_serving_binding")
+    if driver.store.load_snapshot(config.repository).revision != config.revision:
+        return {"ready": False, "reason": "snapshot_revision_mismatch"}
+    graph = driver.run("graph-status")
+    collection = graph.get("active_collection")
+    if (graph.get("ready") is True and isinstance(collection, str)
+            and driver.manager.api.collection_configset(collection) != "fetchcore-graph-v1"):
+        return {"ready": False, "reason": "schema_mismatch", "active_collection": collection}
+    if driver.store.load_snapshot(config.repository).revision != config.revision:
+        return {"ready": False, "reason": "snapshot_revision_mismatch"}
+    return graph
 
 
 def main(argv: list[str] | None = None) -> int:
