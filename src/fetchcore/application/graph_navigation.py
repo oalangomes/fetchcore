@@ -20,18 +20,18 @@ from fetchcore.application.index_store import StructuralDocumentPage
 from fetchcore.repository.indexing import KnowledgeDocument
 from fetchcore.repository.navigation import StructuralNavigationError
 from fetchcore.repository.route_entities import (
-    HTTP_METHODS, RegisteredRoute, registered_routes, valid_route_path,
+    HTTP_METHODS, RouteRegistration, registered_routes, route_proofs_match, valid_route_path,
 )
-from fetchcore.repository.table_entities import MappedTable, mapped_tables
+from fetchcore.repository.table_entities import MappedCollection, MappedTable, mapped_storage
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 
 from .navigation import RepositoryKnowledgeNavigationService
 
 
 _SYMBOL_ID = re.compile(r"symbol:v1:sha256:[0-9a-f]{64}\Z")
-_TABLE_ID = re.compile(r"table:v1:sha256:[0-9a-f]{64}\Z")
+_TABLE_ID = re.compile(r"(?:table|collection):v1:sha256:[0-9a-f]{64}\Z")
 GraphDirection = Literal["outgoing", "incoming"]
-GRAPH_RELATION_TYPES = frozenset({"handled_by", "instantiates", "mapped_to"})
+GRAPH_RELATION_TYPES = frozenset({"handled_by", "instantiates", "mapped_to", "uses_model"})
 
 
 @dataclass(frozen=True)
@@ -52,10 +52,11 @@ class RouteSelector:
                 raise KnowledgeSearchError("invalid HTTP route qualifier", category="schema_mismatch")
         object.__setattr__(self, "method", method)
 
-    def matches(self, route: RegisteredRoute, document: KnowledgeDocument) -> bool:
+    def matches(self, route: RouteRegistration, document: KnowledgeDocument) -> bool:
         return (
             route.method == self.method and route.path == self.path
             and (self.application is None or route.application == self.application)
+            and (route.scope != "router" or self.application == route.application)
             and (self.source_ref is None or document.source_ref == self.source_ref)
         )
 
@@ -143,8 +144,9 @@ class GraphEntity:
     line_end: int | None
     extraction_status: str
     extraction: ExtractionCapabilities | None = None
-    route: RegisteredRoute | None = None
+    route: RouteRegistration | None = None
     table: MappedTable | None = None
+    collection: MappedCollection | None = None
 
     def to_mapping(self) -> dict[str, object]:
         values = {**asdict(self), "extraction": (
@@ -152,8 +154,12 @@ class GraphEntity:
         )}
         if self.route is None:
             values.pop("route")
+        else:
+            values["route"] = self.route.to_envelope().payload()
         if self.table is None:
             values.pop("table")
+        if self.collection is None:
+            values.pop("collection")
         return values
 
 
@@ -385,15 +391,15 @@ def compose_graph_map(
     if any(doc.repository != repository or doc.revision != revision for doc in documents):
         raise KnowledgeSearchError("graph hydration conflicts with snapshot",
                                    category="snapshot_revision_mismatch")
-    routes_by_document: dict[str, tuple[RegisteredRoute, ...]] = {}
-    route_entities: dict[str, tuple[KnowledgeDocument, RegisteredRoute]] = {}
+    routes_by_document: dict[str, tuple[RouteRegistration, ...]] = {}
+    route_entities: dict[str, tuple[KnowledgeDocument, RouteRegistration]] = {}
     table_entities: dict[str, tuple[KnowledgeDocument, MappedTable]] = {}
     try:
         for doc in documents:
             routes_by_document[doc.id] = registered_routes(doc)
             for route in routes_by_document[doc.id]:
                 route_entities.setdefault(route.identity(repository), (doc, route))
-            for table in mapped_tables(doc):
+            for table in mapped_storage(doc):
                 table_entities.setdefault(table.identity(repository), (doc, table))
     except ValueError as exc:
         raise KnowledgeSearchError("graph route evidence is incompatible",
@@ -416,10 +422,10 @@ def compose_graph_map(
                 route.identity(repository) == edge.source_identity
                 and route.resolution == "resolved"
                 and route.handler == edge.target_identity and route.decorator_line == edge.line
+                and route.matches_handler_target(target)
             ))
             if edge.relation_kind != "handled_by" or not exact_routes or any(
-                (proof := by_id.get(route.registration_document_id)) is None
-                or not route.registration_matches(proof) for route in exact_routes
+                not route_proofs_match(route, by_id) for route in exact_routes
             ):
                 raise KnowledgeSearchError("graph route proof conflicts with canonical knowledge",
                                            category="schema_mismatch")
@@ -458,16 +464,20 @@ def compose_graph_map(
         if identity in table_entities:
             doc, table = table_entities[identity]
             entities.append(GraphEntity(
-                identity, repository, revision, "table", doc.source_ref, doc.path,
+                identity, repository, revision, table.entity_kind, doc.source_ref, doc.path,
                 doc.provenance.source_checksum, table.line, table.line, "known",
-                doc.evidence.extraction, table=table,
+                doc.evidence.extraction,
+                **({"collection": table} if isinstance(table, MappedCollection) else {"table": table}),
             ))
             continue
         if identity in route_entities:
             doc, route = route_entities[identity]
+            if not route_proofs_match(route, by_id):
+                raise KnowledgeSearchError("graph route proof is absent or inconsistent",
+                                           category="schema_mismatch")
             entities.append(GraphEntity(
                 identity, repository, revision, "route", doc.source_ref, doc.path,
-                doc.provenance.source_checksum, route.decorator_line, route.decorator_line,
+                doc.provenance.source_checksum, route.decorator_line, route.declaration_end,
                 "known", doc.evidence.extraction, route,
             ))
             continue
@@ -500,6 +510,8 @@ def compose_graph_map(
 
     visited = set(walk.node_ids)
     diagnostics = set(walk.diagnostics)
+    if any(route.scope == "router" for _, route in route_entities.values()):
+        diagnostics.add("router_scope_only")
     inconclusive: dict[tuple[str, str, str, str, str, int | None], GraphInconclusiveObservation] = {}
     navigation = RepositoryKnowledgeNavigationService(documents)
     for identity in visited:

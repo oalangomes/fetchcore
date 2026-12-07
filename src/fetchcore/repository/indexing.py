@@ -666,6 +666,7 @@ class RepositoryIndexer:
         selected_paths: tuple[str, ...] | None = None,
         reuse_source: Callable[[SafeSource], tuple[KnowledgeDocument, ...] | None] | None = None,
         refresh_reused_observation: bool = True,
+        capture_sources: Callable[[tuple[SafeSource, ...]], None] | None = None,
     ) -> RepositoryIndexResult:
         """Share canonical extraction for full scans and exact Git delta paths."""
 
@@ -686,6 +687,8 @@ class RepositoryIndexer:
                 self, "_api_sanitizer_kinds", frozenset({"openapi", "swagger"}),
             ),
         )
+        if capture_sources is not None:
+            capture_sources(scan.sources)
         repository = self.resolve_repository_identity(root)
         branch = self.config.branch if self.config.branch is not None else _git_value(
             root, ("branch", "--show-current")

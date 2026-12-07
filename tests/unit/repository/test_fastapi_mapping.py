@@ -70,8 +70,17 @@ def test_registered_route_and_call_require_exact_source_bindings(tmp_path: Path)
     assert observed.resolution == "observed"
 
 
-def test_declarative_table_mapping_excludes_unproven_schema(tmp_path: Path) -> None:
-    (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["fastapi", "sqlalchemy"]')
+@pytest.mark.parametrize(
+    ("dependencies", "expected_pack"),
+    [
+        ('"fastapi", "sqlalchemy"', "fetchcore.fastapi"),
+        ('"sqlalchemy"', "fetchcore.sqlalchemy"),
+    ],
+)
+def test_declarative_table_mapping_excludes_unproven_schema(
+    tmp_path: Path, dependencies: str, expected_pack: str,
+) -> None:
+    (tmp_path / "pyproject.toml").write_text(f"[project]\ndependencies = [{dependencies}]")
     (tmp_path / "database.py").write_text(
         'from sqlalchemy.orm import declarative_base\nBase = declarative_base()\n',
     )
@@ -84,6 +93,7 @@ def test_declarative_table_mapping_excludes_unproven_schema(tmp_path: Path) -> N
     runtime = prepare_repository_index_runtime(
         tmp_path, repository="owner/repo", branch=None, revision="first",
     )
+    assert {name for name, _ in runtime.active_knowledge_packs} == {expected_pack}
     indexed = runtime.indexer.index(tmp_path)
     graph = project_graph(indexed.documents, generation="g", indexing_fingerprint=runtime.fingerprint)
     mapping, = [edge for edge in graph.edges if edge.relation_kind == "mapped_to"]

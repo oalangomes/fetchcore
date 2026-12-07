@@ -51,6 +51,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 "fetchcore.operational" = ["configset/conf/*.xml"]
 "fetchcore.operational.graph_configset" = ["conf/*.xml"]
+"fetchcore.repository.extractors" = ["typescript_service.cjs"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

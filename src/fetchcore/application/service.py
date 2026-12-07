@@ -24,8 +24,8 @@ from .graph_navigation import (
 )
 from fetchcore.repository.navigation import NavigationDirection, RelatedEvidence, StructuralNavigationError, SymbolDefinition
 from fetchcore.repository.indexing import KnowledgeDocument
-from fetchcore.repository.route_entities import RegisteredRoute, registered_routes
-from fetchcore.repository.table_entities import mapped_tables
+from fetchcore.repository.route_entities import RouteRegistration, registered_routes, route_proofs_match
+from fetchcore.repository.table_entities import mapped_storage
 from fetchcore.knowledge.graph_projection import ROUTE_GRAPH_PROJECTION_VERSION
 from fetchcore.repository.structure_lookup import structural_coverage_from_summary
 from fetchcore.knowledge.structure import StructuralCapability, StructuralCoverage
@@ -364,12 +364,13 @@ class RetrievalApplicationService:
             visited = set(walk.node_ids)
             try:
                 proof_ids = {
-                    route.registration_document_id
+                    anchor.document_id
                     for document in hydrated.values() for route in registered_routes(document)
                     if route.identity(binding.repository) in visited
+                    for anchor in route.external_anchors
                 } | {
                     table.base_document_id
-                    for document in hydrated.values() for table in mapped_tables(document)
+                    for document in hydrated.values() for table in mapped_storage(document)
                     if table.identity(binding.repository) in visited
                 }
                 proof_ids -= hydrated.keys()
@@ -431,7 +432,7 @@ class RetrievalApplicationService:
             source_ref=selector.source_ref, paths=binding.repository_paths,
             knowledge_types=binding.knowledge_types, limit=limit, timeout_seconds=timeout_seconds,
         )
-        candidates: list[tuple[KnowledgeDocument, RegisteredRoute]] = []
+        candidates: list[tuple[KnowledgeDocument, RouteRegistration]] = []
         try:
             for document in page.documents:
                 if document.repository != binding.repository:
@@ -442,8 +443,9 @@ class RetrievalApplicationService:
                 if binding.knowledge_types and document.knowledge_type not in binding.knowledge_types:
                     continue
                 for route in registered_routes(document):
-                    if selector.matches(route, document) and _path_allowed(
-                        route.registration_source_ref, binding.repository, binding.repository_paths,
+                    if selector.matches(route, document) and all(
+                        _path_allowed(anchor.source_ref, binding.repository, binding.repository_paths)
+                        for anchor in route.external_anchors
                     ):
                         candidates.append((document, route))
         except KnowledgeSearchError:
@@ -452,21 +454,24 @@ class RetrievalApplicationService:
             raise KnowledgeSearchError("registered route evidence is incompatible",
                                        category="schema_mismatch") from exc
         if binding.knowledge_types:
-            proof_ids = tuple(sorted({route.registration_document_id for _, route in candidates}))
+            proof_ids = tuple(sorted({
+                anchor.document_id for _, route in candidates for anchor in route.external_anchors
+            }))
             if len(proof_ids) > limit:
                 return None
             proofs = {item.id: item for item in store.load_structural_targets(
                 binding.repository, revision, proof_ids,
             )}
             if set(proof_ids) != proofs.keys() or any(
-                not route.registration_matches(proofs[route.registration_document_id])
+                not route_proofs_match(route, proofs)
                 for _, route in candidates
             ):
                 raise KnowledgeSearchError("route registration proof is inconsistent",
                                            category="schema_mismatch")
             candidates = [
                 (document, route) for document, route in candidates
-                if proofs[route.registration_document_id].knowledge_type in binding.knowledge_types
+                if all(proofs[anchor.document_id].knowledge_type in binding.knowledge_types
+                       for anchor in route.external_anchors)
             ]
         matches = {
             route.identity(binding.repository): document.id for document, route in candidates
