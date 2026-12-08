@@ -6,11 +6,13 @@ from collections.abc import Callable, Mapping
 import hashlib
 import time
 from dataclasses import dataclass, field, replace
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
-from urllib.parse import unquote
 
 from fetchcore.retrieval import RetrievalConfig
+from fetchcore.retrieval.source_ref import (
+    format_source_ref, is_repository_source_ref, parse_source_ref, validate_repository_path,
+)
 from fetchcore.repository.api_artifact_policy import blocked_api_artifact_kind
 from .targeted import search_with_targeted
 from .navigation import (
@@ -59,21 +61,6 @@ def _at_snapshot_revision(document: KnowledgeDocument, revision: str) -> Knowled
         provenance=replace(document.provenance, revision=revision),
     )
 MAX_SOURCE_BYTES = 1_000_000
-
-
-def resolve_source_ref_repository_matches(
-    source_ref: str,
-    repositories: tuple[str, ...],
-) -> tuple[str, ...]:
-    """Match a canonical repository source_ref against authorized identities."""
-    raw = unquote(source_ref.strip()).split("#", 1)[0]
-    if not raw.startswith("repository://"):
-        return ()
-    return tuple(
-        repository
-        for repository in repositories
-        if raw.startswith(f"repository://{repository}/")
-    )
 
 
 @dataclass(frozen=True)
@@ -518,10 +505,10 @@ class RetrievalApplicationService:
             path = request.path if isinstance(request, FindSymbolRequest) else None
             source = request.source if isinstance(request, GetRelatedRequest) else None
             if source is not None and not source.startswith("symbol:v1:sha256:"):
-                _, path = self._resolve_source_ref(source, requested_repository=binding.repository)
-                source = f"repository://{binding.repository}/{path}"
+                source = format_source_ref(binding.repository, parse_source_ref(source, (binding.repository,)).path)
             if path is not None:
-                _, path = self._resolve_source_ref(path, requested_repository=binding.repository)
+                path = (parse_source_ref(path, (binding.repository,)).path if is_repository_source_ref(path)
+                        else validate_repository_path(path, canonical=False))
             runtime = prepare_repository_index_runtime(
                 binding.workspace, repository=binding.repository, branch=None, revision=None,
             )
@@ -550,7 +537,7 @@ class RetrievalApplicationService:
             selectors: tuple[tuple[StructuralSelector, str], ...]
             if isinstance(request, FindSymbolRequest):
                 if path is not None:
-                    selectors = (("source_ref", f"repository://{binding.repository}/{path}"),)
+                    selectors = (("source_ref", format_source_ref(binding.repository, path)),)
                 elif request.name.startswith("symbol:v1:sha256:"):
                     selectors = (("identity", request.name),)
                 else:
@@ -758,11 +745,13 @@ class RetrievalApplicationService:
                 category="schema_mismatch",
             )
 
-        repository, relative_path = self._resolve_source_ref(
-            request.source_ref,
-            requested_repository=request.repository,
-        )
-        binding = self._bindings[repository]
+        reference = parse_source_ref(request.source_ref, tuple(self._bindings))
+        if reference.repository is not None and request.repository not in (None, reference.repository):
+            raise KnowledgeSearchError("requested repository does not match source_ref",
+                                       category="unauthorized_repository")
+        binding = self._binding(reference.repository or request.repository)
+        repository, relative_path = binding.repository, reference.path
+        line_start, line_end = reference.line_range(request.line_start, request.line_end)
         authorized_checksums: set[str] | None = None
         if binding.repository_paths and not any(
             relative_path == prefix or relative_path.startswith(prefix.rstrip("/") + "/")
@@ -796,7 +785,7 @@ class RetrievalApplicationService:
                 )
             page = store.lookup_structural_documents(
                 repository, snapshot.revision, selector="source_ref",
-                value=f"repository://{repository}/{relative_path}", limit=512,
+                value=format_source_ref(repository, relative_path), limit=512,
             )
             if page.has_more:
                 raise KnowledgeSearchError(
@@ -848,10 +837,10 @@ class RetrievalApplicationService:
                 category="source_revision_mismatch",
             )
         root = binding.workspace.resolve()
-        candidate = (root / relative_path).resolve()
         try:
+            candidate = (root / relative_path).resolve()
             resolved_relative = candidate.relative_to(root).as_posix()
-        except ValueError as exc:
+        except (ValueError, OSError, RuntimeError) as exc:
             raise KnowledgeSearchError(
                 "source_ref escapes the authorized repository workspace",
                 category="unauthorized_source",
@@ -913,7 +902,13 @@ class RetrievalApplicationService:
             )
         lines = text.splitlines()
         total_lines = len(lines)
+        if reference.lines is not None and reference.lines[1] > total_lines:
+            raise KnowledgeSearchError("source_ref fragment extends beyond the source file",
+                                       category="schema_mismatch")
         if total_lines == 0:
+            if line_start is not None or line_end is not None:
+                raise KnowledgeSearchError("line range is outside the empty source file",
+                                           category="schema_mismatch")
             return SourceReadResult(
                 repository=repository,
                 source_ref=request.source_ref,
@@ -928,8 +923,8 @@ class RetrievalApplicationService:
 
         start, end = _source_window(
             total_lines,
-            line_start=request.line_start,
-            line_end=request.line_end,
+            line_start=line_start,
+            line_end=line_end,
             context_lines=request.context_lines,
             max_source_lines=self._limits.source_lines,
         )
@@ -967,53 +962,6 @@ class RetrievalApplicationService:
                 },
             )
         return binding
-
-    def _resolve_source_ref(
-        self,
-        source_ref: str,
-        *,
-        requested_repository: str | None,
-    ) -> tuple[str, str]:
-        raw = unquote(source_ref.strip()).split("#", 1)[0]
-        if raw.startswith("repository://"):
-            matches = resolve_source_ref_repository_matches(
-                source_ref,
-                tuple(self._bindings),
-            )
-            if len(matches) != 1:
-                raise KnowledgeSearchError(
-                    "repository source_ref is outside the authorized serving scope",
-                    category="unauthorized_repository",
-                    metadata={"source_ref": source_ref},
-                )
-            repository = matches[0]
-            if requested_repository is not None and requested_repository != repository:
-                raise KnowledgeSearchError(
-                    "requested repository does not match source_ref",
-                    category="unauthorized_repository",
-                    metadata={
-                        "requested_repository": requested_repository,
-                        "source_repository": repository,
-                    },
-                )
-            relative_path = raw.removeprefix(f"repository://{repository}/")
-        else:
-            binding = self._binding(requested_repository)
-            repository = binding.repository
-            relative_path = raw
-
-        normalized = PurePosixPath(relative_path)
-        if (
-            not relative_path.strip()
-            or normalized.is_absolute()
-            or ".." in normalized.parts
-        ):
-            raise KnowledgeSearchError(
-                "source_ref contains an invalid repository path",
-                category="unauthorized_source",
-                metadata={"source_ref": source_ref},
-            )
-        return repository, normalized.as_posix()
 
 
 def _source_window(

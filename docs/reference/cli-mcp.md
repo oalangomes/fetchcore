@@ -59,6 +59,42 @@ remain path-safe and bounded by the serving limits. A mutable local workspace
 reports its observed current revision; registered Git repositories are read at
 their pinned revision through a temporary cached worktree without fetching.
 
+### Source reference identity and line ranges
+
+A readable canonical reference has the form
+`repository://<repository>/<encoded-path>[#L<start>[-L<end>]]`. The repository
+part matches an authorized binding. A separately supplied repository must
+match that binding. Source reads also accept relative references under an
+explicit repository or a single application binding. The registry CLI
+requires `--repo` for relative references.
+
+The path is relative to the bound workspace. Its components use UTF-8 percent
+encoding with literal `/` between components. The reader separates the
+fragment before decoding the path once. For example, `docs/a%23b.md` reads
+`docs/a#b.md` and `docs/a%2523b.md` reads `docs/a%23b.md`. Use `%25` for a
+literal percent, `%20` for a space, and UTF-8 escapes for non-ASCII characters
+in canonical references. Readers also accept legacy unescaped spaces and
+Unicode. Encoded separators, backslashes, absolute paths, parent segments,
+double-encoded traversal, malformed escapes and invalid UTF-8 fail closed.
+Resolved paths still have to stay within the bound workspace and path scope.
+
+Fragments accept `#L2` for line 2 and `#L2-L4` for lines 2 through 4,
+inclusive. Lines are one-based. A malformed, reversed or out-of-file fragment
+fails with `schema_mismatch`. Explicit line arguments can select a window
+within the fragment. Without a fragment, the existing bounded default and
+explicit line arguments apply. Context can extend the selected window within
+the existing context, line and byte limits. Search Lab HTTP defaults to four
+context lines. Pass `context_lines: 0` to read the exact span.
+
+Canonical evidence stores the file-level `source_ref` with separate revision,
+line bounds, and provenance. Chunk and slice identifiers serve their
+respective evidence contracts. Use the file-level reference for source reads.
+A revision precondition checks the bound materialization. A checksum
+precondition, where exposed, verifies the full file bytes. Evidence
+checksums may refer to individual slices. This read-path correction preserves
+the stored references and their identities. Existing compatible snapshots can
+serve them without reindexing.
+
 ### Open a search result in Bash or a POSIX shell
 
 Run `fetchcore search`, choose a result, and paste its `Open source` command
@@ -79,7 +115,8 @@ For example, a search for `Repository source retrieval provenance` in
 | With `Open source` | Choose the hit, then copy and run its command to read lines 365–397. |
 
 A valid start with no usable end requests one line. Without a usable start,
-`source` uses its default bounded window. A result without a revision supplies
+`source` uses the reference fragment or its default bounded window.
+A result without a revision supplies
 no revision precondition of its own. The follow-up leaves out `--checksum`
 because search checksums may describe an evidence slice and `source --checksum`
 verifies the whole file. Results without a usable reference display a message

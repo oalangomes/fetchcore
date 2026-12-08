@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Literal
-from urllib.parse import quote, unquote
 
 from .contracts import Anchor, KnowledgeSearchError, SearchIntent, SearchResult, SearchScope
+from .source_ref import format_source_ref, is_repository_source_ref, parse_source_ref
 
 TargetedOutcome = Literal["exact_unique", "exact_ambiguous", "not_found", "unsupported"]
 
@@ -32,14 +32,16 @@ def validate_target(anchor: Anchor, scope: SearchScope) -> TargetedCandidate:
         )
     path = anchor.value
     if anchor.kind == "source_ref":
-        prefix = f"repository://{quote(scope.repository, safe='/.:@')}/"
-        if not path.startswith(prefix):
+        if not is_repository_source_ref(path):
             raise KnowledgeSearchError(
                 "source_ref does not match repository binding", category="unauthorized_repository"
             )
-        path = unquote(path[len(prefix) :])
-        # File-level canonical references only; fragments are not silently stripped.
-        if anchor.value != prefix + quote(path, safe="/"):
+        if "#" in path:
+            raise KnowledgeSearchError(
+                "source_ref is not a canonical file reference", category="unauthorized_source"
+            )
+        path = parse_source_ref(path, (scope.repository,)).path
+        if anchor.value != format_source_ref(scope.repository, path):
             raise KnowledgeSearchError(
                 "source_ref is not a canonical file reference", category="unauthorized_source"
             )

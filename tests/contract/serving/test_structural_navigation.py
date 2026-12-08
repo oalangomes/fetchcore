@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import subprocess
 from types import SimpleNamespace
@@ -63,6 +64,10 @@ def application(tmp_path: Path) -> RetrievalApplicationService:
     (tmp_path / "client.go").write_text(
         'package catalog\nimport "net/http"\ntype Client struct {}\n'
         'func (c *Client) Fetch() {}\n', encoding="utf-8",
+    )
+    (tmp_path / "named#percent%23.go").write_text(
+        'package catalog\nimport "strconv"\nfunc EncodeCount(value int) string {\n'
+        '    return strconv.Itoa(value)\n}\n', encoding="utf-8",
     )
     (tmp_path / "consumer.py").write_text(
         'class Client:\n    def fetch(self, service):\n        service.refresh()\n',
@@ -644,6 +649,34 @@ def test_source_read_enforces_knowledge_type_scope(
     with pytest.raises(KnowledgeSearchError) as changed:
         allowed.get_source(SourceReadRequest("client.go"))
     assert changed.value.category == "source_revision_mismatch"
+
+
+def test_structural_source_refs_replay_exact_git_paths(
+    application: RetrievalApplicationService, tmp_path: Path,
+) -> None:
+    path = "named#percent%23.go"
+    source_ref = "repository://owner/repo/named%23percent%2523.go"
+    definition = application.find_symbol(FindSymbolRequest("EncodeCount", path=path)).results[0]
+    assert definition.source_ref == source_ref
+    related = application.get_related(GetRelatedRequest(
+        source_ref, relation_types=("imports",), revision=definition.revision,
+    ))
+    relation = next(item for item in related.results if item.target == "strconv")
+    assert (relation.source_ref, relation.revision, relation.checksum) == (
+        source_ref, definition.revision, definition.checksum,
+    )
+    assert definition.revision is not None
+    blob = subprocess.check_output(["git", "cat-file", "blob", f"{definition.revision}:{path}"], cwd=tmp_path)
+    assert definition.checksum == "sha256:" + hashlib.sha256(blob).hexdigest()
+    binding = RepositoryBinding("owner/repo", tmp_path, "solr", revision=definition.revision,
+                                knowledge_types=("code",))
+    scoped = RetrievalApplicationService({"owner/repo": binding}, navigation_store=application._navigation_store)
+    for evidence in (definition, relation):
+        result = scoped.get_source(SourceReadRequest(
+            evidence.source_ref, repository=binding.repository, revision=evidence.revision,
+            checksum=evidence.checksum,
+        ))
+        assert (result.path, result.content) == (path, blob.decode().rstrip("\n"))
 
 
 def test_registry_without_materialized_snapshot_fails_explicitly(

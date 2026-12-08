@@ -358,7 +358,7 @@ def test_search_only_prints_bound_commands_for_usable_source_references(
         ("repository://other/fetchcore/src/runtime_config.py", 2, 4, None, None),
         ("repository://acme/fetchcore/", 2, 4, None, None),
         ("repository://acme/fetchcore/%2e%2e/outside.py", 2, 4, None, None),
-        ("repository://acme/fetchcore/src/file%23name.py", 2, 4, None, None),
+        ("repository://acme/fetchcore/src/file%23name.py", 2, 4, None, ["--line-start", "2", "--line-end", "4"]),
         ("repository://acme/fetchcore/src/file%FF.py", 2, 4, None, None),
         ("/etc/passwd", 2, 4, None, None),
         ("src/file.py\n", 2, 4, None, None),
@@ -389,7 +389,7 @@ def test_search_only_prints_bound_commands_for_usable_source_references(
 
 def test_copy_search_command_in_bash_reads_exact_lines_with_original_runtime_and_scope(tmp_path: Path) -> None:
     workspace = _workspace(tmp_path / "workspace")
-    relative_path = "src/runtime $status 'config'!.py"
+    relative_path = "src/runtime $status 'config'!#%23.py"
     path = workspace / relative_path
     path.write_text(
         "# padding\n" * 25 + "def unique_source_lookup():\n    return 'navigation'\n" + "# tail\n" * 25,
@@ -433,6 +433,7 @@ def test_copy_search_command_in_bash_reads_exact_lines_with_original_runtime_and
         str(tmp_path / "other-root"), str(workspace),
     ]
     assert args[args.index("--revision") + 1] == revision
+    assert args[-1].endswith("%21%23%2523.py")
     assert "--checksum" not in args
 
     def replay(source_command: str = command) -> subprocess.CompletedProcess[str]:
@@ -449,7 +450,13 @@ def test_copy_search_command_in_bash_reads_exact_lines_with_original_runtime_and
     end = int(args[args.index("--line-end") + 1])
     assert start <= 26 and 27 <= end < 52
     assert f"lines={start}-{end}/52\n" in source.stdout
-    assert source.stdout.splitlines()[6:] == path.read_text(encoding="utf-8").splitlines()[start - 1:end]
+    git_lines = _git("show", f"{revision}:{relative_path}", cwd=workspace).splitlines()
+    assert source.stdout.splitlines()[6:] == git_lines[start - 1:end]
+    search_json = run("search", "unique_source_lookup", "--repo", "fetchcore", "--config", str(config),
+                      *options, "--json")
+    assert search_json.returncode == 0, search_json.stdout + search_json.stderr
+    hit = json.loads(search_json.stdout)["result"]["results"][0]
+    assert (hit["source_ref"], hit["revision"], hit["source"]) == (args[-1], revision, relative_path)
 
     other_config = tmp_path / "different.yml"
     other_config.write_text("version: 1\nruntime:\n  repository_paths: [docs]\n", encoding="utf-8")
@@ -563,7 +570,7 @@ def test_local_source_rejects_search_revision_after_workspace_advances(
     assert _git("rev-parse", "HEAD", cwd=workspace) == current_revision
     assert path.read_text(encoding="utf-8") == "current workspace content\n"
 
-    source = application.get_source(SourceReadRequest(hit.source_ref))
+    source = application.get_source(SourceReadRequest(hit.source_ref.partition("#")[0]))
     assert current_revision != hit.revision
     assert source.revision == current_revision
     assert source.content == "current workspace content"
@@ -620,7 +627,7 @@ def test_cached_git_search_does_not_materialize_and_source_uses_pinned_revision(
     )
     assert calls == [False]
     assert source.revision == registered.revision
-    assert source.content == "one\ntwo\nthree\nfour\nfive"
+    assert source.content == "two\nthree\nfour"
 
     with pytest.raises(KnowledgeSearchError) as caught:
         application.get_source(
