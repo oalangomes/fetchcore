@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import subprocess
 from dataclasses import replace
@@ -19,7 +20,7 @@ from fetchcore.application.graph_navigation import (
     NavigateGraphRequest, compose_graph_map, walk_graph,
 )
 from fetchcore.application.index_operations import prepare_repository_index_runtime
-from fetchcore.application.service import RepositoryBinding, RetrievalApplicationService
+from fetchcore.application.service import RepositoryBinding, RetrievalApplicationService, SourceReadRequest
 from fetchcore.application.composition import BackendRegistry
 from fetchcore.application.index_store import STRUCTURAL_SELECTOR_FIELDS, StructuralDocumentPage
 from fetchcore.knowledge.graph_projection import GraphProjection, project_graph
@@ -54,9 +55,9 @@ class CanonicalGraphStore:
         return GraphEdgePage(edges[:limit], len(edges) > limit, 1)
 
 
-def _fixture(root: Path):
+def _fixture(root: Path, source_path: str = "a.py"):
     files = {
-        "a.py": "from b import beta\nfrom missing_mod import missing\ndef alpha():\n    beta()\n    beta()\n    missing()\n",
+        source_path: "from b import beta\nfrom missing_mod import missing\ndef alpha():\n    beta()\n    beta()\n    missing()\n",
         "b.py": "from c import gamma\ndef beta():\n    gamma()\n",
         "c.py": "from d import delta\ndef gamma():\n    delta()\n",
         "d.py": "def delta():\n    return 1\n",
@@ -74,8 +75,9 @@ def _fixture(root: Path):
     indexed = runtime.indexer.index(root)
     graph = project_graph(indexed.documents, generation="graph-test",
                           indexing_fingerprint=runtime.fingerprint)
+    source_documents = {document.id for document in indexed.documents if document.path == source_path}
     seed = next(edge.source_identity for edge in graph.edges
-                if edge.relation_kind == "calls" and edge.source_ref.endswith("a.py"))
+                if edge.relation_kind == "calls" and edge.source_document_id in source_documents)
     return indexed, graph, seed
 
 
@@ -169,7 +171,8 @@ def test_sdk_cli_mcp_return_the_same_bounded_map(
     from fetchcore import cli
     from fetchcore.mcp_server import create_mcp_server
 
-    indexed, graph, seed = _fixture(tmp_path)
+    path = "a#b%23.py"
+    indexed, graph, seed = _fixture(tmp_path, path)
     runtime = prepare_repository_index_runtime(
         tmp_path, repository=graph.repository, branch=None, revision=None,
     )
@@ -218,7 +221,16 @@ def test_sdk_cli_mcp_return_the_same_bounded_map(
     )
     request = NavigateGraphRequest(seed, repository=graph.repository,
                                    revision=graph.revision, relation_types=("calls",), depth=3)
-    sdk = app.navigate_graph(request).to_mapping()
+    navigation = app.navigate_graph(request)
+    sdk = navigation.to_mapping()
+    edge = next(item for item in navigation.edges if item.source_identity == seed)
+    assert edge.source_ref == f"repository://{graph.repository}/a%23b%2523.py"
+    blob = subprocess.check_output(["git", "cat-file", "blob", f"{graph.revision}:{path}"], cwd=tmp_path)
+    assert edge.source_checksum == "sha256:" + hashlib.sha256(blob).hexdigest()
+    source = app.get_source(SourceReadRequest(
+        edge.source_ref, graph.repository, revision=graph.revision, checksum=edge.source_checksum,
+    ))
+    assert (source.path, source.content) == (path, blob.decode().rstrip("\n"))
     server = create_mcp_server(app)
     mcp_result = asyncio.run(server.call_tool("navigate_graph", {
         "seed": seed, "repository": graph.repository, "revision": graph.revision,

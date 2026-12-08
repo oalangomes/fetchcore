@@ -24,6 +24,8 @@ hints, expansions or signals. Nested expression anchors keep their existing
 translator behavior. Repository paths are exact allowed paths, not new glob
 syntax.
 
+Use the optional line fragment for [source reads](../reference/cli-mcp.md#source-reference-identity-and-line-ranges).
+
 ## Policy and determinism
 
 `RetrievalConfig.targeted` accepts `exact_unique` (default) or `disabled`. The
