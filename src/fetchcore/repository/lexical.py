@@ -23,6 +23,10 @@ _LEXICALLY_SUPPORTED_LANGUAGES = frozenset(
 _JS_CONTROL_PAREN_KEYWORDS = frozenset(
     {"catch", "for", "if", "switch", "while", "with"}
 )
+_PYTHON_INTERPOLATED_TEXT = frozenset(
+    kind for kind, name in token.tok_name.items() if name in {"FSTRING_MIDDLE", "TSTRING_MIDDLE"}
+)
+_PYTHON_NON_CODE = _PYTHON_INTERPOLATED_TEXT | {token.STRING, tokenize.COMMENT}
 
 
 @dataclass(frozen=True)
@@ -402,11 +406,26 @@ def _analyze_python(
     result = list(content)
     values: list[tuple[str, int, int]] = []
     stream = tokenize.generate_tokens(io.StringIO(content).readline)
+    possible_escaped_brace: int | None = None
     try:
         for observed in stream:
-            if observed.type in {token.STRING, tokenize.COMMENT}:
+            if possible_escaped_brace is not None:
+                # A brace covered by the next token may close an interpolation,
+                # for example after a named Unicode escape in a format spec.
+                if _python_offset(line_offsets, observed.start) > possible_escaped_brace:
+                    _mask_range(result, possible_escaped_brace, possible_escaped_brace + 1)
+                possible_escaped_brace = None
+            if observed.type in _PYTHON_NON_CODE:
                 start = _python_offset(line_offsets, observed.start)
                 end = _python_offset(line_offsets, observed.end)
+                # Native middle-token coordinates can omit the second brace of
+                # an escaped pair. Mask that brace before re-tokenizing chunks.
+                if (
+                    observed.type in _PYTHON_INTERPOLATED_TEXT
+                    and end > start
+                    and content[end - 1 : end + 1] in {"{{", "}}"}
+                ):
+                    possible_escaped_brace = end
                 _mask_range(result, start, end)
             elif observed.type == token.NAME:
                 values.append(
@@ -421,6 +440,8 @@ def _analyze_python(
         # meaning is no longer provable. Preserve earlier observations and mask
         # the unsafe frontier through EOF.
         frontier = _python_error_frontier(exc, line_offsets, content)
+        if possible_escaped_brace is not None:
+            frontier = min(frontier, possible_escaped_brace)
         _mask_range(result, frontier, len(result))
         values = [item for item in values if item[2] < frontier]
     return "".join(result), tuple((name, line) for name, line, _ in values)
@@ -442,7 +463,9 @@ def _python_error_frontier(
             ):
                 position = raw
     elif error.lineno is not None:
-        position = (error.lineno, max(0, (error.offset or 1) - 1))
+        # The failing line has no trustworthy indentation. In some releases
+        # the error offset is past its code, which a later chunk could reobserve.
+        position = (error.lineno, 0)
     if position is None:
         return 0
     frontier = min(len(content), _python_offset(line_offsets, position))
