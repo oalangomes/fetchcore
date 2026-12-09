@@ -8,6 +8,12 @@
       "purpose": "backend-neutral retrieval and ContextYield on frozen real corpus"
     },
     {
+      "id": "evidence-context-yield",
+      "classification": "controlled_experiment",
+      "protocol": "fetchcore.evidence-context-yield",
+      "purpose": "read-only SolrCloud acquisition costs and offline reviewed evidence yield"
+    },
+    {
       "id": "knowledge-mapping",
       "classification": "controlled_experiment",
       "protocol": "fetchcore.automatic-knowledge-mapping-v1",
