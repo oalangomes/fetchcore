@@ -6,7 +6,6 @@ from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import replace
 from pathlib import Path
 from collections.abc import Iterator
-from urllib.parse import unquote
 
 from fetchcore.repository.registry import RegisteredRepository, RepositoryRegistryError, validate_sync_revision
 from fetchcore.repository.sources import (
@@ -15,6 +14,7 @@ from fetchcore.repository.sources import (
     RepositorySourceRequest,
 )
 from fetchcore.retrieval.contracts import KnowledgeSearchError, KnowledgeSearchResponse
+from fetchcore.retrieval.source_ref import is_repository_source_ref, resolve_source_ref_repository_matches
 
 from .composition import BackendRegistry, EmbeddingProviderRegistry
 from .repositories import RepositoryApplicationService
@@ -30,7 +30,6 @@ from .service import (
     SearchRequest,
     SourceReadRequest,
     SourceReadResult,
-    resolve_source_ref_repository_matches,
 )
 
 
@@ -151,7 +150,7 @@ class RepositoryRetrievalApplicationService:
             tuple(record.repository for record in records),
         )
         if not matches:
-            if unquote(request.source_ref.strip()).startswith("repository://"):
+            if is_repository_source_ref(request.source_ref):
                 raise RepositoryRegistryError(
                     "repository_not_found",
                     "Repository in source_ref is not registered",

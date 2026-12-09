@@ -1,6 +1,7 @@
 """Contract + real local-backend smoke coverage; no external services required."""
 
 import asyncio
+import subprocess
 from mcp.server.mcpserver.exceptions import ToolError
 
 from pathlib import Path
@@ -106,6 +107,38 @@ def test_real_search_preserves_native_contract_and_source_read(tmp_path: Path) -
     )
     assert source.status_code == 200, source.text
     assert "eligibility_validator" in source.json()["content"]
+
+
+def test_source_http_round_trip_preserves_encoded_path_and_fragment(tmp_path: Path) -> None:
+    client = _client(tmp_path)
+    repository = "example/catalog"
+    for name, marker in (("a#b.py", "hash_marker"), ("a%23b.py", "percent_marker")):
+        (tmp_path / name).write_text(f"# committed\n{marker} = True\n# end\n", encoding="utf-8")
+    for args in (("init", "-q"), ("add", "."),
+                 ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", "fixture")):
+        subprocess.run(["git", *args], check=True, cwd=tmp_path)
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+
+    for path, encoded, marker in (
+        ("a#b.py", "a%23b.py", "hash_marker"), ("a%23b.py", "a%2523b.py", "percent_marker"),
+    ):
+        search = client.post("/api/search", json={
+            "repository": repository, "intent": {"schema_version": 2, "canonical_query": marker},
+        })
+        assert search.status_code == 200, search.text
+        hit = next(item for item in search.json()["results"] if item["source"] == path)
+        assert hit["source_ref"] == f"repository://{repository}/{encoded}"
+        source_ref = f'{hit["source_ref"]}#L2'
+        source = client.post("/api/source", json={
+            "repository": repository, "source_ref": source_ref, "revision": revision, "context_lines": 0,
+        })
+        assert source.status_code == 200, source.text
+        result = source.json()
+        blob = subprocess.check_output(["git", "cat-file", "blob", f"{revision}:{path}"], cwd=tmp_path, text=True)
+        assert (result["path"], result["source_ref"], result["revision"],
+                result["line_start"], result["line_end"], result["content"]) == (
+            path, source_ref, revision, 2, 2, blob.splitlines()[1],
+        )
 
 
 def test_unsupported_intent_fails_closed(tmp_path: Path) -> None:
