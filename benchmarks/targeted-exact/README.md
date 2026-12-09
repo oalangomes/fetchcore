@@ -62,6 +62,12 @@ query/signal cell has only 20 samples; p99 is retained for audit but is not a
 reliable tail estimate. No time-to-first-candidate or cross-representation
 performance claim is inferred.
 
+The [evidence-efficiency replay](../evidence-context-yield/) evaluates these
+same ranked spans with 100/250/500/1,000-line budgets. Both marker types and
+representations recovered the medication evidence at 100 lines. The intact
+architecture span exceeded that first budget and recovered the requirement at
+250 lines. The disabled arm's typed rejection has no budget score.
+
 ## Broad retrieval equivalence
 
 The [broad-equivalence artifact](artifacts/broad-equivalence.json) confirms
