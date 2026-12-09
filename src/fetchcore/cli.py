@@ -964,6 +964,7 @@ def _run_operation(
         "repository": context.runtime.repository,
         "revision": context.runtime.revision,
         "indexing_fingerprint": context.runtime.fingerprint,
+        "extraction_runtime": context.runtime.extraction_manifest(),
         "result": result,
     }
     click.echo(json.dumps(payload, sort_keys=True, indent=2))

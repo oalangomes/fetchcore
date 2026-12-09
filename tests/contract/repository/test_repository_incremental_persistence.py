@@ -19,7 +19,9 @@ from fetchcore.application import (
 )
 from fetchcore.application.index_operations import prepare_repository_index_runtime
 from fetchcore.repository.incremental import GitDeltaPlan
-from fetchcore.repository import cross_file_relations, incremental, indexing, semantic_indexing
+from fetchcore.repository import (
+    cross_file_relations, incremental, index_fingerprint, indexing, semantic_indexing,
+)
 from fetchcore.repository.incremental_persistence import (
     RepositorySyncOutcome,
     TargetedGitAwareSolrSynchronizer,
@@ -29,6 +31,7 @@ from fetchcore.repository.index_contract import (
     IndexContractSolrSnapshot,
     bind_indexing_contract_store,
     indexing_contract_fingerprint,
+    snapshot_indexing_fingerprint,
 )
 from fetchcore.repository.indexing import (
     KnowledgeDocument,
@@ -302,6 +305,30 @@ def test_indexing_contract_mismatch_forces_rebuild_before_loading_corpus(
         getattr(outcome.storage.snapshot, "indexing_fingerprint", None)
         == indexing_contract_fingerprint(indexer)
     )
+
+
+def test_python_policy_change_blocks_explicit_sync_before_loading_corpus(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    indexer = _indexer()
+    (tmp_path / "a.py").write_text("def stable():\n    return True\n", encoding="utf-8")
+    transport = MemoryTransport()
+    store = _store(transport)
+    persisted = _seed(transport, indexer.index(tmp_path))
+    assert snapshot_indexing_fingerprint(persisted) == indexing_contract_fingerprint(indexer)
+
+    monkeypatch.setattr(index_fingerprint, "PYTHON_EXTRACTION_POLICY", "alternate-policy")
+    assert snapshot_indexing_fingerprint(persisted) != indexing_contract_fingerprint(indexer)
+
+    def unexpected_load(repository: str) -> tuple[KnowledgeDocument, ...]:
+        pytest.fail("incompatible producers must be rejected before reusing old documents")
+
+    monkeypatch.setattr(store, "load_documents", unexpected_load)
+    with pytest.raises(KnowledgeSearchError, match="indexing_contract_changed") as rejected:
+        TargetedGitAwareSolrSynchronizer(store, indexer, allow_rebuild=False).sync(tmp_path)
+    assert rejected.value.category == "rebuild_required"
+    assert store.load_snapshot("example/repo") == persisted
+    assert transport.post_calls == []
 
 
 def test_embedding_identity_mismatch_forces_rebuild_before_loading_corpus(

@@ -7,6 +7,9 @@ import importlib
 import tomllib
 from pathlib import Path
 
+from pytest import MonkeyPatch
+
+from fetchcore.repository import index_fingerprint
 from fetchcore.projection import projection_contract_fingerprint
 from fetchcore.retrieval.embedding import (
     ProjectionEmbeddingMode,
@@ -270,7 +273,7 @@ def test_top_level_module_import_graph_is_acyclic() -> None:
         visit(module)
 
 
-def test_persisted_identities_version_projection_route_semantics() -> None:
+def test_persisted_identities_version_projection_route_semantics(monkeypatch: MonkeyPatch) -> None:
     assert projection_contract_fingerprint() == (
         "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20"
     )
@@ -284,9 +287,15 @@ def test_persisted_identities_version_projection_route_semantics() -> None:
             "rust", "csharp", "kotlin", "ruby", "php", "swift", "scala",
         }},
     )
-    # The configured delta changes which canonical corpora can safely be reused.
+    # Pin the producer in this serialization fixture independently of the test host.
+    monkeypatch.setattr(index_fingerprint, "_python_extraction_identity", lambda: {
+        "policy": "native-ast-and-tokenizer-v1",
+        "implementation": "cpython",
+        "implementation_release": (3, 11, 16, "final", 0),
+        "language_release": (3, 11, 16, "final", 0),
+    })
     assert indexing_contract_fingerprint(indexer) == (
-        "sha256:3bdcc99db702eeb521ae8f2996e88879c9d9535488814323c29bfd8c74105591"
+        "sha256:428ef214f82e4bad2a87ef3563593d3f10a67e5422c71b03a38c5a80509e7743"
     )
     if "rust" in extractors:
         expanded = RepositoryIndexer(RepositoryIndexConfig(), symbol_extractors=extractors)

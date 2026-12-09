@@ -41,7 +41,10 @@ from fetchcore.adapters.retrieval.solr.index_contract import (
     snapshot_indexing_fingerprint,
     snapshot_mapping,
 )
-from fetchcore.repository.index_fingerprint import indexing_contract_fingerprint
+from fetchcore.repository.index_fingerprint import (
+    extraction_runtime_manifest,
+    indexing_contract_fingerprint,
+)
 from fetchcore.repository.index_policy import (
     RepositoryIndexPolicy,
     load_repository_index_policy,
@@ -92,6 +95,17 @@ class RepositoryIndexRuntime:
     active_knowledge_packs: tuple[tuple[str, str], ...]
     branch_scoped: bool = False
 
+    def extraction_manifest(self) -> dict[str, object]:
+        """Identify the producer used by this operation."""
+
+        return {
+            **extraction_runtime_manifest(self.indexer),
+            "knowledge_packs": [
+                {"id": pack_id, "version": version}
+                for pack_id, version in self.active_knowledge_packs
+            ],
+        }
+
     def to_mapping(self) -> dict[str, object]:
         """Serialize runtime diagnostics without exposing backend implementation state."""
 
@@ -114,6 +128,7 @@ class RepositoryIndexRuntime:
                 {"id": pack_id, "version": version}
                 for pack_id, version in self.active_knowledge_packs
             ],
+            "extraction_runtime": self.extraction_manifest(),
             "policy": self.policy.to_mapping(),
             "document_policy": self.document_policy.to_mapping(),
         }
