@@ -528,8 +528,12 @@ sync. A new revision can be incrementally synchronized; an absent or
 incompatible snapshot fails before writing. Hosted self-dogfood leaves this
 gate off because its per-run Solr container is intentionally empty.
 
-The indexing workflow does not change an already-running MCP/API process's
-revision binding. After a successful OPERATIONAL update, run the explicit
+An explicit OPERATIONAL `rebuild` publishes and checks the associated
+GraphProjection after Knowledge readiness. The indexing artifact includes
+`graph-rebuild.json` and `graph-status.json`. The graph's previously published
+physical generations remain available for recovery.
+
+After a successful manual OPERATIONAL update, run the explicit
 [serving reconciliation](mcp.md#reconcile-after-an-operational-index-update)
 from the operator host. It validates the persisted snapshot against the
 authorized workspace HEAD and only then updates the operator-owned serving

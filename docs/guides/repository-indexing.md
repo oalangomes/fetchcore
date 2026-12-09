@@ -125,6 +125,16 @@ Keep the successful write report to diagnose the producer of a persisted generat
 Match the writer, graph publisher and readiness runtime releases before cutover.
 [Python extraction identity](../adr/ADR-0008-python-extraction-identity.md)
 
+For OPERATIONAL, use the CPython release in
+[`infra/operational-python-version`](../../infra/operational-python-version)
+with `fetchcore[mcp,structure]` and the
+[shared extraction constraints](../../infra/operational-extraction-constraints.txt).
+The writer, graph step and reconciler use that exact release on the runner.
+The [operational Compose file](../../infra/compose/operational-mcp.yml) pins
+the matching Docker image by digest for API and MCP. See the
+[runtime qualification](../benchmarks/python-extraction-identity.md#operational-runtime-qualification)
+for the measured producer comparison.
+
 1. Capture the active repository and revision, Knowledge generation, Graph
    generation and manifest when enabled, fingerprints, corpus checksum and
    Semantic Corpus Digest. Retain the old writer and serving artifacts and
@@ -137,8 +147,10 @@ Match the writer, graph publisher and readiness runtime releases before cutover.
    Check the new Knowledge generation, digest, current revision and readiness
    before serving activation. If graph serving is configured, run the explicit
    `index graph-rebuild` for the same active Knowledge generation and verify
-   its manifest and navigation. Coordinate cutover under the existing writer
-   and serving controls.
+   its manifest and navigation. The OPERATIONAL workflow's explicit
+   `rebuild` dispatch already runs `graph-rebuild` and `graph-status` in the
+   same writer job after Knowledge readiness. Inspect both graph reports in
+   the indexing artifact before serving reconciliation.
 4. For rollback, restore the previously verified Knowledge and Graph pair
    and the matching runtime and source binding as one maintenance operation.
    Recheck readiness and graph binding. During an incomplete cutover or restore,

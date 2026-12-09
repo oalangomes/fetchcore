@@ -215,6 +215,23 @@ indexing and embedding identities, and worktree currentness. A failed check
 leaves the serving binding unchanged. Host URLs below are used for validation;
 the generated serving config retains the container URLs.
 
+Run the host command in an isolated environment created with the exact release
+in [`infra/operational-python-version`](../../infra/operational-python-version).
+From the indexed checkout, install the same extraction dependencies as the
+writer and the serving images.
+
+```bash
+python -m pip install -c infra/operational-extraction-constraints.txt -e ".[mcp,structure]"
+python -m pip check
+```
+
+After an explicit runtime migration, build the digest-pinned API and MCP images
+from that same indexed revision before activating the serving binding.
+
+```bash
+docker compose -f infra/compose/operational-mcp.yml build api mcp
+```
+
 ```bash
 export FETCHCORE_OPERATIONAL_RUNTIME_CONFIG="$HOME/.config/fetchcore/operational-mcp.runtime.yml"
 mkdir -p "$(dirname "$FETCHCORE_OPERATIONAL_RUNTIME_CONFIG")"

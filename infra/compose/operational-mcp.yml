@@ -2,6 +2,13 @@
 # starts its own SolrCloud instance for the OPERATIONAL projection.
 name: fetchcore-operational-mcp
 
+x-operational-build: &operational-build
+  context: ../..
+  dockerfile: tools/explorer/docker/Dockerfile
+  target: operational-runtime
+  args:
+    PYTHON_IMAGE: python:3.15.3-slim@sha256:3d798c82cc312c95993cb79b1b22b02c838fc5fa6f43beb5cffe75d067cadc4e
+
 services:
   solr:
     image: ${FETCHCORE_SOLR_IMAGE:-solr:9.10.1@sha256:5ac29f32d689cef9722ec3b9f2c612ed11dce35d9e279ac0f7bd554ad76aa8cb}
@@ -37,10 +44,7 @@ services:
     restart: unless-stopped
 
   api:
-    build:
-      context: ../..
-      dockerfile: tools/explorer/docker/Dockerfile
-      target: python-runtime
+    build: *operational-build
     image: fetchcore-operational-lab:local
     command: ["python", "-m", "uvicorn", "tools.explorer.api.app:app", "--host", "0.0.0.0", "--port", "8765"]
     environment:
@@ -94,10 +98,7 @@ services:
     restart: unless-stopped
 
   mcp:
-    build:
-      context: ../..
-      dockerfile: tools/explorer/docker/Dockerfile
-      target: python-runtime
+    build: *operational-build
     image: fetchcore-operational-mcp:local
     command:
       - python
