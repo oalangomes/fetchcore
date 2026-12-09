@@ -10,3 +10,20 @@ New suite measurements follow the [BENCH infrastructure and run-bundle standard]
 
 The [Solr graph M0 spike](solr-graph-m0-2026-11-11.md) is a disposable
 compatibility experiment for issue #30, not a promoted retrieval benchmark.
+
+## Evidence efficiency
+
+Use the frozen [ContextYield evaluator](../../benchmarks/baseline-v1/context_yield.py)
+where a compatible artifact has ranked source spans and reviewed Ground Truth.
+Record recall, rank, and useful line density at K alongside whole-result
+prefix coverage and budgeted evidence recall at 100, 250, 500 and 1,000 lines.
+Keep per-query misses and lower-budget regressions visible. Pair source-line
+cost with candidate and backend calls, returned characters, serialized size
+and stage latency when the acquisition exposes them.
+
+For symbols, relations and maps, use reviewed canonical entity, relation
+and path identities. Report proof coverage, output volume and traversal calls
+under the declared selector and limits. When the response supplies an exact
+source range, verify the requested revision and checksum. The
+[SolrCloud diagnostic](results/evidence-context-yield.md) shows both
+measurement approaches on a pinned corpus.

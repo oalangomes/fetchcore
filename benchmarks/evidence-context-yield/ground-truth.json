@@ -1,0 +1,209 @@
+{
+  "schema_version": 2,
+  "review_version": 1,
+  "corpus": {
+    "corpus_id": "fetchcore-operational-v31-3bad35e",
+    "repository": "oalangomes/fetchcore",
+    "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe"
+  },
+  "queries": [
+    {
+      "id": "exact-retrieval-package",
+      "intent_class": "exact_identity",
+      "intent": {
+        "schema_version": 2,
+        "anchors": [
+          {
+            "kind": "path",
+            "value": "src/fetchcore/retrieval/__init__.py",
+            "type": "anchor"
+          }
+        ]
+      },
+      "origin": "#34 explicit path and unique indexed record",
+      "required_evidence": [
+        {
+          "id": "package-exports",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/fetchcore/retrieval/__init__.py",
+                  "line_start": 1,
+                  "line_end": 6
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "parse-source-ref",
+      "intent_class": "lexical_discovery",
+      "intent": {
+        "schema_version": 2,
+        "canonical_query": "parse_source_ref line fragment"
+      },
+      "origin": "#261 source-ref parsing",
+      "required_evidence": [
+        {
+          "id": "split-before-decoding",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/fetchcore/retrieval/source_ref.py",
+                  "line_start": 97,
+                  "line_end": 111
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "strict-path-decode",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/fetchcore/retrieval/source_ref.py",
+                  "line_start": 124,
+                  "line_end": 130
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "evidence-only-integrity",
+      "intent_class": "semantic_discovery",
+      "intent": {
+        "schema_version": 2,
+        "canonical_query": "how to detect changes to extracted facts when file content stays identical"
+      },
+      "origin": "#268 canonical digest and evidence-only corruption",
+      "required_evidence": [
+        {
+          "id": "why-content-checksum-is-insufficient",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "docs/architecture/semantic-corpus-integrity.md",
+                  "line_start": 11,
+                  "line_end": 17
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "which-fields-are-hashed",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "docs/architecture/semantic-corpus-integrity.md",
+                  "line_start": 49,
+                  "line_end": 56
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "digest-implementation",
+      "intent_class": "semantic_discovery",
+      "intent": {
+        "schema_version": 2,
+        "canonical_query": "semantic corpus digest canonical evidence"
+      },
+      "origin": "#277 new digest-focused rubric, separate from historical smoke targets",
+      "required_evidence": [
+        {
+          "id": "deterministic-wire-format",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "docs/architecture/semantic-corpus-integrity.md",
+                  "line_start": 42,
+                  "line_end": 47
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "digest-entry-point",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/fetchcore/knowledge/semantic_digest.py",
+                  "line_start": 51,
+                  "line_end": 61
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "source-read-mapping",
+      "intent_class": "multi_evidence_mapping",
+      "intent": {
+        "schema_version": 2,
+        "canonical_query": "resolve source repository then read exact revision line range SourceReadRequest get_source"
+      },
+      "origin": "K3 mapping pattern applied to the #277 serving source",
+      "required_evidence": [
+        {
+          "id": "serving-route",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/fetchcore/application/repository_serving.py",
+                  "line_start": 119,
+                  "line_end": 127
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "exact-source-scope",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/fetchcore/application/service.py",
+                  "line_start": 752,
+                  "line_end": 760
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "structural": {
+    "repository": "oalangomes/fetchcore",
+    "symbol_name": "fetchcore.application.repository_serving.RepositoryRetrievalApplicationService.get_related",
+    "source_path": "src/fetchcore/application/repository_serving.py",
+    "line": 99,
+    "source_identity": "symbol:v1:sha256:304bcc784f290a747892c8c562959b70ff8659dc5b2a0b65bdae543c9686e62d",
+    "target_identity": "symbol:v1:sha256:8e8fbf6a69f87b00ded14870295ee93b800b86bfe0f4369e681315ecad876547",
+    "graph_edge": "graph-edge:v1:sha256:55e0aa7f5e05e047a39f1e7b127b75add5c314f95eb8a3224cacb44c89afad56",
+    "target_path": "src/fetchcore/application/service.py",
+    "origin": "#277 accepted one-hop calls fixture and Git line verification"
+  }
+}
