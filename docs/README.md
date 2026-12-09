@@ -44,6 +44,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Explore benchmarks, acquisition tests and studies | [Experiment convention](benchmarks/protocol.md), [baseline v1 protocol](benchmarks/baseline-v1.md), [Markdown acceptance test](../tests/acceptance/acquisition/markdown/README.md), [Local-relations acceptance test](../tests/acceptance/acquisition/local-relations/README.md), [SearchIntent v2 experiment](benchmarks/search-intent-v2.md), and [repository-learning consumer study](../studies/repository-learning/STUDY.md) |
 | Review bounded structural lookup cost | [Structural lookup acquisition check](benchmarks/structural-lookup-2026-11-07.md) |
 | Reproduce automatic route and persistence maps | [Automatic Knowledge Mapping benchmark](benchmarks/automatic-knowledge-mapping.md) |
+| Inspect evidence recall, line yield and acquisition cost | [SolrCloud evidence-efficiency baseline](benchmarks/results/evidence-context-yield.md) |
 | Verify incremental canonical indexing | [M1 OpenAPI baseline](benchmarks/incremental-canonical-m1.md) and [M2/M3 equivalence and resolver measurements](benchmarks/incremental-canonical-m2-m3.md) |
 | Verify document embedding reuse | [Controlled lifecycle comparison](benchmarks/document-embedding-reuse.md) |
 | Verify canonical corpus integrity | [Canonical corpus integrity](architecture/semantic-corpus-integrity.md) |

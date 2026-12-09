@@ -630,3 +630,8 @@ MCP request/response records, both pinned questions, citation checks and
 the paired transport report. Its primary indexes are
 `analysis/historical.json`, `analysis/matrix.json`, `analysis/transport.json`
 and `analysis/summary.json`.
+
+The [SolrCloud evidence-efficiency baseline](results/evidence-context-yield.md)
+reuses these fixed payload and consumer observations alongside current
+read-only operation costs. It keeps path/edge recovery and ranked-span
+ContextYield tied to their respective Ground Truth.
