@@ -740,8 +740,10 @@ class RepositoryIndexApplicationService:
                 "unsupported_branch_operation", "Use plan, status, sync or explicit rebuild for an authorized branch",
             )
         request = registered.source_request()
-        scope_facts = ({} if registered.sync_branch is None
-                       else {"selected_ref": f"refs/heads/{registered.sync_branch}"})
+        scope_facts: dict[str, object] = (
+            {} if registered.sync_branch is None
+            else {"selected_ref": f"refs/heads/{registered.sync_branch}"}
+        )
         with ExitStack() as stack:
             try:
                 if scoped:
@@ -764,9 +766,11 @@ class RepositoryIndexApplicationService:
                 source_scope=registered.source,
                 branch_scoped=scoped,
             )
+            scope_facts["extraction_runtime"] = context.runtime.extraction_manifest()
             if operation == "reconcile":
                 from fetchcore.application.reconciliation import reconcile_index_context
                 return {
+                    **scope_facts,
                     "repository": source.repository, "provider": source.provider,
                     "source_ref": source.source_ref, "target_revision": source.revision,
                     **reconcile_index_context(context, self.reconciliation),

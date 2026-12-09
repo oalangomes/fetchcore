@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pytest import MonkeyPatch
 
+from fetchcore.application.index_operations import prepare_repository_index_runtime
 from fetchcore.repository import index_fingerprint
 from fetchcore.repository.document_indexing import DocumentRepositoryIndexer
 from fetchcore.repository.document_policy import RepositoryDocumentIndexPolicy
@@ -53,6 +54,34 @@ def test_fingerprint_changes_when_corpus_policy_changes() -> None:
     assert changed_markdown_budget != baseline
     assert changed_excludes != baseline
     assert changed_chunking != changed_excludes
+
+
+def test_python_extraction_policy_participates_without_symbol_extractors(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    indexer = _indexer()
+    indexer.symbol_extractors.clear()
+    original = indexing_contract_fingerprint(indexer)
+    monkeypatch.setattr(index_fingerprint, "PYTHON_EXTRACTION_POLICY", "alternate-policy")
+    assert indexing_contract_fingerprint(indexer) != original
+
+
+def test_diagnostic_parser_versions_are_separate_from_python_policy(
+    tmp_path: Path, monkeypatch: MonkeyPatch,
+) -> None:
+    runtime = prepare_repository_index_runtime(
+        tmp_path, repository="example/repo", branch=None, revision=None,
+    )
+    manifest = runtime.extraction_manifest()
+    assert manifest["schema_version"] == 1
+    assert "python" in manifest["extractors"]
+    assert isinstance(manifest["python"]["version"], str)
+    assert "tree-sitter" in manifest["parsers"]
+    assert "knowledge_packs" in manifest
+    assert str(tmp_path) not in str(manifest)
+    monkeypatch.setattr(index_fingerprint, "version", lambda _: "diagnostic-version")
+    assert runtime.to_mapping()["extraction_runtime"]["parsers"]["tree-sitter"] == "diagnostic-version"
+    assert indexing_contract_fingerprint(runtime.indexer) == runtime.fingerprint
 
 
 def test_fingerprint_changes_when_active_document_source_policy_changes() -> None:

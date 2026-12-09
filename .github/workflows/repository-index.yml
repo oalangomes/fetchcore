@@ -302,6 +302,7 @@ jobs:
           path: .fetchcore-runtime
 
       - name: Set up Python
+        if: ${{ !inputs.start_operational_compose_solr }}
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -309,9 +310,27 @@ jobs:
           cache-dependency-path: .fetchcore-runtime/pyproject.toml
 
       - name: Install FetchCore runtime
+        if: ${{ !inputs.start_operational_compose_solr }}
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".fetchcore-runtime[mcp,structure]"
+
+      - name: Set up OPERATIONAL Python
+        if: ${{ inputs.start_operational_compose_solr }}
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: .fetchcore-runtime/infra/operational-python-version
+          cache: pip
+          cache-dependency-path: |
+            .fetchcore-runtime/pyproject.toml
+            .fetchcore-runtime/infra/operational-extraction-constraints.txt
+
+      - name: Install OPERATIONAL FetchCore runtime
+        if: ${{ inputs.start_operational_compose_solr }}
+        run: |
+          python -m pip install -c .fetchcore-runtime/infra/operational-extraction-constraints.txt \
+            -e ".fetchcore-runtime[mcp,structure]"
+          python -m pip check
 
       - name: Validate workflow policy
         env:
@@ -631,6 +650,32 @@ jobs:
         run: |
           set -o pipefail
           fetchcore readiness --json | tee "$FETCHCORE_DOGFOOD_OUTPUT/readiness.json"
+
+      - name: Publish graph for the explicit OPERATIONAL rebuild
+        if: ${{ inputs.start_operational_compose_solr && inputs.index_lifecycle == 'rebuild' }}
+        env:
+          REPOSITORY: ${{ steps.identity.outputs.repository }}
+        run: |
+          set -euo pipefail
+          fetchcore index \
+            --cache-root "$FETCHCORE_REPOSITORY_CACHE" \
+            --allowed-root "$GITHUB_WORKSPACE" \
+            graph-rebuild "$REPOSITORY" --json \
+            | tee "$FETCHCORE_DOGFOOD_OUTPUT/graph-rebuild.json"
+          fetchcore index \
+            --cache-root "$FETCHCORE_REPOSITORY_CACHE" \
+            --allowed-root "$GITHUB_WORKSPACE" \
+            graph-status "$REPOSITORY" --json \
+            | tee "$FETCHCORE_DOGFOOD_OUTPUT/graph-status.json"
+          python - "$FETCHCORE_DOGFOOD_OUTPUT/graph-status.json" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          report = json.loads(Path(sys.argv[1]).read_text())
+          if report["result"]["ready"] is not True:
+              raise SystemExit("OPERATIONAL graph is incompatible with the active knowledge generation")
+          PY
 
       - name: Evaluate configured retrieval modes through MCP
         if: ${{ inputs.evaluate && inputs.index_lifecycle != 'plan' }}
