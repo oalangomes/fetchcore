@@ -7,14 +7,8 @@ from click.testing import CliRunner
 
 from fetchcore import cli
 from fetchcore.application import indexing
+from fetchcore.application.index_operations import prepare_repository_index_runtime
 from fetchcore.retrieval.config import RetrievalConfig
-
-
-class _Runtime:
-    repository = "oalangomes/fetchcore"
-    revision = "abc123"
-    fingerprint = "sha256:test"
-    indexer = object()
 
 
 class _Settings:
@@ -32,7 +26,9 @@ def _context(tmp_path: Path) -> cli._IndexCommandContext:
     return cli._IndexCommandContext(
         workspace=tmp_path,
         backend="solr",
-        runtime=_Runtime(),  # type: ignore[arg-type]
+        runtime=prepare_repository_index_runtime(
+            tmp_path, repository="oalangomes/fetchcore", revision="abc123", branch=None,
+        ),
         store=_Store(),  # type: ignore[arg-type]
     )
 
@@ -129,6 +125,7 @@ def test_index_status_emits_machine_readable_json(
     assert payload["operation"] == "status"
     assert payload["status"] == "succeeded"
     assert payload["result"]["state"] == "ready"
+    assert payload["extraction_runtime"]["python"]["version"]
 
 
 def test_index_dry_run_emits_planned_mutations(

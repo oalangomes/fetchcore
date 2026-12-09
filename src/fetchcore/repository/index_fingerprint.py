@@ -4,15 +4,71 @@ from __future__ import annotations
 
 import hashlib
 import json
+import platform
+import sys
 from collections.abc import Mapping
 from dataclasses import asdict
+from importlib.metadata import PackageNotFoundError, version
 
 from fetchcore.repository.indexing import RepositoryIndexer
 from fetchcore.repository.structure_lookup import structural_lookup_fingerprint
 
 
-# Older snapshots may lack typed evidence or contain facts outside corpus budgets.
-INDEXING_CONTRACT_VERSION = "30"
+INDEXING_CONTRACT_VERSION = "31"
+PYTHON_EXTRACTION_POLICY = "native-ast-and-tokenizer-v1"
+
+_PARSER_DISTRIBUTIONS = (
+    "PyYAML",
+    "tree-sitter",
+    "tree-sitter-language-pack",
+    "tree-sitter-c-sharp",
+    "tree-sitter-embedded-template",
+    "tree-sitter-yaml",
+)
+
+
+def _python_extraction_identity() -> dict[str, object]:
+    # Native AST, tokenize and their recovery behavior can change in patch
+    # releases too. A shared release is required until equivalence is qualified.
+    implementation = sys.implementation.version
+    return {
+        "policy": PYTHON_EXTRACTION_POLICY,
+        "implementation": sys.implementation.name,
+        "implementation_release": list(implementation),
+        "language_release": list(sys.version_info),
+    }
+
+
+def _extractor_contracts(indexer: RepositoryIndexer) -> dict[str, dict[str, object]]:
+    return {
+        language: {
+            "type": f"{type(extractor).__module__}.{type(extractor).__qualname__}",
+            "version": str(getattr(extractor, "indexing_contract_version", "1")),
+            "capabilities": list(getattr(extractor, "structural_capabilities", ("source_only",))),
+        }
+        for language, extractor in sorted(indexer.symbol_extractors.items())
+    }
+
+
+def extraction_runtime_manifest(indexer: RepositoryIndexer) -> dict[str, object]:
+    """Diagnose the current producer without making environment details a cache key."""
+
+    parsers: dict[str, str | None] = {}
+    for distribution in _PARSER_DISTRIBUTIONS:
+        try:
+            parsers[distribution] = version(distribution)
+        except PackageNotFoundError:
+            parsers[distribution] = None
+    return {
+        "schema_version": 1,
+        "indexing_contract_version": INDEXING_CONTRACT_VERSION,
+        "python": {
+            "version": platform.python_version(),
+            "extraction_identity": _python_extraction_identity(),
+        },
+        "parsers": parsers,
+        "extractors": _extractor_contracts(indexer),
+    }
 
 
 def indexing_contract_fingerprint(indexer: RepositoryIndexer) -> str:
@@ -27,14 +83,6 @@ def indexing_contract_fingerprint(indexer: RepositoryIndexer) -> str:
     config = asdict(indexer.config)
     for identity_field in ("repository", "branch", "revision"):
         config.pop(identity_field, None)
-    extractors = {
-        language: {
-            "type": f"{type(extractor).__module__}.{type(extractor).__qualname__}",
-            "version": str(getattr(extractor, "indexing_contract_version", "1")),
-            "capabilities": list(getattr(extractor, "structural_capabilities", ("source_only",))),
-        }
-        for language, extractor in sorted(indexer.symbol_extractors.items())
-    }
     raw_document_contract = getattr(indexer, "document_indexing_contract", None)
     document_contract = (
         dict(raw_document_contract)
@@ -44,7 +92,9 @@ def indexing_contract_fingerprint(indexer: RepositoryIndexer) -> str:
     payload = {
         "contract_version": INDEXING_CONTRACT_VERSION,
         "config": config,
-        "extractors": extractors,
+        "extractors": _extractor_contracts(indexer),
+        # Python lexical analysis also runs without a registered Python symbol extractor.
+        "python_extraction": _python_extraction_identity(),
         "document_sources": document_contract,
         "structural_lookup": structural_lookup_fingerprint(),
     }

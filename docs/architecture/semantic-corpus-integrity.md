@@ -23,9 +23,12 @@ pass a count and content-checksum validation.
 | Document content checksum | The chunk content |
 | `corpus_checksum` | The existing ordered pairs of document ID and content checksum |
 | `semantic_corpus_digest` | Canonical facts and proofs represented by all repository records |
-| Indexing fingerprint | Effective acquisition configuration, producers, resolution and admission |
+| Extraction policy | Versioned semantics and compatibility class of a producer, including the native Python AST and tokenizer release |
+| Indexing fingerprint | Effective acquisition configuration, extraction policies, resolution and admission |
+| Extraction runtime manifest | Diagnostic versions and active extraction components reported by the current process |
 | Projection fingerprint | The transformation and schema used to materialize retrieval fields |
-| Embedding identity | Vector provider, model, deployment, dimensions and serialization compatibility |
+| Embedding serializer fingerprint | The document/query serialization contract for embedding inputs |
+| Embedding deployment identity | Vector provider, model, dimensions and embedding-affecting deployment settings |
 | Physical generation | The collection, index or core used for a publication |
 
 The snapshot carries the repository, branch and active revision alongside the

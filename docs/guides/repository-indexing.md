@@ -115,6 +115,39 @@ Use `plan` to confirm the next action is `noop` when applicable. Retrieval-mode
 readiness and serving revision reconciliation remain separate checks in the
 [operational guide](self-hosted-indexing.md).
 
+### Migrate to a Python extraction policy
+
+Indexing contract v31 adds the native Python producer identity. A v30 snapshot
+or a v31 snapshot from a different Python release needs explicit rebuild.
+Compare `extraction_runtime` from index status/plan and the last successful
+build or sync. A status report identifies the process performing the inspection.
+Keep the successful write report to diagnose the producer of a persisted generation.
+Match the writer, graph publisher and readiness runtime releases before cutover.
+[Python extraction identity](../adr/ADR-0008-python-extraction-identity.md)
+
+1. Capture the active repository and revision, Knowledge generation, Graph
+   generation and manifest when enabled, fingerprints, corpus checksum and
+   Semantic Corpus Digest. Retain the old writer and serving artifacts and
+   their bound revision for rollback.
+2. Use the candidate in the existing read-only plan and verify
+   `rebuild_required` / `indexing_contract_changed`. Validate the selected
+   backend schema and qualify the candidate producer and dependencies against
+   an isolated rebuild.
+3. After authorization, use explicit `index rebuild` on the selected repository.
+   Check the new Knowledge generation, digest, current revision and readiness
+   before serving activation. If graph serving is configured, run the explicit
+   `index graph-rebuild` for the same active Knowledge generation and verify
+   its manifest and navigation. Coordinate cutover under the existing writer
+   and serving controls.
+4. For rollback, restore the previously verified Knowledge and Graph pair
+   and the matching runtime and source binding as one maintenance operation.
+   Recheck readiness and graph binding. During an incomplete cutover or restore,
+   mismatched generations fail graph compatibility.
+
+An existing configured document embedding cache may reuse inputs when its
+source scope, serialized text, serializer/projection, deployment and provider
+identities all match. Preserve those checks and plan capacity for cold misses.
+
 ## Configuration and compatibility
 
 Group options precede the subcommand:

@@ -7,6 +7,7 @@ deterministic ``LifecycleTransport`` fake.
 """
 from __future__ import annotations
 
+import ast
 import copy
 import json
 import shutil
@@ -270,6 +271,12 @@ def test_human_and_json_present_same_facts(workspace, tmp_path, backend, invoke)
     register(workspace, tmp_path)
     facts = invoke("status")["result"]
     human = invoke("status", as_json=False)
+    rendered_manifest = next(
+        field.removeprefix("extraction_runtime=")
+        for field in human.split(" | ")
+        if field.startswith("extraction_runtime=")
+    )
+    assert ast.literal_eval(rendered_manifest) == facts.pop("extraction_runtime")
     for key, value in facts.items():
         assert f"{key}={value if value is not None else 'unavailable'}" in human
 
