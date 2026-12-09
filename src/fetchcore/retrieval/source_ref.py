@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ntpath
 import os
 import re
 from dataclasses import dataclass
@@ -86,6 +87,9 @@ def validate_repository_path(path: str, *, canonical: bool = True) -> str:
 
 
 def _unsafe_windows_path(path: str) -> bool:
+    is_reserved = getattr(ntpath, "isreserved", None)
+    if is_reserved is not None:
+        return bool(is_reserved(path))
     return any(":" in part or part.endswith((".", " ")) or PureWindowsPath(part).is_reserved()
                for part in path.split("/"))
 

@@ -13,6 +13,7 @@ from fetchcore.application import (
 from fetchcore.application.index_operations import prepare_repository_index_runtime
 from fetchcore.mcp_server import create_mcp_server
 from fetchcore.retrieval.contracts import KnowledgeSearchError
+from fetchcore.retrieval.source_ref import _unsafe_windows_path
 
 REPO = "owner/repo"
 PREFIX = f"repository://{REPO}/"
@@ -28,6 +29,13 @@ FILES = {
 
 def _git(workspace: Path, *args: str) -> bytes:
     return subprocess.check_output(["git", *args], cwd=workspace)
+
+
+def test_windows_path_validation_uses_supported_stdlib() -> None:
+    assert _unsafe_windows_path("docs/file.md:stream")
+    assert _unsafe_windows_path("docs/CON.md")
+    assert _unsafe_windows_path("docs/file.md.")
+    assert not _unsafe_windows_path("docs/a#b%23.md")
 
 
 @pytest.fixture
