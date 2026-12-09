@@ -206,7 +206,8 @@ def test_workflows_are_valid_yaml_and_preserve_ci_boundaries() -> None:
         "concurrency:", 1
     )[1].split("jobs:", 1)[0]
     assert "docker run" not in repository_index
-    assert repository_index.count("fetchcore index \\") == 5
+    assert 'plan "$REPOSITORY" --json' in repository_index
+    assert 'status "$REPOSITORY" --json' in repository_index
     assert 'sync "$REPOSITORY" --json' in repository_index
     assert 'rebuild "$REPOSITORY" --json' in repository_index
     assert 'set(modes) - {"lexical", "dense", "hybrid"}' in repository_index

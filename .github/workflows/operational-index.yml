@@ -81,10 +81,15 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version-file: infra/operational-python-version
           cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            infra/operational-extraction-constraints.txt
       - name: Install the exact FetchCore runtime
-        run: python -m pip install -e ".[mcp,structure]"
+        run: |
+          python -m pip install -c infra/operational-extraction-constraints.txt -e ".[mcp,structure]"
+          python -m pip check
       - name: Reconcile OPERATIONAL hybrid serving
         env:
           TARGET_REVISION: ${{ github.event.workflow_run.head_sha }}

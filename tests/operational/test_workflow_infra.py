@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import subprocess
 
 import yaml
@@ -63,6 +64,53 @@ def test_operational_overlay_uses_alias_and_keeps_other_backends_disabled() -> N
     assert runtime["retrieval"]["mode"] == "hybrid"
     assert runtime["retrieval"]["dense"]["enabled"] is True
     assert runtime["retrieval"]["hybrid"]["enabled"] is True
+
+
+def test_operational_producers_use_one_release_and_extraction_constraints() -> None:
+    version_file = "infra/operational-python-version"
+    constraints = "infra/operational-extraction-constraints.txt"
+    release = (ROOT / version_file).read_text().strip()
+    assert re.fullmatch(r"\d+\.\d+\.\d+", release)
+
+    compose = yaml.safe_load((ROOT / "infra/compose/operational-mcp.yml").read_text())
+    api_build = compose["services"]["api"]["build"]
+    assert api_build == compose["services"]["mcp"]["build"]
+    assert api_build["target"] == "operational-runtime"
+    assert re.fullmatch(
+        rf"python:{re.escape(release)}-slim@sha256:[0-9a-f]{{64}}",
+        api_build["args"]["PYTHON_IMAGE"],
+    )
+    dockerfile = (ROOT / api_build["dockerfile"]).read_text()
+    operational_stage = dockerfile.split("AS operational-runtime\n", 1)[1].split("\nFROM ", 1)[0]
+    assert f"COPY {constraints}" in operational_stage
+    assert f"-c {constraints}" in operational_stage
+    assert '".[mcp,structure]"' in operational_stage
+
+    writer = _workflow("repository-index.yml")["jobs"]["index"]["steps"]
+    steps = {step["name"]: step for step in writer}
+    assert steps["Set up Python"]["with"]["python-version"] == "3.11"
+    assert steps["Set up Python"]["if"] == "${{ !inputs.start_operational_compose_solr }}"
+    setup = steps["Set up OPERATIONAL Python"]
+    install = steps["Install OPERATIONAL FetchCore runtime"]
+    assert setup["with"]["python-version-file"] == f".fetchcore-runtime/{version_file}"
+    assert setup["if"] == install["if"] == "${{ inputs.start_operational_compose_solr }}"
+    assert f"-c .fetchcore-runtime/{constraints}" in install["run"]
+    assert '".fetchcore-runtime[mcp,structure]"' in install["run"]
+
+    reconciler = _workflow("operational-index.yml")["jobs"]["reconcile-serving"]["steps"]
+    setup = next(step for step in reconciler if step["name"] == "Set up Python")
+    install = next(step for step in reconciler if step["name"] == "Install the exact FetchCore runtime")
+    assert setup["with"]["python-version-file"] == version_file
+    assert f"-c {constraints}" in install["run"]
+    assert '".[mcp,structure]"' in install["run"]
+
+    publish = steps["Publish graph for the explicit OPERATIONAL rebuild"]
+    assert publish["if"] == (
+        "${{ inputs.start_operational_compose_solr && inputs.index_lifecycle == 'rebuild' }}"
+    )
+    names = list(steps)
+    assert names.index("Inspect requested Solr retrieval readiness") < names.index(publish["name"])
+    assert publish["run"].index("graph-rebuild") < publish["run"].index("graph-status")
 
 
 def test_operational_compose_start_rejects_mismatched_binding() -> None:
