@@ -24,11 +24,7 @@ lifecycle concepts.
 
 ## Install
 
-MCP support is optional:
-
-```bash
-python -m pip install -e ".[mcp]"
-```
+Install the optional `mcp` extra using the [wheel installation guide](developer-local.md#install-a-wheel).
 
 FetchCore targets the current MCP Python SDK v2 line.
 
@@ -43,6 +39,7 @@ Inputs:
 - `limit` (1..100)
 - optional `knowledge_types`
 - optional typed `intent` (`SearchIntent` mapping validated by the application boundary)
+- optional `response_format` (`full` by default or `f1` v1)
 
 The tool returns the native FetchCore `KnowledgeSearchResponse` mapping,
 including source identity, provenance and backend metadata.
@@ -82,36 +79,36 @@ the definition safely. An unpinned binding observes the current Git revision
 for this source precondition; for non-Git trees it verifies the canonical tree
 revision when requested.
 
-Both tools delegate to the same application methods as the SDK and CLI.
-They extract a bounded canonical view of the authorized workspace in memory,
-respecting repository indexing policy, without contacting search/vector/graph
-backends or embedding providers. They preserve homonyms, overloads, producer
-capabilities and provenance. Results include explicit extraction coverage,
-scan diagnostics and a `limit_reached` indicator; an empty partial/unsupported
-result is not proof that the repository has no matching symbol or relation.
-Unavailable capabilities never cause an implicit textual/dense fallback.
-See the [structural navigation reference](../reference/cli-mcp.md#exact-structural-navigation)
-for response statuses, filters and bounds.
+Both tools use the active canonical snapshot on a backend with structural lookup.
+They report coverage and lookup bounds. Local lexical search and source reads
+are available on `local-semantic`. Its dedicated symbol and relation tools
+return an explicit unsupported error. See the
+[structural navigation reference](../reference/cli-mcp.md#exact-structural-navigation).
 
 ## Local stdio server
 
-The simplest configuration uses the local lexical backend:
+Register from the workspace and configure the client with this command and arguments:
 
 ```bash
-export FETCHCORE_WORKSPACE="$PWD"
-export FETCHCORE_REPOSITORY="owner/repo"
-export FETCHCORE_BACKEND="local-semantic"
-
-fetchcore-mcp
+fetchcore-mcp --repo owner/project --allowed-root /absolute/path/to/project
 ```
 
-The process serves MCP over stdio.
+The workspace must be a registered `local-workspace` without an authorized sync
+branch. The server accepts the bound canonical repository or omitted tool
+scope. A unique leaf can select the registration at startup. Allowed roots default
+to the process working directory, so configure the root explicitly when a client
+launches from elsewhere. Use `--cache-root` or `FETCHCORE_REPOSITORY_CACHE` if
+registration used a custom cache. The registry is validated on each request.
+Optional `--config` selects an operator YAML for Local settings or for a Server
+backend. If it supplies a repository or workspace as well, they must agree
+with the registration. An explicit runtime revision continues to be a
+precondition.
 
-For development with MCP Inspector:
-
-```bash
-mcp dev src/fetchcore/mcp_server.py
-```
+An environment-only command with no `--repo` uses the explicit operator
+binding. It accepts the canonical `FETCHCORE_WORKSPACE`,
+`FETCHCORE_REPOSITORY` and `FETCHCORE_BACKEND` settings and their older
+`FETCHCORE_MCP_*` aliases. Use this path for other authorized materializations,
+including [branch-scoped snapshots](repository-indexing.md#synchronize-one-authorized-branch).
 
 ## Solr hybrid example
 

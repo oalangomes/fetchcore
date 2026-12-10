@@ -1,6 +1,6 @@
 # Getting started
 
-FetchCore is a backend-neutral repository knowledge and retrieval engine. The quickest contributor path is Python; the container path exists to make runtime packaging reproducible.
+FetchCore is a backend-neutral repository knowledge and retrieval engine. For installation from a wheel, first evidence and stdio MCP, start with [Developer Local](developer-local.md). This page covers contributor setup and optional development services.
 
 ## Requirements
 
@@ -37,23 +37,15 @@ python package build
 
 ## Run the MCP server locally
 
-MCP serving is optional and uses the existing application boundary:
-
-```text
-MCP -> RetrievalApplicationService -> KnowledgeSearchBackend
-```
-
-The local-semantic backend is the default serving backend:
+Install the `mcp` extra in the selected environment. With a registered local
+workspace, configure the client to launch the absolute `fetchcore-mcp` path:
 
 ```bash
-export FETCHCORE_WORKSPACE="$PWD"
-export FETCHCORE_REPOSITORY="owner/repository"
-export FETCHCORE_BACKEND="local-semantic"
-
-fetchcore-mcp
+fetchcore-mcp --repo owner/project --allowed-root /absolute/path/to/project
 ```
 
-The process serves MCP over stdio. The historical `FETCHCORE_MCP_*` aliases remain accepted, but the canonical operator runtime names above take precedence. Starting the server alone does not index a repository; retrieval requires a compatible, authorized source/index. See [MCP serving](mcp.md) for the complete environment contract and backend examples.
+Use the identity printed by `fetchcore repo add .`. See [MCP serving](mcp.md)
+for the registry and operator configuration options.
 
 ## Build the FetchCore container
 

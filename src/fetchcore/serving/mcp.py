@@ -1,17 +1,26 @@
 """MCP v2 adapter for the FetchCore retrieval application service."""
 
 import json
+from functools import cache
+from pathlib import Path
 from typing import Annotated, TYPE_CHECKING, cast
+
+import click
+import yaml
 
 from fetchcore.application import RetrievalApplicationService, SearchRequest, SourceReadRequest
 from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest
 from fetchcore.application.graph_navigation import GraphDirection, NavigateGraphRequest, RouteSelector
+from fetchcore.application.repository_serving import RepositoryRetrievalApplicationService
 from fetchcore.application.runtime_config import load_runtime_config, service_from_runtime_config
+from fetchcore.repository.registry import RepositoryRegistryError
 from fetchcore.retrieval.contracts import KnowledgeSearchError, SearchIntent
 from fetchcore.serving.search_response import SearchResponseFormat, serialize_search_response
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
+
+    mcp: MCPServer
 
 
 def service_from_environment() -> RetrievalApplicationService:
@@ -19,7 +28,9 @@ def service_from_environment() -> RetrievalApplicationService:
     return service_from_runtime_config(load_runtime_config())
 
 
-def create_mcp_server(service: RetrievalApplicationService) -> "MCPServer":
+def create_mcp_server(
+    service: RetrievalApplicationService | RepositoryRetrievalApplicationService,
+) -> "MCPServer":
     """Create the thin MCP transport adapter around a retrieval service."""
     try:
         from mcp.server import MCPServer
@@ -68,7 +79,7 @@ def create_mcp_server(service: RetrievalApplicationService) -> "MCPServer":
                     intent=SearchIntent.from_mapping(intent) if intent is not None else None,
                 )
             )
-        except KnowledgeSearchError as exc:
+        except (KnowledgeSearchError, RepositoryRegistryError) as exc:
             raise ToolError(f"FetchCore retrieval failed: {exc.category}") from exc
         return serialize_search_response(response.to_mapping(), response_format=response_format)
 
@@ -88,7 +99,7 @@ def create_mcp_server(service: RetrievalApplicationService) -> "MCPServer":
                 name=name, repository=repository, revision=revision,
                 language=language, kind=kind, path=path, limit=limit,
             )).to_mapping()
-        except KnowledgeSearchError as exc:
+        except (KnowledgeSearchError, RepositoryRegistryError) as exc:
             raise ToolError(f"FetchCore symbol lookup failed: {exc.category}") from exc
 
     @server.tool(name="get_related")
@@ -109,7 +120,7 @@ def create_mcp_server(service: RetrievalApplicationService) -> "MCPServer":
                 relation_types=tuple(relation_types or ()), direction=direction,
                 limit=limit, depth=depth, require_resolution=require_resolution,
             )).to_mapping()
-        except KnowledgeSearchError as exc:
+        except (KnowledgeSearchError, RepositoryRegistryError) as exc:
             raise ToolError(f"FetchCore related lookup failed: {exc.category}") from exc
 
     @server.tool(name="navigate_graph")
@@ -138,7 +149,7 @@ def create_mcp_server(service: RetrievalApplicationService) -> "MCPServer":
                 max_paths=max_paths, expansion_budget=expansion_budget,
                 timeout_seconds=timeout_seconds, max_output_bytes=max_output_bytes, route=route,
             )).to_mapping()
-        except KnowledgeSearchError as exc:
+        except (KnowledgeSearchError, RepositoryRegistryError) as exc:
             raise ToolError(f"FetchCore graph navigation failed: {exc.category}") from exc
         return CallToolResult(
             content=[TextContent(
@@ -171,19 +182,54 @@ def create_mcp_server(service: RetrievalApplicationService) -> "MCPServer":
                     checksum=checksum,
                 )
             )
-        except KnowledgeSearchError as exc:
+        except (KnowledgeSearchError, RepositoryRegistryError) as exc:
             raise ToolError(f"FetchCore source read failed: {exc.category}") from exc
         return result.to_mapping()
 
     return server
 
 
-def main() -> None:
+@click.command()
+@click.option("--repo", "repository", help="Bind one registered local workspace by identity or unique name.")
+@click.option("--config", "config_path", type=click.Path(path_type=Path, dir_okay=False))
+@click.option("--cache-root", type=click.Path(path_type=Path, file_okay=False))
+@click.option("--allowed-root", multiple=True, type=click.Path(path_type=Path, file_okay=False),
+              help="Authorize workspaces within this root. Defaults to the process working directory.")
+def main(repository: str | None, config_path: Path | None, cache_root: Path | None,
+         allowed_root: tuple[Path, ...]) -> None:
     """Run the FetchCore MCP server over stdio."""
-    mcp.run()
+    if repository is None and (cache_root is not None or allowed_root):
+        raise click.UsageError("--cache-root and --allowed-root require --repo")
+    try:
+        if repository is None:
+            server = (_environment_mcp() if config_path is None else create_mcp_server(
+                service_from_runtime_config(load_runtime_config(path=config_path))
+            ))
+        else:
+            server = create_mcp_server(RepositoryRetrievalApplicationService.from_sources(
+                config_path=config_path, cache_root=cache_root, allowed_roots=allowed_root or None,
+                bind_repository=repository,
+            ))
+    except (KnowledgeSearchError, RepositoryRegistryError) as exc:
+        raise click.ClickException(f"MCP configuration failed ({exc.category})") from exc
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        raise click.ClickException("MCP configuration failed (invalid_runtime_configuration)") from exc
+    except RuntimeError as exc:
+        if not isinstance(exc.__cause__, ModuleNotFoundError) or exc.__cause__.name != "mcp":
+            raise
+        raise click.ClickException(str(exc)) from exc
+    server.run()
 
 
-mcp = create_mcp_server(service_from_environment())
+@cache
+def _environment_mcp() -> "MCPServer":
+    return create_mcp_server(service_from_environment())
+
+
+def __getattr__(name: str) -> "MCPServer":
+    if name == "mcp":
+        return _environment_mcp()
+    raise AttributeError(name)
 
 
 if __name__ == "__main__":

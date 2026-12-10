@@ -10,7 +10,13 @@ FetchCore already has a Python distribution, operator runtime YAML v1, a persist
 
 ## Decision
 
-Developer Local uses an isolated installation of the built Python wheel with the `mcp` extra. A checkout is not required to run the installed commands. The first persistent retrieval path is lexical Solr. An operator may run a dedicated Solr instance with Docker or supply a compatible, separately provisioned Solr endpoint without Docker. Docker and Ollama are optional infrastructure, not domain dependencies. Solr resource creation and schema provisioning are explicit operator actions. Until a distributable configset/provisioning path is verified, an installed user must provide an already compatible, authorized Solr resource; P0.1 owns closing that first-use gap.
+Developer Local uses an isolated wheel installation with an optional `mcp` extra.
+The Local profile uses the built-in `local-semantic` lexical workspace scan.
+It persists the repository registration and reads available checked-out bytes
+on each query. The Server profile selects an external persistent backend. The
+first persistent onboarding path is lexical Solr, with Docker optional if
+an operator supplies a compatible resource. Solr resource creation, schema
+provisioning and the first index write require explicit operator actions.
 
 The operator owns runtime YAML v1 and chooses an absolute workspace, canonical repository identity, backend endpoint and resource. Precedence remains safe defaults < explicit YAML < environment < explicit caller overrides (ADR-0003). Repository-owned `.fetchcore` files may control source admission and indexing policy but may not select endpoints, credentials or providers. Credentials belong in environment or a protected operator secret store, never in repository policy.
 
@@ -18,7 +24,13 @@ The existing repository cache root owns `registry.json`, Git mirrors and tempora
 
 Local source authorization uses explicit `--allowed-root` boundaries; the CLI default is the current directory. `repo add` records a source and its observed identity without indexing. Git registration may create a mirror; it does not create an index. Index `plan` and `status` inspect; `rebuild` creates an initial projection or intentionally replaces an incompatible one; `sync` updates only a compatible snapshot. No serving operation starts index work. The initially supported update cadence is manual.
 
-CLI repository retrieval uses the registry through `RepositoryRetrievalApplicationService`. The current stdio MCP process uses an explicit single `RepositoryBinding` assembled from the same operator runtime YAML, not a registry lookup. For Developer Local the operator must set the binding to the registered canonical repository, materialized workspace and backend resource. P0.1 must verify that these agree and reject a missing or mismatched binding; neither transport may infer authority from backend scores. MCP startup, search, source access, doctor and readiness never rebuild or register a source.
+CLI repository retrieval uses `RepositoryRetrievalApplicationService`. Stdio MCP
+and readiness can select one registered local workspace by explicit repository
+identity and allowed root. With this selection the application resolves the
+same workspace and observed revision for both transports. A supplied operator
+repository, workspace or revision still constrains the binding. Stdio verifies
+the selected registration on each request. Other materializations continue to
+use the explicit runtime binding. MCP startup and retrieval are read-only.
 
 Readiness is a read-only conjunction of service, schema, snapshot, currentness, indexing fingerprint, embedding when required, and retrieval compatibility. `unknown`, stale, absent and incompatible are not ready. A failed configured backend does not silently select another. A snapshot incompatibility requires an operator decision to keep the old projection, migrate through a documented path, or explicitly rebuild in an owned resource. No automatic deletion or migration occurs during upgrade.
 
@@ -26,7 +38,7 @@ Developer Local supports one operator and explicitly authorized repositories/res
 
 ## Consequences
 
-The installed wheel and its console entry points become a testable product surface. A single YAML can configure CLI, SDK and stdio MCP, with an explicit repository binding for each. Solr configset distribution/provisioning and cross-transport binding verification are P0.1 acceptance work, not new canonical knowledge contracts. Operational backend certification remains P0.2. Installation alone never mutates an index.
+The installed wheel and its console entry points become a testable product surface. Local startup uses the registry directly for authorized workspaces. Server can share one operator YAML across the registry-backed entry points. Installation alone does not mutate an index. The [profile guide](../guides/developer-local.md) documents the distinct persistence and navigation capabilities.
 
 ## Alternatives considered
 
@@ -34,4 +46,4 @@ An editable checkout was rejected as the user installation contract because it c
 
 ## Related issues/PRs
 
-[#200](https://github.com/oalangomes/fetchcore/issues/200), [#99](https://github.com/oalangomes/fetchcore/issues/99), [#98](https://github.com/oalangomes/fetchcore/issues/98), [#132](https://github.com/oalangomes/fetchcore/issues/132), [ADR-0003](ADR-0003-operator-runtime-configuration.md), [ADR-0004](ADR-0004-versioned-persisted-identities.md).
+[#284](https://github.com/oalangomes/fetchcore/issues/284), [#200](https://github.com/oalangomes/fetchcore/issues/200), [#99](https://github.com/oalangomes/fetchcore/issues/99), [#98](https://github.com/oalangomes/fetchcore/issues/98), [#132](https://github.com/oalangomes/fetchcore/issues/132), [ADR-0003](ADR-0003-operator-runtime-configuration.md), [ADR-0004](ADR-0004-versioned-persisted-identities.md).
