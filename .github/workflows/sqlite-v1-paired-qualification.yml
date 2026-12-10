@@ -1,0 +1,83 @@
+name: SQLite v1 paired qualification
+on:
+  push:
+    branches: [bench/embedded-sqlite-v1-qualification]
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the same producer for all arms
+        run: python -m pip install .
+      - name: Run the six cells sequentially
+        shell: bash
+        run: |
+          set -euo pipefail
+          bench="$RUNNER_TEMP/sqlite-v1"
+          mkdir -p "$bench/raw"
+          git clone --quiet --no-checkout https://github.com/oalangomes/retrievalgate.git "$bench/retrievalgate"
+          for corpus in fetchcore retrievalgate; do
+            if [ "$corpus" = fetchcore ]; then
+              checkout="$GITHUB_WORKSPACE"
+              truth=benchmarks/evidence-context-yield/ground-truth.json
+            else
+              checkout="$bench/retrievalgate"
+              truth=benchmarks/embedded-sqlite-v1/retrievalgate-ground-truth.json
+            fi
+            for backend in local-semantic sqlite; do
+              python benchmarks/embedded-sqlite-v1/run.py "$backend" "$checkout" "$truth" "$bench/$backend-$corpus"
+              cp "$bench/$backend-$corpus/results.json.gz" "$bench/raw/$backend-$corpus.json.gz"
+            done
+
+            project="fc-sqlite-v1-$corpus"
+            compose=(docker compose -p "$project" -f infra/compose/solr-standalone.yml)
+            "${compose[@]}" up -d --wait --wait-timeout 180
+            solr_id=$("${compose[@]}" ps -q solr)
+            volume=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/solr"}}{{.Source}}{{end}}{{end}}' "$solr_id")
+            data="$bench/mount-$corpus"
+            mkdir "$data"
+            sudo mount --bind "$volume" "$data"
+            printf '%s\n' 'version: 1' 'runtime:' '  backend: solr' 'backends:' '  solr:' \
+              '    url: http://127.0.0.1:8983/solr' '    collection: fetchcore' \
+              '    deployment_mode: standalone' > "$bench/solr.yaml"
+            python benchmarks/embedded-sqlite-v1/run.py solr "$checkout" "$truth" "$bench/solr-$corpus" \
+              --solr-config "$bench/solr.yaml" --solr-data "$data/data/fetchcore/data"
+            cp "$bench/solr-$corpus/results.json.gz" "$bench/raw/solr-$corpus.json.gz"
+            docker inspect --format '{{.Config.Image}}' "$solr_id" > "$bench/raw/solr-$corpus-image.txt"
+            docker exec "$solr_id" cat /sys/fs/cgroup/memory.peak > "$bench/raw/solr-$corpus-peak-bytes.txt" || true
+            docker exec "$solr_id" du -sb /var/solr/data/fetchcore/data > "$bench/raw/solr-$corpus-post-sync-bytes.txt"
+            sudo umount "$data"
+            "${compose[@]}" down -v
+          done
+      - name: Preserve paired captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sqlite-v1-paired-captures
+          path: ${{ runner.temp }}/sqlite-v1/raw/
+      - name: Emit checksummed captures for the qualification record
+        if: always()
+        shell: bash
+        run: |
+          python - <<'PY'
+          from base64 import b64encode
+          from hashlib import sha256
+          from os import environ
+          from pathlib import Path
+          root = Path(environ["RUNNER_TEMP"]) / "sqlite-v1" / "raw"
+          for path in sorted(root.glob("*")):
+              data = path.read_bytes()
+              encoded = b64encode(data).decode()
+              print(f"QUALIFICATION_CAPTURE {path.name} {sha256(data).hexdigest()} {len(data)}")
+              for offset in range(0, len(encoded), 1400):
+                  print(f"QUALIFICATION_CHUNK {path.name} {offset} {encoded[offset:offset+1400]}")
+          PY
