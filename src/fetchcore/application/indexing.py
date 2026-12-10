@@ -76,7 +76,7 @@ def indexing_capabilities(backend: str) -> IndexingCapabilities:
     # Retrieval capability declarations do not imply operational persistence support.
     if backend == "solr":
         return IndexingCapabilities(incremental=True, rebuild=True)
-    if backend == "opensearch":
+    if backend in {"opensearch", "sqlite"}:
         return IndexingCapabilities(incremental=True, rebuild=True)
     if backend == "qdrant-vector":
         return IndexingCapabilities(incremental=True, rebuild=True)
@@ -190,6 +190,20 @@ def build_index_context(
     )
     if branch_scoped:
         runtime = replace(runtime, branch_scoped=True)
+    if backend == "sqlite":
+        from fetchcore.adapters.retrieval.sqlite.backend import validate_retrieval
+        from fetchcore.adapters.retrieval.sqlite.operational import SQLiteOperationalIndex
+        from fetchcore.adapters.retrieval.sqlite.store import SQLiteIndexStore
+
+        if retrieval is not None:
+            validate_retrieval(retrieval)
+        sqlite_store = SQLiteIndexStore(
+            backend_settings, repository=runtime.repository, workspace=root,
+            source_scope=source_scope, indexing_fingerprint=runtime.fingerprint,
+        )
+        return IndexContext(
+            root, backend, runtime, sqlite_store, retrieval, SQLiteOperationalIndex(sqlite_store, runtime),
+        )
     document_cache = None
     embedding_deployment = None
     if retrieval is not None and retrieval.mode in {"dense", "hybrid"}:
@@ -716,6 +730,9 @@ class RepositoryIndexApplicationService:
         if operation not in {"plan", "status", "sync", "rebuild", "reconcile",
                              "graph-rebuild", "graph-status"}:
             raise ValueError("Unsupported indexing operation")
+        if operation == "reconcile" and self.backend == "sqlite":
+            raise KnowledgeSearchError("SQLite uses explicit rebuild and sync",
+                                       category="unsupported_capability")
         if operation in {"graph-rebuild", "graph-status"} and self.backend != "solr":
             raise KnowledgeSearchError("graph capability requires SolrCloud",
                                        category="unsupported_capability")

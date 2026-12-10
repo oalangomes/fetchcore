@@ -1,0 +1,309 @@
+"""Exercise the embedded adapter through the existing index and serving contracts."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import replace
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+
+import pytest
+
+from fetchcore.adapters.retrieval.sqlite.store import SQLiteIndexStore, probe_fts5
+from fetchcore.application.indexing import RepositoryIndexApplicationService, build_index_context
+from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest
+from fetchcore.application.repositories import RepositoryApplicationService
+from fetchcore.application.repository_serving import RepositoryRetrievalApplicationService
+from fetchcore.application.runtime_config import FetchCoreRuntimeConfig
+from fetchcore.application.runtime_inspection import RuntimeInspectionService
+from fetchcore.application.service import SearchRequest, SourceReadRequest
+from fetchcore.repository.registry import RepositoryRegistryError
+from fetchcore.retrieval.config import RetrievalConfig
+from fetchcore.retrieval.contracts import AllOf, Anchor, AnyOf, KnowledgeSearchError, QueryExpansion, SearchIntent, Term
+from fetchcore.serving.search_response import decode_search_response_f1, serialize_search_response
+
+
+@pytest.fixture
+def fixture(tmp_path: Path) -> Iterator[tuple[Path, RepositoryApplicationService, FetchCoreRuntimeConfig]]:
+    repo = tmp_path.resolve() / "source"
+    repo.mkdir()
+    data = tmp_path.resolve() / "data"
+    data.mkdir(mode=0o700)
+    (repo / "service.py").write_text("import os\n\ndef sentinel():\n    return 'alpha beta'\n", encoding="utf-8")
+    (repo / "alternate.py").write_text("def fallback():\n    return 'alpha gamma'\n", encoding="utf-8")
+    repositories = RepositoryApplicationService(cache_root=tmp_path / "registry", allowed_roots=(repo,))
+    record = repositories.add(str(repo))
+    config = FetchCoreRuntimeConfig(backend="sqlite", backend_settings={"data_dir": str(data)})
+    yield repo, repositories, replace(config, workspace=repo, repository=record.repository)
+
+
+def _context(config: FetchCoreRuntimeConfig, *, revision: str | None = None, branch: str | None = None):
+    assert config.repository is not None
+    return build_index_context(
+        workspace=config.workspace, repository=config.repository, branch=branch, revision=revision,
+        backend=config.backend, backend_settings=dict(config.backend_settings), retrieval=config.retrieval,
+    )
+
+
+def _store(config: FetchCoreRuntimeConfig) -> SQLiteIndexStore:
+    store = _context(config).store
+    assert isinstance(store, SQLiteIndexStore)
+    return store
+
+
+def test_registered_lifecycle_and_serving(fixture) -> None:
+    repo, repositories, config = fixture
+    repository = config.repository
+    writer = RepositoryIndexApplicationService(repositories, backend="sqlite", backend_settings=config.backend_settings)
+    reader = RepositoryRetrievalApplicationService(repositories, config, bind_repository=repository)
+    assert writer.run("plan", repository)["mode"] == "initial"
+    assert writer.run("status", repository)["mode"] == "initial"
+    assert not list(_store(config).directory.iterdir())
+    with pytest.raises(KnowledgeSearchError) as error:
+        reader.search(SearchRequest(query="alpha"))
+    assert error.value.category == "snapshot_missing"
+    assert not list(_store(config).directory.iterdir())
+    with pytest.raises(KnowledgeSearchError) as error:
+        writer.run("sync", repository)
+    assert error.value.category == "snapshot_missing"
+
+    assert writer.run("rebuild", repository)["mode"] == "rebuild"
+    inspector = RuntimeInspectionService(config)
+    assert inspector.doctor().healthy
+    assert inspector.readiness()["ready"]
+    assert writer.run("plan", repository)["mode"] == "noop"
+    assert writer.run("sync", repository)["mode"] == "noop"
+    assert writer.run("status", repository)["mode"] == "noop"
+    assert not inspector.capabilities()["graph"]["bounded_navigation"]
+
+    response = reader.search(SearchRequest(intent=SearchIntent(anchors=(Anchor("path", "alternate.py"),))))
+    assert response.metadata["targeted"]["outcome"] == "exact_unique"
+    response = reader.search(SearchRequest(query="beta"))
+    hit = response.results[0]
+    assert hit.observations
+    encoded = serialize_search_response(response.to_mapping(), response_format="f1")
+    assert decode_search_response_f1(encoded) == response.to_mapping()
+    result = reader.get_source(SourceReadRequest(hit.source_ref, revision=hit.revision,
+                                                checksum=hit.metadata["source_checksum"]))
+    assert "def sentinel()" in result.content
+    assert reader.find_symbol(FindSymbolRequest("service.sentinel", revision=hit.revision)).results
+    assert reader.get_related(GetRelatedRequest(hit.source_ref, relation_types=("imports",))).results
+
+    (repo / "service.py").write_text("def replacement():\n    return 'delta'\n", encoding="utf-8")
+    (repo / "alternate.py").unlink()
+    assert not inspector.readiness()["ready"]
+    with pytest.raises(KnowledgeSearchError) as error:
+        reader.get_source(SourceReadRequest(hit.source_ref, revision=hit.revision))
+    assert error.value.category == "source_revision_mismatch"
+    assert reader.search(SearchRequest(query="alpha")).results  # Prior published view.
+    assert writer.run("sync", repository)["mode"] == "incremental"
+    assert not reader.search(SearchRequest(query="alpha")).results
+    assert not reader.find_symbol(FindSymbolRequest("sentinel")).results
+    assert not reader.get_related(GetRelatedRequest(hit.source_ref, relation_types=("imports",))).results
+    assert reader.search(SearchRequest(query="delta")).results
+
+
+def test_boolean_exact_scope_and_literal_fts_syntax(fixture) -> None:
+    _, repositories, config = fixture
+    RepositoryIndexApplicationService(
+        repositories, backend="sqlite", backend_settings=config.backend_settings,
+    ).run("rebuild", config.repository)
+    service = RepositoryRetrievalApplicationService(repositories, config, bind_repository=config.repository)
+    exact = SearchIntent(expression=AnyOf((
+        AllOf((Term("alpha"), Term("beta"))),
+        AllOf((Anchor("qualified_symbol", "alternate.fallback"), Term("missing"))),
+    )), expansions=(QueryExpansion("gamma", "optional"),))
+    assert [hit.source for hit in service.search(SearchRequest(intent=exact)).results] == ["service.py"]
+    both = replace(exact, expression=AnyOf((Anchor("identifier", "sentinel"), Term("alpha gamma"))))
+    assert {hit.source for hit in service.search(SearchRequest(intent=both)).results} == {"service.py", "alternate.py"}
+    outside = replace(config, repository_paths=("service.py",))
+    scoped = RepositoryRetrievalApplicationService(repositories, outside, bind_repository=config.repository)
+    assert [hit.source for hit in scoped.search(SearchRequest(query="alpha")).results] == ["service.py"]
+    result = service.search(SearchRequest(intent=SearchIntent(exact_terms=('beta" OR content:*',))))
+    assert not result.results
+    assert len(service.search(SearchRequest(query="alpha")).results) == 2
+    with pytest.raises(KnowledgeSearchError) as error:
+        service.search(SearchRequest(intent=SearchIntent(expression=Term("*"))))
+    assert error.value.category == "unsupported_semantics"
+    with pytest.raises(KnowledgeSearchError) as error:
+        service.search(SearchRequest(intent=SearchIntent(expression=Anchor("path", "../outside"))))
+    assert error.value.category == "unauthorized_source"
+    for selection in (
+        {"dense": {"enabled": True}},
+        {"reranking": {"enabled": True, "scorer": {"id": "test", "version": "1"}, "window_size": 8}},
+    ):
+        unsupported = replace(config, retrieval=RetrievalConfig.from_mapping(selection))
+        with pytest.raises(KnowledgeSearchError) as error:
+            RepositoryRetrievalApplicationService(
+                repositories, unsupported, bind_repository=config.repository,
+            ).search(SearchRequest(query="alpha"))
+        assert error.value.category == "unsupported_capability"
+
+
+def test_storage_identity_path_and_compatibility(fixture, tmp_path: Path) -> None:
+    repo, _, config = fixture
+    store = _store(config)
+    driver = _context(config).driver
+    assert driver is not None
+    driver.run("rebuild")
+
+    with pytest.raises(RepositoryRegistryError) as denied:
+        RepositoryApplicationService(
+            cache_root=tmp_path / "registry", allowed_roots=(tmp_path / "unrelated",),
+        ).inspect(config.repository)
+    assert denied.value.category == "unsafe_source"
+
+    elsewhere = tmp_path / "same-name"
+    elsewhere.mkdir()
+    wrong_source = _store(replace(config, workspace=elsewhere))
+    with pytest.raises(KnowledgeSearchError) as error:
+        wrong_source.load_snapshot(config.repository)
+    assert error.value.category == "repository_binding_mismatch"
+
+    nested = repo / "data"
+    nested.mkdir(mode=0o700)
+    with pytest.raises(KnowledgeSearchError) as error:
+        _store(replace(config, backend_settings={"data_dir": str(nested)})).validate_schema()
+    assert error.value.category == "unsafe_storage_path"
+    linked = tmp_path / "data-link"
+    linked.symlink_to(store.directory, target_is_directory=True)
+    with pytest.raises(KnowledgeSearchError) as error:
+        _store(replace(config, backend_settings={"data_dir": str(linked)})).validate_schema()
+    assert error.value.category == "unsafe_storage_path"
+    redirected = tmp_path / "redirected"
+    store.path.rename(redirected)
+    store.path.symlink_to(redirected)
+    with pytest.raises(KnowledgeSearchError) as error:
+        store.load_snapshot(config.repository)
+    assert error.value.category == "unsafe_storage_path"
+    store.path.unlink()
+    redirected.rename(store.path)
+
+    with store.transaction() as db:
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            db.execute("DELETE FROM snapshot")
+        with pytest.raises(KnowledgeSearchError) as error:
+            store.snapshot(db, revision="incompatible")
+        assert error.value.category == "snapshot_revision_mismatch"
+
+    with sqlite3.connect(store.path) as db:
+        db.execute("UPDATE snapshot SET indexing_fingerprint = 'incompatible'")
+    with pytest.raises(KnowledgeSearchError) as error:
+        store.load_snapshot(config.repository)
+    assert error.value.category == "rebuild_required"
+    assert driver.run("status")["mode"] == "rebuild_required"
+    assert driver.run("rebuild")["mode"] == "rebuild"
+
+    with sqlite3.connect(store.path) as db:
+        db.execute("DELETE FROM lexical WHERE rowid = (SELECT min(rowid) FROM lexical)")
+    with pytest.raises(KnowledgeSearchError) as error:
+        store.load_snapshot(config.repository)
+    assert error.value.category == "index_stale"
+    driver.run("rebuild")
+    with sqlite3.connect(store.path) as db:
+        db.execute("DELETE FROM snapshot")
+    assert driver.run("status")["mode"] == "rebuild_required"
+
+    with sqlite3.connect(store.path) as db:
+        db.execute("PRAGMA user_version = 999")
+    with pytest.raises(KnowledgeSearchError) as error:
+        driver.run("rebuild")
+    assert error.value.category == "schema_mismatch"
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+
+def test_git_delta_matches_rebuild_and_reopens_in_another_process(fixture) -> None:
+    repo, _, config = fixture
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.name", "SQLite test")
+    _git(repo, "config", "user.email", "sqlite@example.test")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "Initial source")
+    first = _git(repo, "rev-parse", "HEAD")
+    driver = _context(config, revision=first, branch="main").driver
+    assert driver is not None
+    driver.run("rebuild")
+    (repo / "service.py").write_text("def sentinel():\n    return 'replacement'\n", encoding="utf-8")
+    (repo / "alternate.py").unlink()
+    (repo / "new.py").write_text("def fresh():\n    return 'fresh'\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "Update, remove and add")
+    second = _git(repo, "rev-parse", "HEAD")
+    with pytest.raises(KnowledgeSearchError) as error:
+        driver.run("rebuild")
+    assert error.value.category == "snapshot_revision_mismatch"
+    driver = _context(config, revision=second, branch="main").driver
+    assert driver is not None
+    synced = driver.run("sync")
+    assert synced["discovery"]["mode"] == "git-delta"
+    assert synced["execution"]["deleted"] >= 1
+    delta = synced["execution"]["snapshot"]
+    assert driver.run("sync")["mode"] == "noop"
+
+    program = """
+import sys
+from pathlib import Path
+from fetchcore.application.runtime_config import FetchCoreRuntimeConfig, service_from_runtime_config
+from fetchcore.application.service import SearchRequest
+config = FetchCoreRuntimeConfig(backend='sqlite', workspace=Path(sys.argv[1]), repository=sys.argv[2],
+                                backend_settings={'data_dir': sys.argv[3]})
+hit, = service_from_runtime_config(config).search(SearchRequest(query='replacement')).results
+print(hit.revision, hit.source)
+"""
+    reopened = subprocess.check_output([
+        sys.executable, "-c", program, str(repo), config.repository, str(_store(config).directory),
+    ], text=True)
+    assert reopened.strip() == f"{second} service.py"
+    rebuilt = driver.run("rebuild")["execution"]["snapshot"]
+    assert (delta["document_count"], delta["corpus_checksum"], delta["semantic_corpus_digest"]) == (
+        rebuilt["document_count"], rebuilt["corpus_checksum"], rebuilt["semantic_corpus_digest"],
+    )
+
+
+def test_reader_writer_isolation_and_unclean_exit(fixture) -> None:
+    repo, _, config = fixture
+    context = _context(config)
+    assert context.driver is not None
+    context.driver.run("rebuild")
+    store = _store(config)
+    first = store.load_snapshot(config.repository)
+    (repo / "service.py").write_text("def sentinel():\n    return 'updated'\n", encoding="utf-8")
+
+    with store.read_view() as reader:
+        assert reader.load_snapshot(config.repository) == first
+        with store.transaction(write=True) as writer:
+            writer.execute("DELETE FROM lexical")
+            assert reader.load_snapshot(config.repository) == first
+            with pytest.raises(KnowledgeSearchError) as error:
+                context.driver.run("sync")
+            assert error.value.category == "concurrent_write"
+            writer.rollback()
+        assert context.driver.run("sync")["mode"] == "incremental"
+        assert reader.load_snapshot(config.repository) == first
+    second = store.load_snapshot(config.repository)
+    assert second != first
+    with pytest.raises(KnowledgeSearchError) as error:
+        store.publish(context.runtime.indexer.index(repo), rebuild=True, expected_generation=first.generation)
+    assert error.value.category == "concurrent_write"
+
+    program = """
+import os, sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute('BEGIN IMMEDIATE')
+db.execute('DELETE FROM lexical')
+db.execute('DELETE FROM snapshot')
+os._exit(31)
+"""
+    result = subprocess.run([sys.executable, "-c", program, str(store.path)], check=False)
+    assert result.returncode == 31
+    assert store.load_snapshot(config.repository) == second
+    assert store.load_documents(config.repository)
+
+
+def test_fts5_probe() -> None:
+    probe_fts5()

@@ -19,6 +19,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Look up contracts and capabilities | [Contracts](reference/contracts.md) and [capabilities](reference/capabilities.md) |
 | Install and index a repository | [Getting started](guides/getting-started.md) and [self-hosted indexing](guides/self-hosted-indexing.md) |
 | Follow the Developer Local installation contract | [Developer Local guide](guides/developer-local.md) and [P0.0 audit](operations/p00-installation-contract-2026-10-19.md) |
+| Use an embedded SQLite index | [Developer Local with SQLite FTS5](guides/developer-local-sqlite.md) |
 | Review the Developer Local acceptance gate | [P0.1 acceptance](operations/p01-developer-local-acceptance-2026-10-19.md) |
 | Compare installed Local and Server onboarding | [Developer Local Experience acceptance](operations/developer-local-experience-2026-12-10.md) |
 | Share local services safely | [Shared development infrastructure](guides/shared-development-infrastructure.md) |
@@ -45,6 +46,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Explore benchmarks, acquisition tests and studies | [Experiment convention](benchmarks/protocol.md), [baseline v1 protocol](benchmarks/baseline-v1.md), [Markdown acceptance test](../tests/acceptance/acquisition/markdown/README.md), [Local-relations acceptance test](../tests/acceptance/acquisition/local-relations/README.md), [SearchIntent v2 experiment](benchmarks/search-intent-v2.md), and [repository-learning consumer study](../studies/repository-learning/STUDY.md) |
 | Review bounded structural lookup cost | [Structural lookup acquisition check](benchmarks/structural-lookup-2026-11-07.md) |
 | Reproduce automatic route and persistence maps | [Automatic Knowledge Mapping benchmark](benchmarks/automatic-knowledge-mapping.md) |
+| Review embedded SQLite qualification | [SQLite v1 evaluation](benchmarks/results/embedded-sqlite-v1.md) |
 | Inspect evidence recall, line yield and acquisition cost | [SolrCloud evidence-efficiency baseline](benchmarks/results/evidence-context-yield.md) |
 | Compare payload volume and retained evidence on fixed candidates | [Evidence payload efficiency](benchmarks/results/evidence-payload-efficiency.md) |
 | Verify incremental canonical indexing | [M1 OpenAPI baseline](benchmarks/incremental-canonical-m1.md) and [M2/M3 equivalence and resolver measurements](benchmarks/incremental-canonical-m2-m3.md) |
