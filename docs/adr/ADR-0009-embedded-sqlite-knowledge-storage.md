@@ -2,7 +2,10 @@
 
 ## Status
 
-Proposed for the opt-in Developer Local backend.
+Proposed for the opt-in Developer Local backend. Promotion is deferred
+pending the matched lexical Solr measurement. The
+[qualification report](../benchmarks/results/embedded-sqlite-v1.md) records
+the artifact search, runtime checks and controlled baseline.
 
 ## Context
 
@@ -37,8 +40,10 @@ application services.
 
 ## Consequences
 
-An FTS5-enabled Python runtime and a private local data directory are
-prerequisites. Each database serves one authorized repository identity, with
+Python must link to SQLite 3.35.0 or later with functional FTS5, BM25,
+WAL, `AS MATERIALIZED`, and `RETURNING`. The runtime probe exercises
+these operations in a disposable database. The configured data directory
+must be private and support WAL. Each database serves one authorized repository identity, with
 one current publication. Reader transactions can retain WAL pages while open.
 Back up the database with SQLite's backup API or after closing all clients and
 allowing SQLite to checkpoint. A schema incompatibility requires the operator

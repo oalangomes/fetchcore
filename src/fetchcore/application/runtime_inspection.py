@@ -47,11 +47,14 @@ class RuntimeCheck:
     name: str
     status: CheckStatus
     category: str | None = None
+    version: str | None = None
 
     def to_mapping(self) -> dict[str, str]:
         result = {"name": self.name, "status": self.status}
         if self.category is not None:
             result["category"] = self.category
+        if self.version is not None:
+            result["version"] = self.version
         return result
 
 
@@ -384,14 +387,15 @@ class RuntimeInspectionService:
         )
 
     def _probe_sqlite(self) -> tuple[RuntimeCheck, ...]:
-        from fetchcore.adapters.retrieval.sqlite.store import probe_fts5
+        from fetchcore.adapters.retrieval.sqlite.store import probe_sqlite_runtime, sqlite_runtime_version
         from fetchcore.application.indexing import build_index_context
 
+        version = sqlite_runtime_version()
         try:
-            probe_fts5()
+            probe_sqlite_runtime()
         except KnowledgeSearchError as exc:
             return (
-                RuntimeCheck("backend_connectivity", "failed", exc.category),
+                RuntimeCheck("backend_connectivity", "failed", exc.category, version=version),
                 RuntimeCheck("schema_compatibility", "not_checked"),
             )
         schema = RuntimeCheck("schema_compatibility", "not_checked")
@@ -410,7 +414,7 @@ class RuntimeInspectionService:
                 )
             else:
                 schema = RuntimeCheck("schema_compatibility", "ok")
-        return (RuntimeCheck("backend_connectivity", "ok"), schema)
+        return (RuntimeCheck("backend_connectivity", "ok", version=version), schema)
 
     def _probe_health(self, health: Callable[[], object]) -> tuple[RuntimeCheck, ...]:
         try:

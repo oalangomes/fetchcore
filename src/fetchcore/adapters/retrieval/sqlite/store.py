@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from copy import copy
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import stat
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
@@ -38,6 +39,8 @@ if TYPE_CHECKING:
 
 _SCHEMA_VERSION = 1
 _APPLICATION_ID = 0x46434B31
+_MINIMUM_SQLITE = (3, 35, 0)
+_LEXICAL_SCHEMA = "CREATE VIRTUAL TABLE lexical USING fts5(content, identifiers, structure, path)"
 _SCHEMA = (
     """CREATE TABLE snapshot (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -61,7 +64,7 @@ _SCHEMA = (
         PRIMARY KEY (kind, value, docid)
     ) WITHOUT ROWID""",
     "CREATE INDEX keys_by_document ON keys(docid)",
-    "CREATE VIRTUAL TABLE lexical USING fts5(content, identifiers, structure, path)",
+    _LEXICAL_SCHEMA,
 )
 _DB_OBJECTS = ("snapshot", "documents", "documents_by_path", "documents_by_source",
                "keys", "keys_by_document", "lexical")
@@ -73,26 +76,87 @@ def _error(message: str, category: str) -> KnowledgeSearchError:
     return KnowledgeSearchError(message, category=category)
 
 
+def sqlite_runtime_version() -> str | None:
+    """Report the library linked to Python's sqlite3 module."""
+    try:
+        import sqlite3
+    except ImportError:
+        return None
+    return sqlite3.sqlite_version
+
+
 @cache
-def probe_fts5() -> None:
-    """Verify the loaded SQLite library can create, write and query FTS5."""
+def probe_sqlite_runtime() -> None:
+    """Verify the linked library against the adapter's read and write operations."""
     try:
         import sqlite3
     except ImportError as exc:
         raise _error("The Python runtime does not provide SQLite", "fts5_unavailable") from exc
-    db = sqlite3.connect(":memory:")
+    version = sqlite3.sqlite_version
+    if sqlite3.sqlite_version_info < _MINIMUM_SQLITE:
+        raise _error(
+            f"SQLite {version} is incompatible; SQLite 3.35.0 or later is required",
+            "sqlite_runtime_incompatible",
+        )
+
+    step = "a temporary database"
     try:
-        db.execute("CREATE VIRTUAL TABLE probe USING fts5(content)")
-        db.execute("INSERT INTO probe VALUES (?)", ("fetchcoreprobe",))
-        found = db.execute(
-            "SELECT rowid FROM probe WHERE probe MATCH ?", ('"fetchcoreprobe"',),
-        ).fetchone()
-        if found != (1,):
-            raise _error("SQLite FTS5 returned an invalid probe result", "fts5_unavailable")
+        with TemporaryDirectory(prefix="fetchcore-sqlite-probe-") as directory:
+            path = Path(directory) / "probe.sqlite3"
+            with closing(sqlite3.connect(path, isolation_level=None)) as db:
+                step = "WAL"
+                if db.execute("PRAGMA journal_mode = WAL").fetchone() != ("wal",):
+                    raise sqlite3.OperationalError("journal mode did not become WAL")
+                db.execute("PRAGMA synchronous = FULL")
+                step = "transactional schema and foreign keys"
+                db.execute("PRAGMA foreign_keys = ON")
+                db.execute("PRAGMA trusted_schema = OFF")
+                db.execute("BEGIN IMMEDIATE")
+                for statement in _SCHEMA[:-1]:
+                    db.execute(statement)
+                db.execute(
+                    "INSERT INTO documents VALUES (1, 'probe', 'probe', 'probe', 'probe', 'probe')",
+                )
+                db.execute("INSERT INTO keys VALUES ('name', 'probe', 1)")
+                step = "FTS5 CREATE, INSERT, MATCH and BM25"
+                try:
+                    db.execute(_LEXICAL_SCHEMA)
+                    db.execute(
+                        "INSERT INTO lexical(rowid, content) VALUES (1, ?)", ("fetchcoreprobe",),
+                    )
+                    match = ('"fetchcoreprobe"',)
+                    if db.execute(
+                        "SELECT rowid, bm25(lexical) FROM lexical WHERE lexical MATCH ?", match,
+                    ).fetchone() is None:
+                        raise sqlite3.OperationalError("FTS5 returned no match")
+                except sqlite3.Error as exc:
+                    raise _error(f"SQLite {version} requires functional {step}", "fts5_unavailable") from exc
+                db.commit()
+
+                step = "read-only WAL access and MATERIALIZED BM25"
+                with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as reader:
+                    reader.execute("PRAGMA trusted_schema = OFF")
+                    reader.execute("BEGIN")
+                    found = reader.execute(
+                        "WITH ranked AS MATERIALIZED (SELECT rowid, bm25(lexical) AS score "
+                        "FROM lexical WHERE lexical MATCH ?) "
+                        "SELECT d.id FROM documents d JOIN ranked ON d.rowid = ranked.rowid "
+                        "ORDER BY ranked.score, d.id", match,
+                    ).fetchone()
+                    if found != ("probe",):
+                        raise sqlite3.OperationalError("ranked probe returned an invalid result")
+
+                step = "DELETE RETURNING and foreign-key cascade"
+                db.execute("BEGIN IMMEDIATE")
+                deleted = db.execute("DELETE FROM documents WHERE id = 'probe' RETURNING rowid").fetchone()
+                if deleted != (1,) or db.execute("SELECT 1 FROM keys").fetchone() is not None:
+                    raise sqlite3.OperationalError("delete or foreign-key cascade produced an invalid result")
+                db.execute("DELETE FROM lexical WHERE rowid = ?", deleted)
+                db.commit()
     except sqlite3.Error as exc:
-        raise _error("The Python SQLite library requires functional FTS5", "fts5_unavailable") from exc
-    finally:
-        db.close()
+        raise _error(f"SQLite {version} could not complete the {step} probe", "sqlite_runtime_incompatible") from exc
+    except OSError as exc:
+        raise _error("SQLite runtime probe requires a writable temporary directory", "backend_unavailable") from exc
 
 
 def data_directory(settings: Mapping[str, object]) -> Path:
@@ -217,7 +281,7 @@ class SQLiteIndexStore:
                 raise _error("SQLite read view does not allow publication", "unsupported_capability")
             yield self._read_connection
             return
-        probe_fts5()
+        probe_sqlite_runtime()
         import sqlite3
 
         self._check_path()
@@ -240,10 +304,13 @@ class SQLiteIndexStore:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys = ON")
             db.execute("PRAGMA trusted_schema = OFF")
-            if create and db.execute("PRAGMA application_id").fetchone()[0] == 0 and db.execute(
-                "SELECT 1 FROM sqlite_schema LIMIT 1",
-            ).fetchone() is None:
-                db.execute("PRAGMA journal_mode = WAL")
+            if (
+                create
+                and db.execute("PRAGMA application_id").fetchone()[0] == 0
+                and db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone() is None
+                and db.execute("PRAGMA journal_mode = WAL").fetchone()[0] != "wal"
+            ):
+                raise _error("SQLite data_dir must support WAL journal mode", "backend_unavailable")
             if write:
                 db.execute("PRAGMA synchronous = FULL")
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")

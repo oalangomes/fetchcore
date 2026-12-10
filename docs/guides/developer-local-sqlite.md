@@ -33,9 +33,22 @@ fetchcore doctor --json
 fetchcore repo --allowed-root "$repo_root" add "$repo_root" --json
 ```
 
-The doctor checks FTS5 with an in-memory create, insert and match. For a
-long-lived setup, choose a permanent data directory and use the same registry
-and config in every client. Use local storage owned by the FetchCore process
+SQLite requires the library linked to Python's `sqlite3` module to be at
+least **3.35.0**, which introduced `RETURNING` and `AS MATERIALIZED`.
+The doctor JSON reports the effective library version in the SQLite
+`backend_connectivity` check. You can also check it with
+`python -c "import sqlite3; print(sqlite3.sqlite_version)"` using the same
+Python that runs FetchCore.
+
+The adapter probes FTS5 creation, insertion, matching and BM25, transactional
+WAL, read-only access, materialized ranking, and delta deletion with foreign-key
+cascades in a disposable database. An unavailable FTS5 module reports
+`fts5_unavailable`. An older or incompatible library reports
+`sqlite_runtime_incompatible`. The probe requires a writable system temporary
+directory. The configured data directory must also support WAL.
+
+For a long-lived setup, choose a permanent data directory and use the same
+registry and config in every client. Use local storage owned by the FetchCore process
 account. On POSIX provision the directory with mode `0700`. On Windows use
 a private directory with an ACL for that account. Use a real directory
 outside the corpus with no symlink or junction components.
