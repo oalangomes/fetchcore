@@ -2,10 +2,9 @@
 
 ## Status
 
-Proposed for the opt-in Developer Local backend. Promotion is deferred
-pending the matched lexical Solr measurement. The
-[qualification report](../benchmarks/results/embedded-sqlite-v1.md) records
-the artifact search, runtime checks and controlled baseline.
+Approved by the qualification gate for the opt-in Developer Local backend.
+The [qualification report](../benchmarks/results/embedded-sqlite-v1.md)
+records the artifact search, runtime checks and paired baseline.
 
 ## Context
 

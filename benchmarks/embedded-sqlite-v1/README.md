@@ -2,9 +2,10 @@
 
 The hypothesis is that a persistent projection can improve lexical acquisition
 over the workspace scanner and provide exact structural lookup. The intended
-control is the existing Solr lexical backend. The first run covers SQLite
-and the scanner. Solr is recorded as unmeasured in the
-[raw results](results.json.gz). See the [qualification report](../../docs/benchmarks/results/embedded-sqlite-v1.md).
+control is the existing Solr lexical backend. The primary
+[paired run](paired-results.json.gz) covers all three arms on one GitHub
+Actions runner. The initial [Cloud run](results.json.gz) covers SQLite and
+the scanner. See the [qualification report](../../docs/benchmarks/results/embedded-sqlite-v1.md).
 
 ## Frozen inputs
 
@@ -51,8 +52,16 @@ Linux peak RSS for the cell, including indexing and sync. Index bytes exclude
 the checkout and registry. The separately recorded installed smoke includes
 fresh CLI and MCP process paths.
 
-The compressed results include ranked spans and their verified source
-checksums. The gzip SHA-256 is
+The paired bundle includes the ranked spans, verified source checksums,
+Solr image digest, container memory peak and individual capture hashes.
+It came from the [successful run](https://github.com/oalangomes/fetchcore/actions/runs/48672346416)
+on the [isolated benchmark workflow](https://github.com/oalangomes/fetchcore/blob/8d66d963424f167271856434f151d0a0732c6869/.github/workflows/sqlite-v1-paired-qualification.yml).
+The paired gzip SHA-256 is
+`13894d940279524731309709c5af613a02ebd1ae00e0a9cc8546f15d41562c06`.
+Its uncompressed JSON SHA-256 is
+`92cf77b443e81db5da8ba27c71069b76944a83f847e967517b0487be0d9011ba`.
+
+The initial Cloud gzip SHA-256 is
 `cc1c78adf335a6135de157ae1a6da6493976953aa1a8816bdd69497cc82e5893`.
 The uncompressed JSON SHA-256 is
 `197ce3d6b6c89bb39678a7a12c1655401253c6b251ff7352fe5cac4a2444da7e`.
