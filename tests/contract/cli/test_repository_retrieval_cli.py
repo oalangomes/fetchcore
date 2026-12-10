@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from mcp.server.mcpserver.exceptions import ToolError
 
 from fetchcore import cli
 from fetchcore.application import (
@@ -34,6 +35,8 @@ from fetchcore.retrieval.contracts import (
 )
 from fetchcore.repository.registry import RepositoryRegistryError
 from fetchcore.mcp_server import create_mcp_server
+from fetchcore.retrieval.evidence import EvidenceObservation
+from fetchcore.serving.search_response import decode_search_response_f1, serialize_search_response
 
 
 class FixtureBackend:
@@ -252,6 +255,88 @@ def test_cli_composition_and_mcp_share_search_and_source_application_semantics(
             SourceReadRequest(source_ref, revision="different-revision")
         )
     assert caught.value.category == "source_revision_mismatch"
+
+
+def test_f1_search_representation_is_opt_in_across_sdk_cli_and_mcp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    application, backend, _ = _application(tmp_path)
+    _use_application(monkeypatch, application)
+    repository = "acme/fetchcore"
+    request = SearchRequest(query="needle", repository=repository)
+    original = application.search(request)
+    observation = EvidenceObservation(
+        "identifier", "symbol", "ação", f"repository://{repository}/src/other.py",
+        revision="source-revision", checksum="source-checksum", line_start=1, line_end=2,
+    )
+    exception = replace(observation, checksum=None, revision="another-revision")
+    response = replace(
+        original,
+        status="partial",
+        metadata={"coverage": "partial", "truncated": True, "ambiguities": ["needle"]},
+        results=(replace(original.results[0], observations=(observation, exception, observation)),),
+    )
+    monkeypatch.setattr(backend, "search", lambda *_args: response)
+    sdk = application.search(request).to_mapping()
+    assert serialize_search_response(sdk) == sdk
+    f1 = serialize_search_response(sdk, response_format="f1")
+    assert decode_search_response_f1(f1) == sdk
+    assert sdk == response.to_mapping()
+
+    fields, shared, entries = f1["payload"]["results"][0]
+    assert fields["source_ref"] != shared["source_ref"]
+    assert shared["revision"] == "source-revision"
+    assert shared["checksum"] == "source-checksum"
+    assert entries[0] == entries[2]
+    assert entries[1] == [entries[0], {"revision": "another-revision"}, ["checksum"]]
+
+    server = create_mcp_server(application)
+    search_tool = next(tool for tool in asyncio.run(server.list_tools()) if tool.name == "search")
+    assert "response_format" not in search_tool.input_schema.get("required", [])
+    format_schema = search_tool.input_schema["properties"]["response_format"]
+    assert format_schema["default"] == "full"
+    assert format_schema["enum"] == ["full", "f1"]
+    assert search_tool.output_schema["type"] == "object"
+
+    args = {"query": "needle", "repository": repository}
+    for options, expected in (({}, sdk), ({"response_format": "full"}, sdk),
+                              ({"response_format": "f1"}, f1)):
+        result = asyncio.run(server.call_tool("search", {**args, **options}))
+        assert not result.is_error
+        assert result.structured_content == expected
+        [fallback] = result.content
+        assert json.loads(fallback.text) == expected
+    with pytest.raises(ToolError, match="response_format"):
+        asyncio.run(server.call_tool("search", {**args, "response_format": "f2"}))
+
+    runner = CliRunner()
+    cli_args = ["search", "needle", "--repo", repository]
+    default_json = runner.invoke(cli.main, [*cli_args, "--json"])
+    explicit_full = runner.invoke(cli.main, [*cli_args, "--json", "--response-format", "full"])
+    normalized = runner.invoke(cli.main, [*cli_args, "--response-format", "f1"])
+    assert default_json.exit_code == explicit_full.exit_code == normalized.exit_code == 0
+    assert default_json.output == explicit_full.output
+    legacy = json.loads(default_json.output)
+    selected = json.loads(normalized.output)
+    assert legacy["result"] == {"repository": repository, **sdk}
+    assert selected == {
+        **legacy, "result": {**f1, "payload": {"repository": repository, **f1["payload"]}},
+    }
+    assert decode_search_response_f1(selected["result"]) == legacy["result"]
+    assert runner.invoke(cli.main, [*cli_args, "--response-format", "f2"]).exit_code == 2
+
+    def fail(_request: SearchRequest) -> KnowledgeSearchResponse:
+        raise KnowledgeSearchError("fixture", category="snapshot_revision_mismatch")
+
+    monkeypatch.setattr(application, "search", fail)
+    error = runner.invoke(cli.main, [*cli_args, "--response-format", "f1"])
+    assert error.exit_code == 1
+    assert json.loads(error.output) == {
+        "operation": "search", "status": "failed",
+        "error": {"category": "snapshot_revision_mismatch"},
+    }
+    with pytest.raises(ToolError, match="FetchCore retrieval failed: snapshot_revision_mismatch"):
+        asyncio.run(server.call_tool("search", {**args, "response_format": "f1"}))
 
 
 def test_cli_search_source_json_and_human_outputs_share_application_facts(

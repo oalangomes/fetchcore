@@ -16,7 +16,7 @@ test -L "$skill" && readlink -f "$skill"
 )
 ```
 
-Expect policy version **1.1.0** and manifest fingerprint `sha256:92d7157234718c8f56b1fabb2e20f2e31d0738f70e8fec5916aeeda53a839887`. To use the skill in another project, set `canonical` to the absolute path of the complete canonical directory and run this from that project's root.
+Expect policy version **1.2.0** and manifest fingerprint `sha256:8c274460147235ba7e46ce216e813cce2fd4462051eeb43be2433eab90c60f3c`. To use the skill in another project, set `canonical` to the absolute path of the complete canonical directory and run this from that project's root.
 
 ```bash
 skill=.agents/skills/fetchcore-retrieval
