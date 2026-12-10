@@ -10,6 +10,10 @@ from fastapi.testclient import TestClient
 import pytest
 
 from fetchcore.application import RepositoryBinding, RetrievalApplicationService
+from fetchcore.retrieval.contracts import KnowledgeSearchResponse, SearchResult
+from fetchcore.retrieval.evidence import EvidenceObservation
+from fetchcore.serving.mcp import create_mcp_server
+from fetchcore.serving.search_response import decode_search_response_f1, serialize_search_response
 from tools.explorer.api.app import (
     ExplorerContext, ExplorerTarget, _explorer_runtime_config, _operator_targets, create_app,
 )
@@ -76,6 +80,43 @@ def _client(tmp_path: Path) -> TestClient:
             )
         )
     )
+
+
+def test_search_response_format_agrees_across_http_and_both_mcp_servers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = "example/catalog"
+    source_ref = f"repository://{repo}/catalog.py"
+    binding = RepositoryBinding(repo, tmp_path, "local-semantic")
+    service = RetrievalApplicationService({repo: binding})
+    response = KnowledgeSearchResponse(
+        "local-semantic", "partial",
+        results=(SearchResult(
+            "catalog", "catalog.py", source_ref, "code", "catalog", 1.0,
+            observations=(EvidenceObservation("identifier", "symbol", "catalog", source_ref),),
+        ),),
+        metadata={"coverage": "partial", "truncated": True, "ambiguities": ["catalog"]},
+    )
+    monkeypatch.setattr(service, "search", lambda _request: response)
+    context = ExplorerContext(service, repo, "local-semantic", None, {"lexical": True}, None)
+    monkeypatch.setattr(mcp_http, "_runtime", lambda: context)
+    client = TestClient(create_app(context))
+    servers = (create_mcp_server(service), mcp_http.create_lab_mcp_server())
+    payload = {"intent": {"schema_version": 2, "canonical_query": "catalog"}}
+    sdk = response.to_mapping()
+    f1 = serialize_search_response(sdk, response_format="f1")
+    for options, expected in (({}, sdk), ({"response_format": "full"}, sdk),
+                              ({"response_format": "f1"}, f1)):
+        result = client.post("/api/search", json={**payload, **options})
+        assert result.status_code == 200, result.text
+        assert result.json() == expected
+        for server in servers:
+            mcp_result = asyncio.run(server.call_tool("search", {**payload, **options}))
+            assert not mcp_result.is_error
+            assert mcp_result.structured_content == result.json()
+    assert decode_search_response_f1(f1) == sdk
+    invalid = client.post("/api/search", json={**payload, "response_format": "f1-v2"})
+    assert invalid.status_code == 422
 
 
 def test_real_search_preserves_native_contract_and_source_read(tmp_path: Path) -> None:
@@ -301,6 +342,7 @@ def test_authorized_target_selection_binds_collection_and_repository(tmp_path: P
     forbidden = client.post("/api/search", json={
         "target_id": "other-repo", "repository": "alpha/repo",
         "intent": {"schema_version": 2, "canonical_query": "alpha_evidence"},
+        "response_format": "f1",
     })
     assert forbidden.status_code == 403
     assert forbidden.json()["error"]["category"] == "unauthorized_repository"

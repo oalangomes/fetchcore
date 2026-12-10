@@ -13,6 +13,7 @@
 | `SearchResult` | `fetchcore.retrieval.contracts` | Hit identity, content, score, source trace, capabilities, observations, relationships, query matches. |
 | `SearchRelationship` | `fetchcore.retrieval.contracts` | Normalized type, target, confidence, and discovery source for a hit. |
 | `KnowledgeSearchResponse` | `fetchcore.retrieval.contracts` | Backend, status, results, metadata, duration and optional telemetry. |
+| `serialize_search_response`, `decode_search_response_f1` | `fetchcore.serving.search_response` | Opt-in F1 v1 serialization and restoration of the complete search mapping. See [search representation](cli-mcp.md#select-the-f1-search-representation). |
 | `KnowledgeSearchBackend` | `fetchcore.retrieval.contracts` | Port with `backend_id`, `retrieval_capabilities`, and `search(intent, scope, requirements)`. |
 | `ExactLookupBackend` | `fetchcore.retrieval.contracts` | Optional bounded exact-acquisition port negotiated through `targeted_lookup`; see [targeted retrieval](../concepts/targeted-retrieval.md). |
 | `EvidenceObservation` | `fetchcore.retrieval.evidence` | Validated source-derived category/subtype/value and source trace. |

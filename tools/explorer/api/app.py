@@ -33,6 +33,7 @@ from fetchcore.application import (
 from fetchcore.application.runtime_inspection import RuntimeInspectionService
 from fetchcore.retrieval import RetrievalConfig
 from fetchcore.retrieval.contracts import KnowledgeSearchError, SearchIntent
+from fetchcore.serving.search_response import SearchResponseFormat, serialize_search_response
 
 
 @dataclass(frozen=True)
@@ -191,6 +192,7 @@ class SearchPayload(BaseModel):
     mode: Literal["discovery", "targeted", "repository_source"] = "discovery"
     knowledge_types: list[str] = Field(default_factory=list, max_length=30)
     intent: dict[str, Any]
+    response_format: SearchResponseFormat = "full"
 
 
 class SourcePayload(BaseModel):
@@ -358,7 +360,9 @@ def create_app(context: ExplorerContext | None = None) -> FastAPI:
                     intent=intent,
                 )
             )
-            return response.to_mapping()
+            return serialize_search_response(
+                response.to_mapping(), response_format=payload.response_format,
+            )
         except KnowledgeSearchError as exc:
             raise _error(exc) from exc
         except ValueError as exc:

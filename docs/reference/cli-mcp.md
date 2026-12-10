@@ -111,6 +111,83 @@ carry a distinct slice checksum. The
 [evidence payload study](../benchmarks/results/evidence-payload-efficiency.md)
 measures the cost of both forms and of bounded follow-up reads.
 
+### Select the F1 search representation
+
+Search returns the complete mapping by default. Select F1 v1 explicitly
+when a consumer can read candidate-local observation provenance.
+
+- **CLI.** Run `fetchcore search "runtime configuration" --repo owner/repo
+  --response-format f1`. This emits JSON with the F1 envelope at `result`.
+  Use `--json` for the complete JSON mapping or omit both options for the
+  human-readable output.
+- **HTTP.** Send `"response_format": "f1"` alongside the normal intent in
+  the Search Lab `POST /api/search` request body.
+- **MCP.** Select F1 when the `search` tool advertises `response_format`.
+  A structured client can read the F1 object from `structuredContent`.
+  The text block carries equivalent JSON for clients that use text.
+
+```json
+{"name":"search","arguments":{"query":"runtime configuration","repository":"owner/repo","limit":3,"response_format":"f1"}}
+```
+
+F1 v1 is identified by `"format": "F1"`, `"version": 1` and
+`"search": true`. The complete response fields are in `payload`.
+In `payload.results`, an ordinary object is already in complete form.
+A normalized candidate is `[fields, shared_provenance, observations]`.
+Read the candidate identity, relations and query matches directly from
+`fields`. The observation list keeps its original order and multiplicity.
+
+This excerpt shows one normalized candidate:
+
+```json
+[
+  {"id":"hit-1","source_ref":"repository://owner/repo/src/config.py"},
+  {"source_ref":"repository://owner/repo/src/settings.py","revision":"r1","checksum":"sha256:abc","line_start":12},
+  [
+    {"category":"identifier","subtype":"symbol","value":"Config"},
+    [{"category":"identifier","subtype":"symbol","value":"load_config"},{"line_start":19},["checksum"]]
+  ]
+]
+```
+
+A plain observation object inherits the shared provenance beside it.
+For an exception `[body, overrides, drops]`, remove the keys in `drops`
+from the shared provenance, then apply `overrides`. In the excerpt,
+`Config` is on line 12 and inherits the checksum. `load_config` is on
+line 19 with an absent checksum. An override of `null` represents an
+explicit null. The shared fields come from the candidate's observations,
+so their source, revision or coordinates may differ from the candidate's.
+The provenance fields eligible for sharing are `source_ref`, `slice_ref`,
+`revision`, `checksum`, `line_start`, `line_end` and `provenance`.
+Read any observation directly with the adjacent shared object and its own
+exception, if present.
+
+In Python, choose the representation at serialization time:
+
+```python
+from fetchcore.serving.search_response import (
+    decode_search_response_f1,
+    serialize_search_response,
+)
+
+complete = service.search(request).to_mapping()
+f1 = serialize_search_response(complete, response_format="f1")
+assert decode_search_response_f1(f1) == complete
+```
+
+The decoder raises `ValueError` for unsupported versions, malformed rows
+and invalid or conflicting exceptions. Existing search errors keep their
+transport-specific error shape. Coverage, truncation and ambiguity in a
+response stay visible in its payload.
+
+Across the ranked captures, the study's aggregate compact UTF-8 JSON
+fell from 2,933,265 to 767,179 bytes (73.8%) and from 2,933,263 to
+767,177 characters (73.8% rounded). After gzip level 6 the corresponding
+body sizes fell from 136,878 to 98,739 bytes (27.9%). These are separate
+measures of JSON bytes, decoded character counts and gzip body bytes.
+Actual model token use remains unmeasured and depends on what the client
+renders. [Offline study](https://github.com/oalangomes/fetchcore/blob/b5d2a0efccbdf004c0c863aca3d2389e41eb7ee9/docs/benchmarks/results/lossless-evidence-normalization.md)
+
 ### Open a search result in Bash or a POSIX shell
 
 Run `fetchcore search`, choose a result, and paste its `Open source` command

@@ -7,6 +7,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from fetchcore.application import SearchRequest, SourceReadRequest
 from fetchcore.retrieval.contracts import KnowledgeSearchError, SearchIntent
+from fetchcore.serving.search_response import SearchResponseFormat, serialize_search_response
 from tools.explorer.api.app import _available_targets, _runtime, _selected_target
 
 
@@ -33,13 +34,15 @@ def create_lab_mcp_server() -> MCPServer:
         knowledge_types: list[str] | None = None,
         intent: dict[str, object] | None = None,
         target_id: str | None = None,
+        response_format: SearchResponseFormat = "full",
     ) -> dict[str, object]:
         target = selected(target_id)
-        return target.service.search(SearchRequest(
+        response = target.service.search(SearchRequest(
             query=query, repository=repository or target.repository, limit=limit,
             knowledge_types=tuple(knowledge_types or ()),
             intent=SearchIntent.from_mapping(intent) if intent is not None else None,
-        )).to_mapping()
+        ))
+        return serialize_search_response(response.to_mapping(), response_format=response_format)
 
     @server.tool(name="get_source")
     def get_source(
