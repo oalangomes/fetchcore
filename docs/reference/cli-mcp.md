@@ -95,6 +95,22 @@ checksums may refer to individual slices. This read-path correction preserves
 the stored references and their identities. Existing compatible snapshots can
 serve them without reindexing.
 
+### Consume MCP results
+
+When a successful tool result provides both `structuredContent` and a text
+block containing the same JSON, render one representation. Prefer the
+structured object when the client exposes it and use the text result for
+text-only clients. Preserve status, truncation, coverage, provenance, and
+the scope of observations when rendering. An error or a result with no
+structured object uses the information the tool actually returned.
+
+For deeper access to a selected hit, use `get_source` with its repository,
+revision, source reference and bounded coordinates. When supplied, the
+source request checksum is the whole-file checksum. A search hit can
+carry a distinct slice checksum. The
+[evidence payload study](../benchmarks/results/evidence-payload-efficiency.md)
+measures the cost of both forms and of bounded follow-up reads.
+
 ### Open a search result in Bash or a POSIX shell
 
 Run `fetchcore search`, choose a result, and paste its `Open source` command

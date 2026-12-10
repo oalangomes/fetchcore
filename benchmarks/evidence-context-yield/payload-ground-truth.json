@@ -1,0 +1,48 @@
+{
+  "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+  "review": "Source-reviewed supplemental rubric. Rank, acquisition arm, scores and selection rules do not define relevance. Match an observation only on the reviewed source and span. A listed call target is an observed relation in search. Resolution is scored separately by the inherited structural rubric.",
+  "cases": {
+    "exact-retrieval-package": {
+      "observations": [
+        {"path": "src/fetchcore/retrieval/__init__.py", "line": 6, "anchor": "from .config import", "category": "path", "subtype": "filename", "value": "__init__.py", "reason": "Distinguishes the package entry point."}
+      ]
+    },
+    "parse-source-ref": {
+      "observations": [
+        {"path": "src/fetchcore/retrieval/source_ref.py", "line": 97, "anchor": "def parse_source_ref(", "category": "identifier", "subtype": "symbol", "value": "parse_source_ref", "reason": "Identifies the parser declaration."},
+        {"path": "src/fetchcore/retrieval/source_ref.py", "line": 101, "anchor": "_LINE_FRAGMENT.fullmatch", "category": "identifier", "subtype": "content_identifier", "value": "_line_fragment", "reason": "Identifies the line fragment grammar used for validation."},
+        {"path": "src/fetchcore/retrieval/source_ref.py", "line": 127, "anchor": "unquote(raw_path", "category": "reference", "subtype": "relation_target", "value": "unquote", "reason": "Identifies the strict decode operation."}
+      ],
+      "relationships": [
+        {"path": "src/fetchcore/retrieval/source_ref.py", "line": 101, "anchor": "_LINE_FRAGMENT.fullmatch", "type": "calls", "target": "_line_fragment.fullmatch"},
+        {"path": "src/fetchcore/retrieval/source_ref.py", "line": 127, "anchor": "unquote(raw_path", "type": "calls", "target": "unquote"}
+      ]
+    },
+    "evidence-only-integrity": {
+      "observations": [
+        {"path": "docs/architecture/semantic-corpus-integrity.md", "line": 12, "anchor": "checksum", "category": "identifier", "subtype": "content_identifier", "value": "checksum", "reason": "Identifies the original integrity signal whose limitation is explained here."},
+        {"path": "docs/architecture/semantic-corpus-integrity.md", "line": 53, "anchor": "SemanticEvidenceEnvelope", "category": "identifier", "subtype": "content_identifier", "value": "semanticevidenceenvelope", "reason": "Identifies the typed facts included in the newer digest."}
+      ]
+    },
+    "digest-implementation": {
+      "observations": [
+        {"path": "docs/architecture/semantic-corpus-integrity.md", "line": 47, "anchor": "v1:sha256", "category": "identifier", "subtype": "content_identifier", "value": "sha256", "reason": "Identifies the digest format declared for persisted output."},
+        {"path": "src/fetchcore/knowledge/semantic_digest.py", "line": 51, "anchor": "def semantic_corpus_digest_v1(", "category": "identifier", "subtype": "symbol", "value": "semantic_corpus_digest_v1", "reason": "Identifies the implementation entry point."}
+      ],
+      "relationships": [
+        {"path": "src/fetchcore/knowledge/semantic_digest.py", "line": 53, "anchor": "hashlib.sha256(", "type": "calls", "target": "hashlib.sha256"},
+        {"path": "src/fetchcore/knowledge/semantic_digest.py", "line": 60, "anchor": "digest.update(", "type": "calls", "target": "digest.update"}
+      ]
+    },
+    "source-read-mapping": {
+      "observations": [
+        {"path": "src/fetchcore/application/repository_serving.py", "line": 119, "anchor": "def get_source(", "category": "identifier", "subtype": "symbol", "value": "get_source", "reason": "Identifies the serving entry point for the requested source path."},
+        {"path": "src/fetchcore/application/service.py", "line": 736, "anchor": "def get_source(", "category": "identifier", "subtype": "symbol", "value": "get_source", "reason": "Identifies the application source validation entry point."}
+      ],
+      "relationships": [
+        {"path": "src/fetchcore/application/repository_serving.py", "line": 120, "anchor": "_resolve_source_repository(", "type": "calls", "target": "self._resolve_source_repository"},
+        {"path": "src/fetchcore/application/service.py", "line": 748, "anchor": "parse_source_ref(", "type": "calls", "target": "parse_source_ref"}
+      ]
+    }
+  }
+}

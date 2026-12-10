@@ -1,0 +1,73 @@
+{
+  "cells": {
+    "green-gis/find_symbol": {
+      "all_equal_after_decoding": true,
+      "both_context_bytes": 5523,
+      "both_context_chars": 5523,
+      "calls": 15,
+      "one_context_bytes": 2372,
+      "one_context_chars": 2372
+    },
+    "green-gis/get_source": {
+      "all_equal_after_decoding": true,
+      "both_context_bytes": 1491,
+      "both_context_chars": 1491,
+      "calls": 25,
+      "one_context_bytes": 727,
+      "one_context_chars": 727
+    },
+    "green-gis/navigate_graph": {
+      "all_equal_after_decoding": true,
+      "both_context_bytes": 13409.0,
+      "both_context_chars": 13409.0,
+      "calls": 10,
+      "one_context_bytes": 6152.0,
+      "one_context_chars": 6152.0
+    },
+    "green-gis/search": {
+      "all_equal_after_decoding": true,
+      "both_context_bytes": 126943.0,
+      "both_context_chars": 126943.0,
+      "calls": 14,
+      "one_context_bytes": 54838.0,
+      "one_context_chars": 54838.0
+    },
+    "open-webui/find_symbol": {
+      "all_equal_after_decoding": true,
+      "both_context_bytes": 2675.5,
+      "both_context_chars": 2675.5,
+      "calls": 18,
+      "one_context_bytes": 1099.0,
+      "one_context_chars": 1099.0
+    },
+    "open-webui/get_source": {
+      "all_equal_after_decoding": true,
+      "both_context_bytes": 4043,
+      "both_context_chars": 4043,
+      "calls": 53,
+      "one_context_bytes": 2003,
+      "one_context_chars": 2003
+    },
+    "open-webui/navigate_graph": {
+      "all_equal_after_decoding": true,
+      "both_context_bytes": 28634,
+      "both_context_chars": 28634,
+      "calls": 9,
+      "one_context_bytes": 12202,
+      "one_context_chars": 12202
+    },
+    "open-webui/search": {
+      "all_equal_after_decoding": true,
+      "both_context_bytes": 801263,
+      "both_context_chars": 801263,
+      "calls": 23,
+      "one_context_bytes": 350016,
+      "one_context_chars": 350016
+    }
+  },
+  "manifest_files": 293,
+  "manifest_sha256": "383b0eda56f11690730fd11f5562b4448077b3921f2fd7496c85d733d1bf5c53",
+  "sessions": 40,
+  "sessions_with_both_rendered": 25,
+  "unavailable_or_error": 28
+}
