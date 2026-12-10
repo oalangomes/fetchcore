@@ -105,3 +105,42 @@ with `sha256sum -c artifacts/SHA256SUMS`.
 - [SolrCloud v31 capture](artifacts/solrcloud-v31.json.gz)
 - [Frozen targeted and fusion replay](artifacts/frozen-replay.json)
 - [Digest chronology](artifacts/digest-history.json.gz)
+
+## Payload efficiency replay
+
+[Issue #280's report](../../docs/benchmarks/results/evidence-payload-efficiency.md)
+adds a paired replay on the full response mappings from the same #76 operating
+point. The SDK capture also records real bound source reads with the
+whole-file checksum, revision and exact coordinates for cost attribution.
+The source reader verifies the checksum and returns the actually served
+bounds. The offline replay compares those bounds and content with the
+original projection.
+
+`artifacts/SHA256SUMS` continues to identify the original capture and replay.
+Verify this study's files from this directory with
+`sha256sum -c artifacts/PAYLOAD-SHA256SUMS`. Use the repository Python
+environment with the MCP 2.3.0 optional dependency. From the repository root:
+
+```bash
+benchmark=benchmarks/evidence-context-yield
+python "$benchmark/payload_efficiency.py" \
+  "$benchmark/artifacts/solrcloud-v31-full-response.json.xz" > /tmp/payload-efficiency.json
+```
+
+Encoding timings vary between runs. All other reported fields can be compared
+after removing `.cells[].replay_serialization` from both outputs. The volume
+metrics use full mappings. The replay will reject a drifted revision, profile,
+producer, order, identity, or mismatched duplicate representation.
+
+For a new capture at the still-active #76 operating point, run
+`capture_payloads.py` with the same arguments and process restrictions as
+`capture.py`. Verify the operating point and compare against the frozen
+baseline before using the results. Compress the JSON with `xz -c`. Portable
+baseline files keep source-free evidence and should continue to be used for
+#76 replays.
+
+The K3 replay needs the original verified evidence directory from
+[#267](../../docs/benchmarks/automatic-knowledge-mapping.md).
+Run `python "$benchmark/k3_payload_replay.py" "$K3_EVIDENCE"` and compare with
+`artifacts/k3-payload-replay.json`. The checked-in result contains counts and
+size statistics. K3's agent traces are kept with their original bundle.
