@@ -251,10 +251,16 @@ samples and total counts. Sensitive path names are redacted. A same-revision
 dirty worktree remains stale because path-pattern exclusion alone cannot prove
 that policy and other indexing inputs were unaffected.
 
+For one registered local workspace, use the same operator config and allowed
+roots as registered CLI search. This observes the current workspace revision
+from the registry-backed binding:
+
 ```bash
-FETCHCORE_BACKEND=solr FETCHCORE_REPOSITORY=oalangomes/fetchcore \\
-  FETCHCORE_WORKSPACE=. fetchcore readiness --json
+fetchcore readiness --repo oalangomes/fetchcore --config /absolute/private/runtime.yaml --json
 ```
+
+The explicit-runtime form `fetchcore readiness --json` uses the repository,
+workspace and revision supplied by the operator configuration.
 
 The exit code is 0 **only when all required conditions are proven ready**.
 Otherwise the JSON result remains inspectable and exit code is 1; configuration
