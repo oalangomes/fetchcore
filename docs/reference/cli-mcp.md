@@ -3,6 +3,7 @@
 | Entry point | Current operation |
 | --- | --- |
 | `fetchcore doctor` | Read-only operational checks for the resolved runtime. |
+| `fetchcore readiness --repo <repo>` | Inspect retrieval readiness for one registered local workspace. |
 | `fetchcore capabilities` | Show typed retrieval, intent-translation, and indexing capabilities. |
 | `fetchcore config show` | Show resolved operator runtime configuration and known source layers. |
 | `fetchcore repo add <source>` | Materialize and persist a canonical repository registration; repeated add does not refresh. |
@@ -25,7 +26,7 @@
 | `fetchcore index status` | Report snapshot compatibility and repository freshness. |
 | `fetchcore index dry-run` | Preview indexing changes without persistent writes. |
 | `fetchcore index sync` | Synchronize repository knowledge to Solr. |
-| `fetchcore-mcp` | Start the MCP stdio server. |
+| `fetchcore-mcp [--repo <repo>]` | Start the MCP stdio server with an explicit runtime or registered workspace binding. |
 | MCP `search` | Bounded repository-scoped `KnowledgeSearchResponse`. |
 | MCP `get_source` | Bounded authorized source read. |
 | MCP `find_symbol` | Exact canonical symbol lookup with extraction coverage. |
@@ -58,6 +59,13 @@ explicitly. Neither command indexes or synchronizes a repository. Source reads
 remain path-safe and bounded by the serving limits. A mutable local workspace
 reports its observed current revision; registered Git repositories are read at
 their pinned revision through a temporary cached worktree without fetching.
+
+Stdio and readiness accept `--repo` for one registered local workspace without
+a sync branch. They accept the same `--config`, `--cache-root` and repeatable
+`--allowed-root` options as registered CLI retrieval. In registry-backed stdio,
+the selected canonical identity is the entire tool scope. The registry and
+allowed roots are revalidated on each call. See the
+[installed workspace guide](../guides/developer-local.md#connect-a-stdio-client).
 
 ### Source reference identity and line ranges
 

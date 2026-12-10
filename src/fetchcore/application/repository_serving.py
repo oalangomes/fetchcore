@@ -43,11 +43,28 @@ class RepositoryRetrievalApplicationService:
         *,
         backends: BackendRegistry | None = None,
         providers: EmbeddingProviderRegistry | None = None,
+        bind_repository: str | None = None,
     ) -> None:
         self._repositories = repositories
         self._runtime = runtime
         self._backends = backends
         self._providers = providers
+        self._bound: RegisteredRepository | None = None
+        if bind_repository is not None:
+            registered = self._resolve_repository(bind_repository)
+            if registered.provider != "local-workspace" or registered.sync_branch is not None:
+                raise KnowledgeSearchError(
+                    "registered serving requires a local workspace without a branch binding",
+                    category="unsupported_capability",
+                )
+            assert registered.workspace is not None
+            if ("runtime.workspace" in runtime.sources
+                    and runtime.workspace.resolve() != Path(registered.workspace)):
+                raise KnowledgeSearchError(
+                    "runtime workspace conflicts with the registered workspace",
+                    category="unauthorized_source",
+                )
+            self._bound = registered
 
     @classmethod
     def from_sources(
@@ -56,6 +73,7 @@ class RepositoryRetrievalApplicationService:
         config_path: Path | None = None,
         cache_root: Path | None = None,
         allowed_roots: tuple[Path, ...] | None = None,
+        bind_repository: str | None = None,
     ) -> RepositoryRetrievalApplicationService:
         """Resolve #65 runtime config and the canonical #68 repository registry."""
         return cls(
@@ -64,15 +82,11 @@ class RepositoryRetrievalApplicationService:
                 allowed_roots=allowed_roots,
             ),
             load_runtime_config(path=config_path),
+            bind_repository=bind_repository,
         )
 
     def search(self, request: SearchRequest) -> KnowledgeSearchResponse:
-        if request.repository is None:
-            raise KnowledgeSearchError(
-                "repository must be specified for CLI search",
-                category="repository_scope_required",
-            )
-        registered = self._resolve_repository(request.repository)
+        registered = self._require_repository(request.repository)
         needs_workspace = (
             registered.provider == "local-workspace"
             or registered.sync_branch is not None
@@ -86,7 +100,7 @@ class RepositoryRetrievalApplicationService:
         return self._resolve_repository(reference)
 
     def find_symbol(self, request: FindSymbolRequest) -> NavigationResult:
-        registered = self._navigation_repository(request.repository)
+        registered = self._require_repository(request.repository)
         with self._retrieval_service(
             registered, materialize=True, expected_revision=request.revision,
         ) as service:
@@ -94,7 +108,7 @@ class RepositoryRetrievalApplicationService:
 
     def get_related(self, request: GetRelatedRequest) -> NavigationResult:
         registered = (
-            self._navigation_repository(request.repository)
+            self._require_repository(request.repository)
             if request.repository is not None or request.source.startswith("symbol:")
             else self._resolve_source_repository(SourceReadRequest(request.source))
         )
@@ -104,15 +118,19 @@ class RepositoryRetrievalApplicationService:
             return service.get_related(replace(request, repository=registered.repository))
 
     def navigate_graph(self, request: NavigateGraphRequest) -> GraphNavigationResult:
-        registered = self._navigation_repository(request.repository)
+        registered = self._require_repository(request.repository)
         with self._retrieval_service(
             registered, materialize=True, expected_revision=request.revision,
         ) as service:
             return service.navigate_graph(replace(request, repository=registered.repository))
 
-    def _navigation_repository(self, reference: str | None) -> RegisteredRepository:
+    def _require_repository(self, reference: str | None) -> RegisteredRepository:
+        if self._bound is not None:
+            return self._resolve_repository(
+                self._bound.repository if reference is None else reference
+            )
         if reference is None:
-            raise KnowledgeSearchError("repository must be specified for navigation",
+            raise KnowledgeSearchError("repository must be specified",
                                        category="repository_scope_required")
         return self._resolve_repository(reference)
 
@@ -126,7 +144,17 @@ class RepositoryRetrievalApplicationService:
             return service.get_source(replace(request, repository=registered.repository))
 
     def _resolve_repository(self, reference: str) -> RegisteredRepository:
+        if self._bound is not None and reference != self._bound.repository:
+            raise KnowledgeSearchError(
+                "repository is outside the authorized serving scope",
+                category="unauthorized_repository",
+            )
         registered = self._repositories.inspect(reference)
+        if self._bound is not None and registered != self._bound:
+            raise KnowledgeSearchError(
+                "registration changed; restart the serving process",
+                category="unauthorized_source",
+            )
         configured_reference = self._runtime.repository
         if configured_reference is not None:
             configured = self._repositories.inspect(configured_reference)
@@ -141,6 +169,8 @@ class RepositoryRetrievalApplicationService:
         self,
         request: SourceReadRequest,
     ) -> RegisteredRepository:
+        if self._bound is not None:
+            return self._require_repository(request.repository)
         if request.repository is not None:
             return self._resolve_repository(request.repository)
 
@@ -174,6 +204,29 @@ class RepositoryRetrievalApplicationService:
         materialize: bool,
         expected_revision: str | None = None,
     ) -> Iterator[RetrievalApplicationService]:
+        with self._repository_runtime(
+            registered, materialize=materialize, expected_revision=expected_revision,
+        ) as runtime:
+            yield service_from_runtime_config(
+                runtime, backends=self._backends, providers=self._providers,
+            )
+
+    def bound_runtime(self) -> AbstractContextManager[FetchCoreRuntimeConfig]:
+        """Inspect the same authorized workspace configuration used for serving."""
+        if self._bound is None:
+            raise KnowledgeSearchError(
+                "a registered workspace binding is required", category="repository_scope_required",
+            )
+        return self._repository_runtime(self._require_repository(None), materialize=True)
+
+    @contextmanager
+    def _repository_runtime(
+        self,
+        registered: RegisteredRepository,
+        *,
+        materialize: bool,
+        expected_revision: str | None = None,
+    ) -> Iterator[FetchCoreRuntimeConfig]:
         with ExitStack() as stack:
             branch = self._runtime.branch
             context: AbstractContextManager[MaterializedRepository] | None
@@ -233,17 +286,12 @@ class RepositoryRetrievalApplicationService:
                     category="schema_mismatch",
                 )
 
-            runtime = replace(
+            yield replace(
                 self._runtime,
                 workspace=workspace,
                 repository=registered.repository,
                 revision=revision,
                 branch=branch,
-            )
-            yield service_from_runtime_config(
-                runtime,
-                backends=self._backends,
-                providers=self._providers,
             )
 
     def _materialization(
