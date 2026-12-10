@@ -702,10 +702,10 @@ class QdrantVectorIndexStore:
             if self._active_collection(alias) != collection or self.load_snapshot(repository) != snapshot:
                 raise KnowledgeSearchError("Qdrant collection changed before payload repair",
                                            category="concurrent_write")
-            for field in missing:
+            for field_name in missing:
                 self.transport.request(
                     "PUT", f"collections/{quote(collection, safe='')}/index?wait=true",
-                    {"field_name": field, "field_schema": "keyword"},
+                    {"field_name": field_name, "field_schema": "keyword"},
                 )
             if self.payload_index_differences(collection) != ([], []):
                 raise KnowledgeSearchError("Qdrant payload index repair is incomplete",

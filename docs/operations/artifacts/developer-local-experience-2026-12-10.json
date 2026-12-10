@@ -1,0 +1,828 @@
+{
+  "identity_and_install": {
+    "candidate_sdist_sha256": "a846086efb66122430f65cf61c0fa61117b1dd6b9c577fa366949202a0e6595e",
+    "installed_environment_kib": {
+      "base": 70888,
+      "candidate": 70900,
+      "cli_only": 26964
+    },
+    "mcp_sdk": "2.3.0",
+    "offline_wheel_install": {
+      "base": {
+        "rss_kib": 67480,
+        "seconds": 3.21
+      },
+      "candidate": {
+        "rss_kib": 67488,
+        "seconds": 2.99
+      }
+    },
+    "package_acquisition_seconds": 6.189,
+    "python": "3.12.3",
+    "solr_container_memory_mib_sample": {
+      "base-fetchcore": 797.5,
+      "base-retrievalgate": 693.3,
+      "candidate-fetchcore": 811.4,
+      "candidate-retrievalgate": 736.1
+    },
+    "source_revisions": {
+      "base": "9b03f2a41f29bd213aa9b5556fb730520bf2d12f",
+      "candidate": "836fda1e36f63450cede11b41d4e013fefbed5bd"
+    },
+    "tool_install": {
+      "pipx": {
+        "rss_kib": 75964,
+        "seconds": 8.65,
+        "version": "1.4.3"
+      },
+      "uv": {
+        "rss_kib": 49428,
+        "seconds": 0.47,
+        "version": "0.12.8"
+      }
+    },
+    "venv_mcp_distributions_excluding_pip_and_fetchcore": 29,
+    "wheel_bytes": {
+      "base": 620579,
+      "candidate": 621056
+    },
+    "wheel_sha256": {
+      "base": "75d28e37e99fd374c564014b33b4b65d868555020d3a0be78396ba5379cff024",
+      "candidate": "0b5dfd32834b261d3e5e77d4fe632cbc7b4b4f00958974eefbadb79b55a9af7a"
+    },
+    "wheelhouse_kib": 11212
+  },
+  "installed_smoke": {
+    "candidate": {
+      "cli": true,
+      "configset": true,
+      "import": true,
+      "mcp_initialize": true,
+      "mcp_tools": true,
+      "runtime_inspection": true
+    },
+    "pipx-home": {
+      "cli": true,
+      "configset": true,
+      "import": true,
+      "mcp_initialize": true,
+      "mcp_tools": true,
+      "runtime_inspection": true
+    },
+    "sdist": {
+      "cli": true,
+      "configset": true,
+      "import": true,
+      "mcp_initialize": true,
+      "mcp_tools": true,
+      "runtime_inspection": true
+    },
+    "uv-tools": {
+      "cli": true,
+      "configset": true,
+      "import": true,
+      "mcp_initialize": true,
+      "mcp_tools": true,
+      "runtime_inspection": true
+    }
+  },
+  "journeys": {
+    "base-local-fetchcore": {
+      "cli_restart": {
+        "exit": 0,
+        "ms": 2717.77,
+        "rss_kib": 49688
+      },
+      "commands_to_first_evidence": 2,
+      "config_write_ms": 0.01,
+      "exact_source_after_update": {
+        "checksum": "sha256:b1e14e0aae100527c11421e7ad660f4e5032a697f42a12f89965d73b63cd92ab",
+        "line_end": 1199,
+        "line_start": 1197,
+        "path": "src/fetchcore/repository/indexing.py",
+        "repository": "oalangomes/fetchcore",
+        "revision": "4068ada0579827910d411fc4975c3abcaebaa984",
+        "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/repository/indexing.py"
+      },
+      "first_evidence_ms": 3188.94,
+      "local_index_unsupported": {
+        "exit": 1,
+        "ms": 320.69,
+        "rss_kib": 36360
+      },
+      "mcp_first": {
+        "initialize_ms": 666.96,
+        "rss_kib": 91012,
+        "search_ms": 2130.13
+      },
+      "mcp_restart": {
+        "initialize_ms": 743.71,
+        "rss_kib": 90764,
+        "search_ms": 2593.24
+      },
+      "mcp_updated": {
+        "initialize_ms": 744.82,
+        "rss_kib": 90976,
+        "search_ms": 3026.1
+      },
+      "path": "src/fetchcore/repository/indexing.py",
+      "query": "_logical_chunk_key",
+      "register": {
+        "exit": 0,
+        "ms": 417.92,
+        "rss_kib": 36432
+      },
+      "revision": "9b03f2a41f29bd213aa9b5556fb730520bf2d12f",
+      "search": {
+        "exit": 0,
+        "ms": 2770.74,
+        "rss_kib": 49780
+      },
+      "search_f1": {
+        "exit": 0,
+        "ms": 2544.3,
+        "rss_kib": 49700
+      },
+      "search_updated": {
+        "exit": 0,
+        "ms": 2600.74,
+        "rss_kib": 49628
+      },
+      "source": {
+        "exit": 0,
+        "ms": 326.67,
+        "rss_kib": 36816
+      },
+      "source_old_rejected": {
+        "exit": 1,
+        "ms": 324.89,
+        "rss_kib": 36320
+      },
+      "state_kib": 12,
+      "status": "passed"
+    },
+    "base-local-retrievalgate": {
+      "cli_restart": {
+        "exit": 0,
+        "ms": 371.11,
+        "rss_kib": 36920
+      },
+      "commands_to_first_evidence": 2,
+      "config_write_ms": 0.01,
+      "exact_source_after_update": {
+        "checksum": "sha256:8f83c23659855b0c073e358be64e9d8bedce81370670a2b981d376a277b61b94",
+        "line_end": 179,
+        "line_start": 177,
+        "path": "src/retrievalgate/comparison.py",
+        "repository": "oalangomes/retrievalgate",
+        "revision": "ba6323182106f87f159087b9d8eb82ec49a5d4bb",
+        "source_ref": "repository://oalangomes/retrievalgate/src/retrievalgate/comparison.py"
+      },
+      "first_evidence_ms": 910.73,
+      "local_index_unsupported": {
+        "exit": 1,
+        "ms": 303.01,
+        "rss_kib": 36380
+      },
+      "mcp_first": {
+        "initialize_ms": 713.7,
+        "rss_kib": 79780,
+        "search_ms": 60.23
+      },
+      "mcp_restart": {
+        "initialize_ms": 803.22,
+        "rss_kib": 79916,
+        "search_ms": 29.51
+      },
+      "mcp_updated": {
+        "initialize_ms": 718.04,
+        "rss_kib": 79720,
+        "search_ms": 29.29
+      },
+      "path": "src/retrievalgate/comparison.py",
+      "query": "compare_results",
+      "register": {
+        "exit": 0,
+        "ms": 416.09,
+        "rss_kib": 36212
+      },
+      "revision": "784d6e77db381960aebca5e6f944768a135b83e3",
+      "search": {
+        "exit": 0,
+        "ms": 494.31,
+        "rss_kib": 36908
+      },
+      "search_f1": {
+        "exit": 0,
+        "ms": 431.01,
+        "rss_kib": 36756
+      },
+      "search_updated": {
+        "exit": 0,
+        "ms": 364.11,
+        "rss_kib": 36716
+      },
+      "source": {
+        "exit": 0,
+        "ms": 456.33,
+        "rss_kib": 36684
+      },
+      "source_old_rejected": {
+        "exit": 1,
+        "ms": 319.92,
+        "rss_kib": 36456
+      },
+      "state_kib": 12,
+      "status": "passed"
+    },
+    "base-server-fetchcore": {
+      "cli_restart": {
+        "exit": 0,
+        "ms": 1395.5,
+        "rss_kib": 38740
+      },
+      "commands_to_first_evidence": 8,
+      "config": {
+        "exit": 0,
+        "ms": 318.16,
+        "rss_kib": 36700
+      },
+      "config_write_ms": 0.24,
+      "delta_plan": {
+        "exit": 0,
+        "ms": 42494.56,
+        "rss_kib": 172780
+      },
+      "doctor": {
+        "exit": 0,
+        "ms": 2411.18,
+        "rss_kib": 38112
+      },
+      "exact_source_after_update": {
+        "checksum": "sha256:b1e14e0aae100527c11421e7ad660f4e5032a697f42a12f89965d73b63cd92ab",
+        "line_end": 1249,
+        "line_start": 1247,
+        "path": "src/fetchcore/repository/indexing.py",
+        "repository": "oalangomes/fetchcore",
+        "revision": "3ac6351a4791daf9286aea97a3b37e1344f55b4d",
+        "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/repository/indexing.py"
+      },
+      "first_evidence_ms": 341554.21,
+      "mcp_first": {
+        "initialize_ms": 830.71,
+        "rss_kib": 86148,
+        "search_ms": 1017.89
+      },
+      "mcp_restart": {
+        "initialize_ms": 720.45,
+        "rss_kib": 85848,
+        "search_ms": 1029.88
+      },
+      "mcp_updated": {
+        "initialize_ms": 708.21,
+        "rss_kib": 86160,
+        "search_ms": 1112.23
+      },
+      "noop": {
+        "exit": 0,
+        "ms": 45153.16,
+        "rss_kib": 170480
+      },
+      "path": "src/fetchcore/repository/indexing.py",
+      "plan": {
+        "exit": 0,
+        "ms": 13373.93,
+        "rss_kib": 102836
+      },
+      "query": "_logical_chunk_key",
+      "ready": {
+        "exit": 0,
+        "ms": 43758.01,
+        "rss_kib": 162916
+      },
+      "rebuild": {
+        "exit": 0,
+        "ms": 234424.15,
+        "rss_kib": 391148
+      },
+      "register": {
+        "exit": 0,
+        "ms": 439.52,
+        "rss_kib": 36456
+      },
+      "revision": "9b03f2a41f29bd213aa9b5556fb730520bf2d12f",
+      "search": {
+        "exit": 0,
+        "ms": 2693.46,
+        "rss_kib": 38416
+      },
+      "search_f1": {
+        "exit": 0,
+        "ms": 1341.25,
+        "rss_kib": 37872
+      },
+      "search_updated": {
+        "exit": 0,
+        "ms": 1405.21,
+        "rss_kib": 38536
+      },
+      "solr_core_kib": 110912,
+      "solr_provisioning": {
+        "cli_rss_kib": 27512,
+        "seconds": 7.99
+      },
+      "source": {
+        "exit": 0,
+        "ms": 389.25,
+        "rss_kib": 36960
+      },
+      "source_old_rejected": {
+        "exit": 1,
+        "ms": 353.19,
+        "rss_kib": 36388
+      },
+      "state_kib": 12,
+      "status": "passed",
+      "sync": {
+        "exit": 0,
+        "ms": 89954.58,
+        "rss_kib": 281884
+      }
+    },
+    "base-server-retrievalgate": {
+      "cli_restart": {
+        "exit": 0,
+        "ms": 1285.17,
+        "rss_kib": 39088
+      },
+      "commands_to_first_evidence": 8,
+      "config": {
+        "exit": 0,
+        "ms": 387.56,
+        "rss_kib": 36744
+      },
+      "config_write_ms": 0.2,
+      "delta_plan": {
+        "exit": 0,
+        "ms": 5595.84,
+        "rss_kib": 41040
+      },
+      "doctor": {
+        "exit": 0,
+        "ms": 2247.74,
+        "rss_kib": 38680
+      },
+      "exact_source_after_update": {
+        "checksum": "sha256:8f83c23659855b0c073e358be64e9d8bedce81370670a2b981d376a277b61b94",
+        "line_end": 214,
+        "line_start": 211,
+        "path": "src/retrievalgate/comparison.py",
+        "repository": "oalangomes/retrievalgate",
+        "revision": "956f5a741e36e76726d4fc7875128dadb75c39f4",
+        "source_ref": "repository://oalangomes/retrievalgate/src/retrievalgate/comparison.py"
+      },
+      "first_evidence_ms": 34867.99,
+      "mcp_first": {
+        "initialize_ms": 664.32,
+        "rss_kib": 82828,
+        "search_ms": 1006.34
+      },
+      "mcp_restart": {
+        "initialize_ms": 701.24,
+        "rss_kib": 82816,
+        "search_ms": 965.76
+      },
+      "mcp_updated": {
+        "initialize_ms": 773.0,
+        "rss_kib": 82860,
+        "search_ms": 1078.28
+      },
+      "noop": {
+        "exit": 0,
+        "ms": 5139.73,
+        "rss_kib": 40992
+      },
+      "path": "src/retrievalgate/comparison.py",
+      "plan": {
+        "exit": 0,
+        "ms": 3244.81,
+        "rss_kib": 40000
+      },
+      "query": "compare_results",
+      "ready": {
+        "exit": 0,
+        "ms": 6018.76,
+        "rss_kib": 40908
+      },
+      "rebuild": {
+        "exit": 0,
+        "ms": 16150.94,
+        "rss_kib": 46308
+      },
+      "register": {
+        "exit": 0,
+        "ms": 346.88,
+        "rss_kib": 36468
+      },
+      "revision": "784d6e77db381960aebca5e6f944768a135b83e3",
+      "search": {
+        "exit": 0,
+        "ms": 1359.34,
+        "rss_kib": 38984
+      },
+      "search_f1": {
+        "exit": 0,
+        "ms": 1270.73,
+        "rss_kib": 38480
+      },
+      "search_updated": {
+        "exit": 0,
+        "ms": 1403.16,
+        "rss_kib": 38920
+      },
+      "search_updated_before_revision_refresh": {
+        "exit": 1,
+        "ms": 353.51,
+        "rss_kib": 36328
+      },
+      "solr_core_kib": 1804,
+      "solr_provisioning": {
+        "cli_rss_kib": 27596,
+        "seconds": 10.05
+      },
+      "source": {
+        "exit": 0,
+        "ms": 320.32,
+        "rss_kib": 36696
+      },
+      "source_old_rejected": {
+        "exit": 1,
+        "ms": 374.19,
+        "rss_kib": 36416
+      },
+      "state_kib": 12,
+      "status": "passed",
+      "sync": {
+        "exit": 0,
+        "ms": 12538.79,
+        "rss_kib": 43716
+      }
+    },
+    "candidate-local-fetchcore": {
+      "cli_restart": {
+        "exit": 0,
+        "ms": 2500.14,
+        "rss_kib": 49784
+      },
+      "commands_to_first_evidence": 2,
+      "config_write_ms": 0.0,
+      "exact_source_after_update": {
+        "checksum": "sha256:b1e14e0aae100527c11421e7ad660f4e5032a697f42a12f89965d73b63cd92ab",
+        "line_end": 1199,
+        "line_start": 1197,
+        "path": "src/fetchcore/repository/indexing.py",
+        "repository": "oalangomes/fetchcore",
+        "revision": "7463f86e78be607b090fee5e7395a1c2bdaf6444",
+        "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/repository/indexing.py"
+      },
+      "first_evidence_ms": 3171.17,
+      "local_index_unsupported": {
+        "exit": 1,
+        "ms": 301.15,
+        "rss_kib": 36524
+      },
+      "mcp_first": {
+        "initialize_ms": 725.27,
+        "rss_kib": 91012,
+        "search_ms": 2767.98
+      },
+      "mcp_restart": {
+        "initialize_ms": 677.64,
+        "rss_kib": 90928,
+        "search_ms": 2379.71
+      },
+      "mcp_updated": {
+        "initialize_ms": 691.07,
+        "rss_kib": 90880,
+        "search_ms": 2426.08
+      },
+      "path": "src/fetchcore/repository/indexing.py",
+      "query": "_logical_chunk_key",
+      "register": {
+        "exit": 0,
+        "ms": 540.42,
+        "rss_kib": 36704
+      },
+      "revision": "9b03f2a41f29bd213aa9b5556fb730520bf2d12f",
+      "search": {
+        "exit": 0,
+        "ms": 2630.41,
+        "rss_kib": 49664
+      },
+      "search_f1": {
+        "exit": 0,
+        "ms": 2905.06,
+        "rss_kib": 49368
+      },
+      "search_updated": {
+        "exit": 0,
+        "ms": 2523.72,
+        "rss_kib": 49524
+      },
+      "source": {
+        "exit": 0,
+        "ms": 322.96,
+        "rss_kib": 36968
+      },
+      "source_old_rejected": {
+        "exit": 1,
+        "ms": 307.76,
+        "rss_kib": 36340
+      },
+      "state_kib": 12,
+      "status": "passed"
+    },
+    "candidate-local-retrievalgate": {
+      "cli_restart": {
+        "exit": 0,
+        "ms": 332.54,
+        "rss_kib": 36692
+      },
+      "commands_to_first_evidence": 2,
+      "config_write_ms": 0.0,
+      "exact_source_after_update": {
+        "checksum": "sha256:8f83c23659855b0c073e358be64e9d8bedce81370670a2b981d376a277b61b94",
+        "line_end": 179,
+        "line_start": 177,
+        "path": "src/retrievalgate/comparison.py",
+        "repository": "oalangomes/retrievalgate",
+        "revision": "33851c3bdf4d12a74f89be3c5723bfdc1ffd3c0d",
+        "source_ref": "repository://oalangomes/retrievalgate/src/retrievalgate/comparison.py"
+      },
+      "first_evidence_ms": 986.17,
+      "local_index_unsupported": {
+        "exit": 1,
+        "ms": 391.24,
+        "rss_kib": 36488
+      },
+      "mcp_first": {
+        "initialize_ms": 677.57,
+        "rss_kib": 80228,
+        "search_ms": 99.04
+      },
+      "mcp_restart": {
+        "initialize_ms": 685.28,
+        "rss_kib": 80320,
+        "search_ms": 74.14
+      },
+      "mcp_updated": {
+        "initialize_ms": 822.97,
+        "rss_kib": 79952,
+        "search_ms": 87.86
+      },
+      "path": "src/retrievalgate/comparison.py",
+      "query": "compare_results",
+      "register": {
+        "exit": 0,
+        "ms": 369.66,
+        "rss_kib": 36524
+      },
+      "revision": "784d6e77db381960aebca5e6f944768a135b83e3",
+      "search": {
+        "exit": 0,
+        "ms": 616.2,
+        "rss_kib": 36484
+      },
+      "search_f1": {
+        "exit": 0,
+        "ms": 423.2,
+        "rss_kib": 36800
+      },
+      "search_updated": {
+        "exit": 0,
+        "ms": 363.95,
+        "rss_kib": 36684
+      },
+      "source": {
+        "exit": 0,
+        "ms": 381.91,
+        "rss_kib": 36536
+      },
+      "source_old_rejected": {
+        "exit": 1,
+        "ms": 399.8,
+        "rss_kib": 36288
+      },
+      "state_kib": 12,
+      "status": "passed"
+    },
+    "candidate-server-fetchcore": {
+      "cli_restart": {
+        "exit": 0,
+        "ms": 1262.98,
+        "rss_kib": 38920
+      },
+      "commands_to_first_evidence": 3,
+      "config_write_ms": 0.22,
+      "delta_plan": {
+        "exit": 0,
+        "ms": 43509.47,
+        "rss_kib": 172400
+      },
+      "doctor": {
+        "exit": 0,
+        "ms": 2407.17,
+        "rss_kib": 38368
+      },
+      "exact_source_after_update": {
+        "checksum": "sha256:b1e14e0aae100527c11421e7ad660f4e5032a697f42a12f89965d73b63cd92ab",
+        "line_end": 1249,
+        "line_start": 1247,
+        "path": "src/fetchcore/repository/indexing.py",
+        "repository": "oalangomes/fetchcore",
+        "revision": "8cf3a234d017cf29afb13437e1d70f6c73f0d20c",
+        "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/repository/indexing.py"
+      },
+      "first_evidence_ms": 232525.41,
+      "mcp_first": {
+        "initialize_ms": 623.13,
+        "rss_kib": 86104,
+        "search_ms": 1057.29
+      },
+      "mcp_restart": {
+        "initialize_ms": 637.39,
+        "rss_kib": 86140,
+        "search_ms": 970.33
+      },
+      "mcp_updated": {
+        "initialize_ms": 758.66,
+        "rss_kib": 85960,
+        "search_ms": 1067.13
+      },
+      "noop": {
+        "exit": 0,
+        "ms": 45000.79,
+        "rss_kib": 170308
+      },
+      "path": "src/fetchcore/repository/indexing.py",
+      "query": "_logical_chunk_key",
+      "ready": {
+        "exit": 0,
+        "ms": 42688.28,
+        "rss_kib": 162308
+      },
+      "rebuild": {
+        "exit": 0,
+        "ms": 230696.48,
+        "rss_kib": 391512
+      },
+      "register": {
+        "exit": 0,
+        "ms": 411.82,
+        "rss_kib": 36292
+      },
+      "revision": "9b03f2a41f29bd213aa9b5556fb730520bf2d12f",
+      "search": {
+        "exit": 0,
+        "ms": 1416.69,
+        "rss_kib": 38416
+      },
+      "search_f1": {
+        "exit": 0,
+        "ms": 1289.87,
+        "rss_kib": 37940
+      },
+      "search_updated": {
+        "exit": 0,
+        "ms": 1500.29,
+        "rss_kib": 38280
+      },
+      "solr_core_kib": 110916,
+      "solr_provisioning": {
+        "cli_rss_kib": 27300,
+        "seconds": 13.22
+      },
+      "source": {
+        "exit": 0,
+        "ms": 293.92,
+        "rss_kib": 37020
+      },
+      "source_old_rejected": {
+        "exit": 1,
+        "ms": 357.18,
+        "rss_kib": 36472
+      },
+      "state_kib": 12,
+      "status": "passed",
+      "sync": {
+        "exit": 0,
+        "ms": 90892.37,
+        "rss_kib": 282100
+      }
+    },
+    "candidate-server-retrievalgate": {
+      "cli_restart": {
+        "exit": 0,
+        "ms": 1389.73,
+        "rss_kib": 39044
+      },
+      "commands_to_first_evidence": 3,
+      "config_write_ms": 0.27,
+      "delta_plan": {
+        "exit": 0,
+        "ms": 5601.23,
+        "rss_kib": 41212
+      },
+      "doctor": {
+        "exit": 0,
+        "ms": 2405.76,
+        "rss_kib": 38644
+      },
+      "exact_source_after_update": {
+        "checksum": "sha256:8f83c23659855b0c073e358be64e9d8bedce81370670a2b981d376a277b61b94",
+        "line_end": 214,
+        "line_start": 211,
+        "path": "src/retrievalgate/comparison.py",
+        "repository": "oalangomes/retrievalgate",
+        "revision": "aea0ac1e79cb04d4b3344e576340442176f0e14a",
+        "source_ref": "repository://oalangomes/retrievalgate/src/retrievalgate/comparison.py"
+      },
+      "first_evidence_ms": 19531.58,
+      "mcp_first": {
+        "initialize_ms": 695.02,
+        "rss_kib": 82788,
+        "search_ms": 1104.58
+      },
+      "mcp_restart": {
+        "initialize_ms": 736.36,
+        "rss_kib": 82760,
+        "search_ms": 1060.16
+      },
+      "mcp_updated": {
+        "initialize_ms": 710.44,
+        "rss_kib": 82836,
+        "search_ms": 1059.54
+      },
+      "noop": {
+        "exit": 0,
+        "ms": 5588.64,
+        "rss_kib": 40596
+      },
+      "path": "src/retrievalgate/comparison.py",
+      "query": "compare_results",
+      "ready": {
+        "exit": 0,
+        "ms": 6553.82,
+        "rss_kib": 40904
+      },
+      "rebuild": {
+        "exit": 0,
+        "ms": 17723.65,
+        "rss_kib": 45876
+      },
+      "register": {
+        "exit": 0,
+        "ms": 395.72,
+        "rss_kib": 36324
+      },
+      "revision": "784d6e77db381960aebca5e6f944768a135b83e3",
+      "search": {
+        "exit": 0,
+        "ms": 1411.79,
+        "rss_kib": 38912
+      },
+      "search_f1": {
+        "exit": 0,
+        "ms": 1394.02,
+        "rss_kib": 37936
+      },
+      "search_updated": {
+        "exit": 0,
+        "ms": 1404.24,
+        "rss_kib": 39264
+      },
+      "solr_core_kib": 1804,
+      "solr_provisioning": {
+        "cli_rss_kib": 27940,
+        "seconds": 9.75
+      },
+      "source": {
+        "exit": 0,
+        "ms": 339.75,
+        "rss_kib": 36744
+      },
+      "source_old_rejected": {
+        "exit": 1,
+        "ms": 378.43,
+        "rss_kib": 36216
+      },
+      "state_kib": 12,
+      "status": "passed",
+      "sync": {
+        "exit": 0,
+        "ms": 13025.85,
+        "rss_kib": 43652
+      }
+    }
+  }
+}

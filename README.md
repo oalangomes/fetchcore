@@ -69,49 +69,19 @@ It is **not** an agent framework, a task planner, an artifact-approval system or
 
 ## Quick start
 
-Prerequisites: **CPython 3.11–3.15** and **Git**. From a fresh checkout, the following registration commands need neither Docker nor an embedding provider:
+Use CPython 3.11–3.15, Git and a FetchCore wheel from a known build. Run these commands from the repository you want to search:
 
 ```bash
-git clone https://github.com/oalangomes/fetchcore.git
-cd fetchcore
-python -m pip install -e ".[dev]"
-fetchcore --help
-fetchcore repo add . --json
-fetchcore repo list --json
+uv tool install "fetchcore[mcp] @ file:///absolute/path/to/fetchcore-0.1.0.dev0-py3-none-any.whl"
+fetchcore repo add .
+fetchcore search "authenticate" --repo owner/project
 ```
 
-This is a **working first step**, not a retrieval demo. `repo add` stores a canonical identity in the operator registry and `repo list` reports it. Registration **does not scan, index, embed or serve** the source. Local paths are restricted to explicitly allowed roots (by default, the current directory). See [repository registration](docs/guides/repository-registry.md).
+Replace `owner/project` with the identity printed by registration. Copy a result's `Source command` to read the exact lines. The default `local-semantic` backend scans the workspace lexically on each request and needs only the registered source. It sees workspace edits on the next search.
 
-### Index, then retrieve (explicit prerequisites)
+Configure a stdio MCP client with the absolute `fetchcore-mcp` executable and arguments `--repo owner/project --allowed-root /absolute/path/to/project`. The registry supplies the workspace and repository identity. The client can use `search` and `get_source` immediately.
 
-The operational indexing CLI currently targets **Solr**. First [provision and validate the backend](docs/guides/self-hosted-indexing.md), configure the [operator runtime](docs/guides/runtime-configuration.md), and use the [repository indexing lifecycle](docs/guides/repository-indexing.md) to plan and explicitly rebuild the first snapshot. Registered `index sync <repo>` needs an existing compatible snapshot and never silently rebuilds it.
-
-**Only after** those prerequisites are satisfied, these commands illustrate the repository-targeted path:
-
-```bash
-fetchcore index plan fetchcore --json
-fetchcore index rebuild fetchcore --json
-fetchcore index status fetchcore --json
-fetchcore search "RepositoryIndexer" --repo fetchcore --limit 5 --json
-```
-
-The repository leaf `fetchcore` is an example; substitute the canonical identity returned by `repo list` if different. **The commands above require a compatible provisioned index and runtime configuration**; a fresh registration alone is insufficient. CLI `search` exists and requires `--repo`, rather than a global unscoped search. Use `fetchcore source --help` with an actual returned `source_ref` to retrieve bounded lines. Neither retrieval command mutates the index.
-
-For an optional local UI, [start the shared DEV service and Search Lab](docs/guides/getting-started.md#shared-developer-infrastructure-and-search-lab), then invoke indexing explicitly. **Healthy service ≠ indexed repository ≠ usable retrieval.** The [readiness check](docs/guides/runtime-configuration.md#operational-readiness-issue-134) observes repository binding, compatible snapshot and selected retrieval mode separately.
-
-### Serve retrieval over MCP (optional)
-
-The MCP stdio server exposes `search` and `get_source` for a configured, authorized repository. Server startup does **not** register, index or make an absent snapshot searchable.
-
-```bash
-python -m pip install -e ".[mcp]"
-export FETCHCORE_WORKSPACE="$PWD"
-export FETCHCORE_REPOSITORY="oalangomes/fetchcore"
-export FETCHCORE_BACKEND="local-semantic"
-fetchcore-mcp
-```
-
-Change the repository identity to the source you are authorized to serve. Connect an MCP client to the **stdio** process; useful results require a compatible populated source/index. If you use a Solr snapshot, select Solr and its settings through the [runtime configuration](docs/guides/runtime-configuration.md), not the local-semantic example. See [MCP serving](docs/guides/mcp.md) and [searching](docs/guides/searching.md).
+Use the Server profile for a persistent index, incremental sync and dedicated structural navigation. Provision or select an owned Solr resource, configure the backend and run `fetchcore index rebuild owner/project` explicitly before searching. The [Developer Local guide](docs/guides/developer-local.md) has both journeys, wheel and pipx alternatives, and MCP configuration.
 
 ## Current vs planned
 
@@ -119,8 +89,8 @@ Change the repository identity to the source you are authorized to serve. Connec
 | --- | --- | --- |
 | Repository registry | **Current** | Local/Git registration, materialization, safe roots; no implicit indexing |
 | Canonical knowledge | **Current** | Typed evidence, source/revision provenance, symbols and relations |
-| Indexing | **Current (Solr operational CLI)** | Projection v3, explicit initial rebuild, compatible incremental sync |
-| Retrieval | **Current, capability-dependent** | Lexical, dense and hybrid require a compatible backend and indexed/embedding state |
+| Indexing | **Current with compatible Server backends** | Projection v3, explicit initial rebuild, compatible incremental sync |
+| Retrieval | **Current, capability-dependent** | Local workspace lexical scan, or lexical/dense/hybrid on compatible Server backends |
 | CLI | **Current** | `repo`, `index`, scoped `search`/`source`, `config`, `doctor`, `readiness`, `capabilities` |
 | MCP stdio | **Current** | `search` and `get_source` with an authorized repository binding |
 | Dedicated symbol tools | **Current** | `find_symbol` and `get_related` 1-hop with canonical identity and coverage |
