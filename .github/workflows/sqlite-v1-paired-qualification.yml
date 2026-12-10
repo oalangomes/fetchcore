@@ -46,6 +46,12 @@ jobs:
             data="$bench/mount-$corpus"
             mkdir "$data"
             sudo mount --bind "$volume" "$data"
+            runner_uid=$(id -u)
+            core_data="$data/data/fetchcore/data"
+            sudo setfacl -m "u:$runner_uid:rx" "$data" "$data/data" "$data/data/fetchcore"
+            sudo setfacl -R -m "u:$runner_uid:rX" "$core_data"
+            sudo find "$core_data" -type d -exec setfacl -m "d:u:$runner_uid:rx" {} +
+            test -r "$core_data"
             printf '%s\n' 'version: 1' 'runtime:' '  backend: solr' 'backends:' '  solr:' \
               '    url: http://127.0.0.1:8983/solr' '    collection: fetchcore' \
               '    deployment_mode: standalone' > "$bench/solr.yaml"
