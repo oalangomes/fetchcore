@@ -1,7 +1,9 @@
 # Embedded SQLite v1 qualification
 
-**DEFER.** The SQLite runtime and local verification gates passed. Promotion
-is pending a live Solr lexical arm on the frozen replacement baseline.
+**PROMOTE the opt-in SQLite v1 backend.** The final runtime, contract and
+paired qualification gates passed. SQLite recovered 12 of 16 requirements,
+Solr lexical recovered 9 and the workspace scanner recovered 2. The
+recommendation applies to the explicit Developer Local profile.
 
 ## Evidence recovery
 
@@ -19,42 +21,60 @@ historical summary.
 
 The [protocol and checksums](../../../benchmarks/embedded-sqlite-v1/README.md)
 identify the two pinned corpora, nine queries, 16 evidence requirements,
-ordered spans and raw runs. The FetchCore labels come from the published
-evidence suite. RetrievalGate uses a newly frozen source-span rubric.
-Both arms used the same installed CPython 3.12.14 FetchCore wheel and
-registered SDK boundary on Linux x86-64. The SQLite arm used SQLite 3.53.1.
-The scanner used its native bounded workspace scan. These results characterize
-the new baseline.
+ordered spans and both run bundles. The FetchCore labels come from the
+published evidence suite. RetrievalGate uses a newly frozen source-span
+rubric. These results characterize the replacement baseline.
+
+The six comparable cells ran in one isolated
+[GitHub Actions job](https://github.com/oalangomes/fetchcore/actions/runs/48672346416)
+using the same installed FetchCore wheel, CPython 3.12.16 and the registered
+SDK boundary. The linked SQLite version was 3.46.1. Solr used the pinned
+9.10.1 standalone image with a dedicated core per corpus. The indexed
+arms matched on extraction manifest, indexing fingerprint, document count,
+corpus checksum and Semantic Corpus Digest for both initial snapshots. The
+same fingerprints, digests and document counts matched after sync.
 
 | Corpus | Arm | EvidenceRecall@5 | Mean ContextYield at 100 / 250 / 500 / 1,000 lines | Warm SDK p50 / p95 ms | First evidence ms | Rebuild / sync ms | Peak SDK RSS MiB | Index MiB |
 | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| FetchCore | Scanner | 1/9 | .20 / .20 / .20 / .20 | 1285.32 / 1604.79 | 15.99 | N/A | 43.21 | 0 |
-| FetchCore | SQLite | 5/9 | .50 / .60 / .60 / .60 | 17.27 / 22.13 | 13567.80 | 7981.98 / 3449.36 | 160.53 | 103.59 |
-| RetrievalGate | Scanner | 1/7 | .25 / .25 / .25 / .25 | 17.97 / 19.42 | 14.20 | N/A | 30.45 | 0 |
-| RetrievalGate | SQLite | 7/7 | 1.00 / 1.00 / 1.00 / 1.00 | 6.31 / 7.99 | 219.87 | 120.79 / 92.36 | 35.55 | 1.46 |
-| Both | Solr lexical | Unmeasured | Unmeasured | Unmeasured | Unmeasured | Unmeasured | Unmeasured | Unmeasured |
+| FetchCore | Scanner | 1/9 | .20 / .20 / .20 / .20 | 1630.60 / 1928.56 | 18.65 | N/A | 51.96 | 0 |
+| FetchCore | SQLite | 5/9 | .50 / .60 / .60 / .60 | 21.86 / 30.83 | 18643.62 | 11653.70 / 4350.59 | 169.62 | 103.59 |
+| FetchCore | Solr lexical | 4/9 | .40 / .50 / .50 / .50 | 19.59 / 29.09 | 26126.65 | 19196.08 / 9068.46 | 398.04 | 105.32 |
+| RetrievalGate | Scanner | 1/7 | .25 / .25 / .25 / .25 | 23.14 / 33.75 | 16.71 | N/A | 39.20 | 0 |
+| RetrievalGate | SQLite | 7/7 | 1.00 / 1.00 / 1.00 / 1.00 | 9.24 / 10.97 | 270.10 | 150.84 / 107.42 | 43.86 | 1.46 |
+| RetrievalGate | Solr lexical | 5/7 | .75 / .75 / .75 / .75 | 21.20 / 42.08 | 1075.32 | 854.03 / 325.35 | 49.09 | 1.40 |
 
-Latencies pool ten warm calls per query, including targeted lookups. First
-evidence includes the indexed arms' plan and rebuild. The scanner found both
-exact paths. Its native line matcher treats the seven multiword canonical
-queries as phrases and returned no candidates for them. SQLite's BM25
-translation admits individual query tokens. On FetchCore, it found both
-parser requirements but neither source-read mapping requirement at K=5.
-Those misses and the returned spans remain in the raw cells. Backend ranking
-and acquisition settings held constant throughout.
+SDK latencies pool ten warm calls per query, including both exact-path
+requests. First evidence includes plan and rebuild for the indexed arms.
+The Solr containers separately reached peak cgroup memory of 883.80 MiB
+for FetchCore and 717.98 MiB for RetrievalGate. This measurement includes
+the process and page cache inside the container. The initial Cloud run
+measured SQLite and scanner only because the Solr downloads returned
+HTTP 503. Its raw results remain available separately.
 
-Both SQLite cells found the expected definition and checksum-bound source.
-The FetchCore SQLite cell recovered the reviewed call in 25.58 ms. The
-RetrievalGate SQLite cell returned zero resolved calls for the expected
-same-module call in 5.11 ms. The canonical producer omitted that call before
-indexing, as verified on the pinned source document. Scanner source lookup
-passed in both corpora. Dedicated symbol and relation lookup require a
-persisted structural projection.
+The scanner found both exact paths. Its native line matcher treated the
+seven multiword canonical queries as phrases and returned no candidates
+for those queries. SQLite's BM25 translation admits individual query tokens.
+Against Solr, SQLite recovered the FetchCore digest entry point at rank 2
+and both RetrievalGate comparison requirements at ranks 1 and 2. Solr
+returned result-format and test evidence in the top five, leaving both
+reviewed spans outside the cutoff. Neither indexed arm covered the reviewed
+FetchCore source-read mapping at K=5. The rankings used the existing backend
+defaults throughout.
 
-The environment had no running Solr or cached image. Docker Hub and the
-Apache and Maven download routes returned HTTP 503. The archived Solr
-numbers below are historical measurements. The current comparable Solr arm
-remains pending.
+Both indexed arms returned the same expected definition and checksum-bound
+source in each corpus. Both recovered the reviewed FetchCore call, at
+32.92 ms for SQLite and 74.86 ms for Solr. The RetrievalGate lookup returned
+zero resolved matches on both backends. The canonical producer omitted the
+expected same-module call before indexing. Scanner source lookup passed in
+both corpora. Dedicated symbol and relation lookup require a persisted
+structural projection.
+
+The larger corpus favored Solr for warm search latency in this run.
+SQLite's exact source read also took longer on both corpora. Its source
+serving path validates the published revision and file checksum against
+the snapshot in addition to checking the requested checksum. The SQLite
+rebuild, sync and time to first evidence were shorter than Solr on both
+corpora. The scanner remained the quickest path to the two exact-path hits.
 
 ## Runtime and final verification
 
@@ -63,7 +83,9 @@ and `AS MATERIALIZED`. The linked version is reported by doctor. A functional
 file-backed probe exercises WAL, FTS5/BM25, a read-only materialized join
 and deletion with foreign-key cascades. The adapter also checks WAL when
 initializing the configured index. The probe passed on Linux x86-64 with
-CPython 3.12.14 / SQLite 3.53.1 and CPython 3.13.5 / SQLite 3.46.1.
+CPython 3.12.14 / SQLite 3.53.1 and CPython 3.13.5 / SQLite 3.46.1. The
+same production runtime checks passed in the paired run on CPython 3.12.16
+with SQLite 3.46.1.
 Negative tests exercise an older reported version and operation failures
 for FTS5, WAL, `MATERIALIZED` and `RETURNING`. The 3.35.0 floor follows from
 the SQL features. The oldest runtime exercised here was 3.46.1.
