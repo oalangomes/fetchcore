@@ -376,9 +376,10 @@ def test_builtin_catalogs_match_runtime_accepted_ids() -> None:
     assert set(builtin_backend_factories()) == BUILTIN_BACKEND_IDS
     assert set(builtin_embedding_provider_factories()) == BUILTIN_EMBEDDING_PROVIDER_IDS
     for backend_id in BUILTIN_BACKEND_IDS:
-        assert load_runtime_config(
-            environ={}, overrides={"runtime": {"backend": backend_id}}
-        ).backend == backend_id
+        overrides = {"runtime": {"backend": backend_id}}
+        if backend_id == "sqlite":
+            overrides["backends"] = {"sqlite": {"data_dir": str(Path.cwd())}}
+        assert load_runtime_config(environ={}, overrides=overrides).backend == backend_id
     for provider_id in BUILTIN_EMBEDDING_PROVIDER_IDS:
         load_runtime_config(environ={}, overrides={"embedding": {provider_id: {}}})
 

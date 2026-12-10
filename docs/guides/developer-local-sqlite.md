@@ -1,0 +1,107 @@
+# Developer Local with SQLite FTS5
+
+Select the `sqlite` backend to persist a local repository snapshot and query
+it with FTS5/BM25. The index uses the SQLite library bundled with your Python
+runtime. The CLI and SDK need the base wheel. Stdio MCP also needs the
+`mcp` extra. This profile runs on the local machine with Python and Git for
+Git workspaces.
+
+## Install and configure
+
+Install a wheel that includes the adapter using the
+[Developer Local wheel instructions](developer-local.md#install-a-wheel).
+Run the following from the workspace you want to authorize. Use the canonical
+absolute path reported by `pwd -P` when supplying the workspace from another
+directory.
+
+```bash
+repo_root="$(pwd -P)"
+local_state="$(cd "$(mktemp -d)" && pwd -P)"
+mkdir -m 700 "$local_state/data"
+export FETCHCORE_REPOSITORY_CACHE="$local_state/cache"
+export FETCHCORE_CONFIG="$local_state/runtime.yaml"
+cat > "$FETCHCORE_CONFIG" <<EOF
+version: 1
+runtime:
+  backend: sqlite
+backends:
+  sqlite:
+    data_dir: "$local_state/data"
+EOF
+
+fetchcore doctor --json
+fetchcore repo --allowed-root "$repo_root" add "$repo_root" --json
+```
+
+The doctor checks FTS5 with an in-memory create, insert and match. For a
+long-lived setup, choose a permanent data directory and use the same registry
+and config in every client. Use local storage owned by the FetchCore process
+account. On POSIX provision the directory with mode `0700`. On Windows use
+a private directory with an ACL for that account. Use a real directory
+outside the corpus with no symlink or junction components.
+
+## Publish and retrieve evidence
+
+Set `repo_id` to the registration's reported identity. Run the explicit
+indexing operations before asking the client to search.
+
+```bash
+repo_id="owner/project"
+fetchcore index --allowed-root "$repo_root" plan "$repo_id" --json
+fetchcore index --allowed-root "$repo_root" rebuild "$repo_id" --json
+fetchcore index --allowed-root "$repo_root" status "$repo_id" --json
+fetchcore readiness --repo "$repo_id" --allowed-root "$repo_root" --json
+fetchcore search "term from your repository" --repo "$repo_id" --allowed-root "$repo_root"
+fetchcore search "term from your repository" --repo "$repo_id" --allowed-root "$repo_root" --json --response-format f1
+```
+
+After changes, run `fetchcore index --allowed-root "$repo_root" sync "$repo_id"`.
+A compatible snapshot can publish the delta. Repeating sync on the same corpus
+and revision returns `noop`. Readiness checks whether the published corpus
+matches the observed source. Search reads the published snapshot, including
+after a process restart. A Git HEAD newer than the snapshot requires explicit
+sync before registered search. Changes to a dirty file at the same HEAD are
+visible in search after sync. Source reads compare the workspace bytes against
+the published file checksum even when the caller omits it. Pass the returned
+`source_ref`, `revision` and `metadata.source_checksum` to `get_source` for an
+evidence-bound read.
+
+## Connect MCP and SDK
+
+Launch the installed `fetchcore-mcp` executable with the same config and
+registry environment as above. The argument list is:
+
+```json
+["--config", "/absolute/operator/runtime.yaml", "--repo", "owner/project", "--allowed-root", "/absolute/project"]
+```
+
+The bound repository can be omitted from requests. Use `search` with
+`response_format: "f1"` for the normalized envelope. `find_symbol` and
+`get_related` provide bounded lookup by exact declaration or relation keys.
+In Python, use `RepositoryRetrievalApplicationService.from_sources` with the
+same config, cache and allowed roots. The existing Explorer HTTP composition
+can select an operator-bound SQLite workspace through the runtime config.
+It exposes search and source via its existing routes. Use registered index
+commands for publication.
+
+## Query and storage contract
+
+- FTS5 ranks lexical results by BM25 with document identity as the tie-break.
+  Canonical query text is tokenized into literal alternatives. Flat terms are
+  literal phrases. Declared `Term` nodes match content phrases. Declared
+  `AllOf`, `AnyOf` and anchors keep their per-record constraints. Expansions
+  can affect lexical ranking. Unconsumed hints and typed signals are reported
+  in intent diagnostics.
+- SQLite handles targeted path and source references through the existing
+  exact-unique policy. Direct identifier, qualified symbol and route anchors
+  use indexed exact keys. Dense, hybrid, LTR, reranking and graph navigation
+  are unavailable in this profile.
+- The adapter uses one `.sqlite3` file per repository with SQLite-managed
+  WAL and shared memory sidecars. On an incompatible schema, keep the
+  previous data and use a compatible runtime or explicitly rebuild into
+  a fresh data directory. An incompatible producer or projection fingerprint
+  can be replaced with an explicit rebuild on a compatible database.
+
+See [ADR-0009](../adr/ADR-0009-embedded-sqlite-knowledge-storage.md) for the
+publication model and [runtime configuration](runtime-configuration.md)
+for operator precedence.

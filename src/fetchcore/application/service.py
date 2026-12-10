@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager, ExitStack, nullcontext
 import hashlib
 import time
 from dataclasses import dataclass, field, replace
@@ -499,6 +500,7 @@ class RetrievalApplicationService:
     def _navigate(self, request: FindSymbolRequest | GetRelatedRequest) -> NavigationResult:
         from .index_operations import prepare_repository_index_runtime
 
+        stack = ExitStack()
         try:
             validate_navigation_request(request)
             binding = self._binding(request.repository)
@@ -512,7 +514,7 @@ class RetrievalApplicationService:
             runtime = prepare_repository_index_runtime(
                 binding.workspace, repository=binding.repository, branch=None, revision=None,
             )
-            store = self._navigation_store(binding) if self._navigation_store else self._default_navigation_store(binding)
+            store = stack.enter_context(self._structural_read(binding))
             snapshot = store.load_snapshot(binding.repository)
             require_snapshot_branch(binding.branch, getattr(snapshot, "branch", None))
             observed_fingerprint = getattr(snapshot, "indexing_fingerprint", None)
@@ -717,6 +719,15 @@ class RetrievalApplicationService:
         except OSError as exc:
             raise KnowledgeSearchError("canonical source could not be read",
                                        category="source_missing") from exc
+        finally:
+            stack.close()
+
+    def _structural_read(self, binding: RepositoryBinding) -> AbstractContextManager[OperationalIndexStore]:
+        store = self._navigation_store(binding) if self._navigation_store else self._default_navigation_store(binding)
+        read_view = getattr(store, "read_view", None)
+        if callable(read_view):
+            return cast(AbstractContextManager[OperationalIndexStore], read_view())
+        return nullcontext(store)
 
     @staticmethod
     def _default_navigation_store(binding: RepositoryBinding) -> OperationalIndexStore:
@@ -724,9 +735,11 @@ class RetrievalApplicationService:
         from fetchcore.adapters.retrieval.solr.index_contract import bind_indexing_contract_store
         from fetchcore.adapters.retrieval.solr.backend import SolrIndexStore
 
+        source_scope = binding.settings.get("_source_scope")
         context = build_index_context(
             workspace=binding.workspace, repository=binding.repository,
             branch=None, revision=None, backend=binding.backend,
+            source_scope=source_scope if isinstance(source_scope, str) else None,
             backend_settings=binding.settings, retrieval=binding.retrieval,
         )
         if isinstance(context.store, SolrIndexStore):
@@ -761,61 +774,10 @@ class RetrievalApplicationService:
                 "source path is outside the authorized repository scope",
                 category="unauthorized_source",
             )
-        if binding.knowledge_types or binding.branch is not None:
-            store = self._navigation_store(binding) if self._navigation_store else self._default_navigation_store(binding)
-            snapshot = store.load_snapshot(repository)
-            if binding.branch is not None:
-                require_snapshot_branch(binding.branch, getattr(snapshot, "branch", None))
-                if binding.revision is not None and binding.revision != snapshot.revision:
-                    raise KnowledgeSearchError("source binding is stale", category="snapshot_revision_mismatch")
-                with LocalWorkspaceSourceProvider().materialize(
-                    RepositorySourceRequest(binding.workspace, repository=repository)
-                ) as source:
-                    if source.revision != snapshot.revision:
-                        raise KnowledgeSearchError(
-                            "source workspace does not match the authorized branch snapshot",
-                            category="source_revision_mismatch",
-                        )
-                binding = replace(binding, revision=snapshot.revision)
-        if binding.knowledge_types:
-            if not isinstance(getattr(snapshot, "structural_coverage", None), str):
-                raise KnowledgeSearchError(
-                    "source authorization requires a compatible structural projection",
-                    category="schema_mismatch", metadata={"rebuild_required": True},
-                )
-            page = store.lookup_structural_documents(
-                repository, snapshot.revision, selector="source_ref",
-                value=format_source_ref(repository, relative_path), limit=512,
-            )
-            if page.has_more:
-                raise KnowledgeSearchError(
-                    "source authorization exceeded the structural candidate budget",
-                    category="candidate_limit_exceeded",
-                )
-            current = store.load_snapshot(repository)
-            if (current.revision != snapshot.revision
-                    or current.corpus_checksum != snapshot.corpus_checksum
-                    or getattr(current, "semantic_corpus_digest", None)
-                    != getattr(snapshot, "semantic_corpus_digest", None)
-                    or (binding.branch is not None and current.branch != snapshot.branch)):
-                raise KnowledgeSearchError(
-                    "source authorization snapshot changed during lookup",
-                    category="snapshot_revision_mismatch",
-                )
-            authorized_checksums = {
-                document.provenance.source_checksum
-                for document in page.documents
-                if (
-                document.repository == repository
-                and document.revision == snapshot.revision
-                and document.path == relative_path
-                and document.knowledge_type in binding.knowledge_types
-                )
-            }
-            if not authorized_checksums:
-                raise KnowledgeSearchError(
-                    "source type is outside the authorized repository scope",
-                    category="unauthorized_source",
+        if binding.knowledge_types or binding.branch is not None or binding.backend == "sqlite":
+            with self._structural_read(binding) as store:
+                binding, authorized_checksums = self._source_snapshot(
+                    store, binding, request, relative_path,
                 )
         if binding.revision is None and request.revision is not None:
             with LocalWorkspaceSourceProvider().materialize(
@@ -941,6 +903,75 @@ class RetrievalApplicationService:
             total_lines=total_lines,
             truncated=truncated,
         )
+
+    @staticmethod
+    def _source_snapshot(
+        store: OperationalIndexStore, binding: RepositoryBinding,
+        request: SourceReadRequest, relative_path: str,
+    ) -> tuple[RepositoryBinding, set[str] | None]:
+        repository = binding.repository
+        authorized_checksums: set[str] | None = None
+        snapshot = store.load_snapshot(repository)
+        if binding.branch is not None:
+            require_snapshot_branch(binding.branch, getattr(snapshot, "branch", None))
+            if binding.revision is not None and binding.revision != snapshot.revision:
+                raise KnowledgeSearchError("source binding is stale", category="snapshot_revision_mismatch")
+            with LocalWorkspaceSourceProvider().materialize(
+                RepositorySourceRequest(binding.workspace, repository=repository)
+            ) as source:
+                if source.revision != snapshot.revision:
+                    raise KnowledgeSearchError(
+                        "source workspace does not match the authorized branch snapshot",
+                        category="source_revision_mismatch",
+                    )
+            binding = replace(binding, revision=snapshot.revision)
+        if binding.backend == "sqlite":
+            if any(revision is not None and revision != snapshot.revision
+                   for revision in (binding.revision, request.revision)):
+                raise KnowledgeSearchError("source revision differs from the SQLite snapshot",
+                                           category="source_revision_mismatch")
+            binding = replace(binding, revision=snapshot.revision)
+        if binding.knowledge_types or binding.backend == "sqlite":
+            if not isinstance(getattr(snapshot, "structural_coverage", None), str):
+                raise KnowledgeSearchError(
+                    "source authorization requires a compatible structural projection",
+                    category="schema_mismatch", metadata={"rebuild_required": True},
+                )
+            page = store.lookup_structural_documents(
+                repository, snapshot.revision, selector="source_ref",
+                value=format_source_ref(repository, relative_path), limit=512,
+            )
+            if page.has_more:
+                raise KnowledgeSearchError(
+                    "source authorization exceeded the structural candidate budget",
+                    category="candidate_limit_exceeded",
+                )
+            current = store.load_snapshot(repository)
+            if (current.revision != snapshot.revision
+                    or current.corpus_checksum != snapshot.corpus_checksum
+                    or getattr(current, "semantic_corpus_digest", None)
+                    != getattr(snapshot, "semantic_corpus_digest", None)
+                    or (binding.branch is not None and current.branch != snapshot.branch)):
+                raise KnowledgeSearchError(
+                    "source authorization snapshot changed during lookup",
+                    category="snapshot_revision_mismatch",
+                )
+            authorized_checksums = {
+                document.provenance.source_checksum
+                for document in page.documents
+                if (
+                    document.repository == repository
+                    and (binding.backend == "sqlite" or document.revision == snapshot.revision)
+                    and document.path == relative_path
+                    and (not binding.knowledge_types or document.knowledge_type in binding.knowledge_types)
+                )
+            }
+            if not authorized_checksums:
+                raise KnowledgeSearchError(
+                    "source type is outside the authorized repository scope",
+                    category="unauthorized_source",
+                )
+        return binding, authorized_checksums
 
     def _binding(self, repository: str | None) -> RepositoryBinding:
         if repository is None:
