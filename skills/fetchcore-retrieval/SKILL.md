@@ -5,7 +5,7 @@ description: Acquire bounded, traceable repository evidence with FetchCore MCP. 
 
 # FetchCore consumer retrieval policy
 
-Policy version: **1.1.0**. The SHA-256 manifest in `POLICY.sha256` fingerprints this skill and its references. Verify it before packaging or comparing runs; the installation guide explains the command.
+Policy version: **1.2.0**. The SHA-256 manifest in `POLICY.sha256` fingerprints this skill and its references. Verify it before packaging or comparing runs; the installation guide explains the command.
 
 Use only tools actually offered by the connected FetchCore MCP server. See [MCP contracts](references/mcp-contract.md) for current arguments and limits and [worked calls](references/examples.md) for bounded examples. An older deployment may expose fewer tools; an unavailable tool or capability is a visible limitation, not a reason to invent equivalent results.
 

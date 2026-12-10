@@ -38,6 +38,7 @@ from fetchcore.application.runtime_config import embedding_provider_settings
 from fetchcore.repository.registry import RepositoryRegistryError
 from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest, NavigationResult
 from fetchcore.application.graph_navigation import GraphDirection, GraphNavigationResult, RouteSelector
+from fetchcore.serving.search_response import SearchResponseFormat, serialize_search_response
 
 _RetrievalResult = TypeVar("_RetrievalResult")
 
@@ -178,6 +179,8 @@ def repo_inspect(service: RepositoryApplicationService, repository: str, as_json
 @click.option("--cache-root", type=click.Path(path_type=Path, file_okay=False))
 @click.option("--allowed-root", multiple=True, type=click.Path(path_type=Path, file_okay=False))
 @click.option("--json", "as_json", is_flag=True, help="Emit deterministic JSON.")
+@click.option("--response-format", type=click.Choice(["full", "f1"]), default="full",
+              show_default=True, help="Use f1 to emit normalized JSON.")
 def search(
     query: str,
     repository: str,
@@ -187,11 +190,12 @@ def search(
     cache_root: Path | None,
     allowed_root: tuple[Path, ...],
     as_json: bool,
+    response_format: SearchResponseFormat,
 ) -> None:
     """Search bounded repository evidence through the configured runtime."""
     _run_repository_retrieval(
         "search",
-        as_json,
+        as_json or response_format == "f1",
         lambda: _execute_search(
             RepositoryRetrievalApplicationService.from_sources(
                 config_path=config_path,
@@ -203,10 +207,10 @@ def search(
             limit,
             knowledge_types,
         ),
-        lambda outcome: {
-            "repository": outcome[0],
-            **outcome[1].to_mapping(),
-        },
+        lambda outcome: serialize_search_response(
+            {"repository": outcome[0], **outcome[1].to_mapping()},
+            response_format=response_format,
+        ),
         lambda outcome: _render_search(
             outcome[1], outcome[0], config_path=config_path, cache_root=cache_root,
             allowed_roots=allowed_root,
