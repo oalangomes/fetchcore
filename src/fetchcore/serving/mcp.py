@@ -8,6 +8,7 @@ from fetchcore.application.navigation import FindSymbolRequest, GetRelatedReques
 from fetchcore.application.graph_navigation import GraphDirection, NavigateGraphRequest, RouteSelector
 from fetchcore.application.runtime_config import load_runtime_config, service_from_runtime_config
 from fetchcore.retrieval.contracts import KnowledgeSearchError, SearchIntent
+from fetchcore.serving.search_response import SearchResponseFormat, serialize_search_response
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -48,8 +49,15 @@ def create_mcp_server(service: RetrievalApplicationService) -> "MCPServer":
         limit: int = 10,
         knowledge_types: list[str] | None = None,
         intent: dict[str, object] | None = None,
+        response_format: SearchResponseFormat = "full",
     ) -> dict[str, object]:
-        """Search technical repository knowledge inside the authorized scope."""
+        """Search technical repository knowledge inside the authorized scope.
+
+        With response_format="f1", read payload.results. A normalized hit is
+        [fields, shared_provenance, observations]. A plain observation object
+        inherits the shared provenance. For [body, overrides, drops], remove
+        the named keys from shared provenance and apply overrides to it.
+        """
         try:
             response = service.search(
                 SearchRequest(
@@ -62,7 +70,7 @@ def create_mcp_server(service: RetrievalApplicationService) -> "MCPServer":
             )
         except KnowledgeSearchError as exc:
             raise ToolError(f"FetchCore retrieval failed: {exc.category}") from exc
-        return response.to_mapping()
+        return serialize_search_response(response.to_mapping(), response_format=response_format)
 
     @server.tool(name="find_symbol")
     def find_symbol_tool(
