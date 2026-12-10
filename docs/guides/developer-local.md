@@ -9,8 +9,10 @@ the operator responsibilities.
 ## Install a wheel
 
 Use CPython 3.11–3.15, Git and a wheel from an identified FetchCore build. Check
-the supplied source revision and wheel SHA-256 before installing. The wheel
-path below is an example. Run one of these installation alternatives.
+the supplied source revision and wheel SHA-256 before installing. GitHub Actions
+builds provide the wheel in the `python-distributions` artifact for the selected
+CI run. The wheel path below is an example. Run one of these installation
+alternatives.
 
 ```bash
 uv tool install "fetchcore[mcp] @ file:///absolute/path/to/fetchcore-0.1.0.dev0-py3-none-any.whl"
