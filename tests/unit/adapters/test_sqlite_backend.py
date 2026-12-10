@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from fetchcore.adapters.retrieval.sqlite.store import SQLiteIndexStore, probe_fts5
+from fetchcore.adapters.retrieval.sqlite.store import SQLiteIndexStore, probe_sqlite_runtime
 from fetchcore.application.indexing import RepositoryIndexApplicationService, build_index_context
 from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest
 from fetchcore.application.repositories import RepositoryApplicationService
@@ -71,7 +71,11 @@ def test_registered_lifecycle_and_serving(fixture) -> None:
 
     assert writer.run("rebuild", repository)["mode"] == "rebuild"
     inspector = RuntimeInspectionService(config)
-    assert inspector.doctor().healthy
+    doctor = inspector.doctor()
+    assert doctor.healthy
+    assert next(check for check in doctor.checks if check.name == "backend_connectivity").to_mapping() == {
+        "name": "backend_connectivity", "status": "ok", "version": sqlite3.sqlite_version,
+    }
     assert inspector.readiness()["ready"]
     assert writer.run("plan", repository)["mode"] == "noop"
     assert writer.run("sync", repository)["mode"] == "noop"
@@ -305,5 +309,56 @@ os._exit(31)
     assert store.load_documents(config.repository)
 
 
-def test_fts5_probe() -> None:
-    probe_fts5()
+@pytest.fixture
+def uncached_sqlite_probe() -> Iterator[None]:
+    probe_sqlite_runtime.cache_clear()
+    yield
+    probe_sqlite_runtime.cache_clear()
+
+
+def test_sqlite_probe_rejects_old_library(fixture, uncached_sqlite_probe, monkeypatch) -> None:
+    _, _, config = fixture
+    monkeypatch.setattr(sqlite3, "sqlite_version", "3.34.1")
+    monkeypatch.setattr(sqlite3, "sqlite_version_info", (3, 34, 1))
+    store = _store(config)
+    with (
+        pytest.raises(KnowledgeSearchError, match=r"SQLite 3\.34\.1.*3\.35\.0") as error,
+        store.transaction(write=True, create=True),
+    ):
+        pytest.fail("incompatible runtime opened an index")
+    assert error.value.category == "sqlite_runtime_incompatible"
+    assert not store.path.exists()
+    report = RuntimeInspectionService(config).doctor()
+    assert not report.healthy
+    assert next(check for check in report.checks if check.name == "backend_connectivity").to_mapping() == {
+        "name": "backend_connectivity", "status": "failed",
+        "category": "sqlite_runtime_incompatible", "version": "3.34.1",
+    }
+
+
+@pytest.mark.parametrize(("operation", "category"), [
+    ("CREATE VIRTUAL TABLE", "fts5_unavailable"),
+    ("PRAGMA journal_mode = WAL", "sqlite_runtime_incompatible"),
+    ("MATERIALIZED", "sqlite_runtime_incompatible"),
+    ("RETURNING", "sqlite_runtime_incompatible"),
+])
+def test_sqlite_probe_rejects_missing_operations(
+    operation, category, uncached_sqlite_probe, monkeypatch,
+) -> None:
+    connect = sqlite3.connect
+
+    class IncompatibleConnection(sqlite3.Connection):
+        def execute(self, sql, parameters=()):
+            if operation == "PRAGMA journal_mode = WAL" and operation in sql:
+                return super().execute("PRAGMA journal_mode = DELETE")
+            if operation in sql:
+                raise sqlite3.OperationalError(f"SQLite does not support {operation}")
+            return super().execute(sql, parameters)
+
+    def connect_incompatible(*args, **kwargs):
+        return connect(*args, **kwargs, factory=IncompatibleConnection)
+
+    monkeypatch.setattr(sqlite3, "connect", connect_incompatible)
+    with pytest.raises(KnowledgeSearchError, match=sqlite3.sqlite_version) as error:
+        probe_sqlite_runtime()
+    assert error.value.category == category

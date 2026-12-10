@@ -8,6 +8,7 @@ satisfaction or semantic authority.
 | Suite | Class | Purpose |
 | --- | --- | --- |
 | [baseline-v1](baseline-v1/) | Official, frozen | Nine-backend/mode retrieval matrix and ContextYield |
+| [embedded-sqlite-v1](embedded-sqlite-v1/) | Controlled experiment | Registered lexical and targeted acquisition on pinned FetchCore and RetrievalGate corpora |
 | [evidence-context-yield](evidence-context-yield/) | Diagnostic baseline | Read-only SolrCloud acquisition costs, reviewed line budgets and frozen replay |
 | [search-intent-v2](search-intent-v2/) | Controlled experiment | Paired serving/query representation comparison |
 | [targeted-exact](targeted-exact/) | Controlled experiment | Exact acquisition and constrained fallback measurements |

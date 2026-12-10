@@ -1,0 +1,160 @@
+{
+  "schema_version": 2,
+  "review_version": 1,
+  "corpus": {
+    "corpus_id": "retrievalgate-v0.1.0-784d6e7",
+    "repository": "oalangomes/retrievalgate",
+    "revision": "784d6e77db381960aebca5e6f944768a135b83e3"
+  },
+  "queries": [
+    {
+      "id": "adapter-request",
+      "intent": {
+        "schema_version": 2,
+        "anchors": [
+          {
+            "type": "anchor",
+            "kind": "path",
+            "value": "src/retrievalgate/adapter.py"
+          }
+        ]
+      },
+      "required_evidence": [
+        {
+          "id": "query-envelope",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/retrievalgate/adapter.py",
+                  "line_start": 21,
+                  "line_end": 25
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "compare-suites",
+      "intent": {
+        "schema_version": 2,
+        "canonical_query": "compare_results scenario fingerprint compatibility"
+      },
+      "required_evidence": [
+        {
+          "id": "compare-compatible-suites",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/retrievalgate/comparison.py",
+                  "line_start": 178,
+                  "line_end": 183
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "fingerprint-mismatch",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/retrievalgate/comparison.py",
+                  "line_start": 108,
+                  "line_end": 119
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "adapter-process",
+      "intent": {
+        "schema_version": 2,
+        "canonical_query": "run_adapter subprocess timeout stdin"
+      },
+      "required_evidence": [
+        {
+          "id": "command-boundary",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/retrievalgate/adapter.py",
+                  "line_start": 27,
+                  "line_end": 36
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "timeout-error",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/retrievalgate/adapter.py",
+                  "line_start": 37,
+                  "line_end": 40
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rank-recall",
+      "intent": {
+        "schema_version": 2,
+        "canonical_query": "evaluate relevant ranks recall reciprocal rank"
+      },
+      "required_evidence": [
+        {
+          "id": "expected-result-ranks",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/retrievalgate/evaluator.py",
+                  "line_start": 33,
+                  "line_end": 38
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "recall-and-rr",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/retrievalgate/evaluator.py",
+                  "line_start": 40,
+                  "line_end": 46
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "structural": {
+    "repository": "oalangomes/retrievalgate",
+    "source_path": "src/retrievalgate/comparison.py",
+    "symbol_name": "retrievalgate.comparison.compare_results",
+    "line": 181,
+    "target_path": "src/retrievalgate/comparison.py",
+    "target_name": "_index_scenarios",
+    "source_text": "_index_scenarios(baseline"
+  }
+}

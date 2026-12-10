@@ -8,6 +8,12 @@
       "purpose": "backend-neutral retrieval and ContextYield on frozen real corpus"
     },
     {
+      "id": "embedded-sqlite-v1",
+      "classification": "controlled_experiment",
+      "protocol": "fetchcore.embedded-sqlite-v1",
+      "purpose": "registered lexical and targeted acquisition on pinned FetchCore and RetrievalGate corpora"
+    },
+    {
       "id": "evidence-context-yield",
       "classification": "controlled_experiment",
       "protocol": "fetchcore.evidence-context-yield",
