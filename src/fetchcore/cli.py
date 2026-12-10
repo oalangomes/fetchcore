@@ -62,13 +62,27 @@ def doctor(config_path: Path | None, as_json: bool) -> None:
 
 @main.command("readiness")
 @click.option("--config", "config_path", type=click.Path(path_type=Path, dir_okay=False))
+@click.option("--repo", "repository", help="Inspect one registered local workspace.")
+@click.option("--cache-root", type=click.Path(path_type=Path, file_okay=False))
+@click.option("--allowed-root", multiple=True, type=click.Path(path_type=Path, file_okay=False))
 @click.option("--json", "as_json", is_flag=True, help="Emit deterministic JSON.")
-def readiness(config_path: Path | None, as_json: bool) -> None:
+def readiness(config_path: Path | None, repository: str | None, cache_root: Path | None,
+              allowed_root: tuple[Path, ...], as_json: bool) -> None:
     """Check if the configured repository, snapshot, and retrieval mode are usable."""
     from fetchcore.application.readiness import inspect_readiness
 
+    if repository is None and (cache_root is not None or allowed_root):
+        raise click.UsageError("--cache-root and --allowed-root require --repo")
     try:
-        report = inspect_readiness(RuntimeInspectionService.from_sources(path=config_path))
+        if repository is None:
+            report = inspect_readiness(RuntimeInspectionService.from_sources(path=config_path))
+        else:
+            serving = RepositoryRetrievalApplicationService.from_sources(
+                config_path=config_path, cache_root=cache_root, allowed_roots=allowed_root or None,
+                bind_repository=repository,
+            )
+            with serving.bound_runtime() as runtime:
+                report = inspect_readiness(RuntimeInspectionService(runtime))
     except (KnowledgeSearchError, OSError, ValueError, yaml.YAMLError) as exc:
         category = getattr(exc, "category", "invalid_runtime_configuration")
         if as_json:
