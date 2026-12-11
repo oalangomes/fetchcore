@@ -512,3 +512,146 @@ def test_vector_lifecycle_and_legacy_read_paths(fixture, monkeypatch: pytest.Mon
     resumed = writer(replacement).run("rebuild", repository)["execution"]
     assert resumed["embedding"]["embedding_vectors_reused_from_projection"] > 0
     assert all("alternate.py" not in text for batch in calls for text in batch)
+
+
+def test_impact_uses_pinned_incremental_and_previous_evidence(fixture) -> None:
+    from hashlib import sha256
+
+    from fetchcore.application import AnalyzeImpactRequest, ChangedPath
+    from fetchcore.application.runtime_config import service_from_runtime_config
+
+    repo, repositories, config = fixture
+    repository = config.repository
+    assert repository is not None
+    source = repo / "service.py"
+    source.write_text(
+        "def leaf():\n    return 'old'\n\n"
+        "def middle():\n    return leaf()\n\n"
+        "def root():\n    return middle()\n",
+        encoding="utf-8",
+    )
+    (repo / "alternate.py").write_text("def leaf():\n    return 'homonym'\n", encoding="utf-8")
+    (repo / "removed.py").write_text(
+        "def removed():\n    return 'old'\n\ndef old_caller():\n    return removed()\n",
+        encoding="utf-8",
+    )
+    (repo / "tests").mkdir()
+    (repo / "lib.js").write_text("export function unit() { return 1; }\n", encoding="utf-8")
+    (repo / "tests" / "unit.test.js").write_text(
+        "export async function check() {\n"
+        "  const subject = await import('../lib.js');\n"
+        "  return subject.unit();\n}\n",
+        encoding="utf-8",
+    )
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.name", "Impact test")
+    _git(repo, "config", "user.email", "impact@example.test")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "Base")
+    base = _git(repo, "rev-parse", "HEAD")
+    previous_data = repo.parent / "previous-data"
+    previous_data.mkdir(mode=0o700)
+    previous_config = replace(config, backend_settings={"data_dir": str(previous_data)})
+    previous_driver = _context(previous_config, revision=base, branch="main").driver
+    first = _context(config, revision=base, branch="main").driver
+    assert previous_driver is not None and first is not None
+    previous_driver.run("rebuild")
+    first.run("rebuild")
+    previous = service_from_runtime_config(previous_config)
+
+    source.write_text(source.read_text().replace("'old'", "'new'"), encoding="utf-8")
+    (repo / "removed.py").unlink()
+    (repo / "alternate.py").rename(repo / "renamed.py")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "Update, remove and rename")
+    target = _git(repo, "rev-parse", "HEAD")
+
+    driver = _context(config, revision=target, branch="main").driver
+    assert driver is not None
+    synced = driver.run("sync")
+    assert synced["discovery"]["mode"] == "git-delta"
+    service = RepositoryRetrievalApplicationService(repositories, config)
+    request = AnalyzeImpactRequest(
+        repository, target, base,
+        (ChangedPath("service.py", 2, 2), ChangedPath("removed.py", 2, 2, "before"),
+         ChangedPath("lib.js")),
+        relation_types=("calls", "tests"), depth=2,
+    )
+    result = service.analyze_impact(request, base_service=previous)
+    assert [symbol.name for symbol in result.changed_symbols] == ["leaf", "unit"]
+    assert [symbol.name for symbol in result.previous_only_symbols] == ["removed"]
+    assert {(path.relations[-1].target, len(path.relations)) for path in result.possible_impacts} == {
+        ("leaf", 1), ("middle", 2), ("removed", 1),
+    }
+    assert [path.relations[-1].path for path in result.related_tests] == ["tests/unit.test.js"]
+    assert result.target.revision == target and result.base is not None and result.base.revision == base
+    assert result.changed_symbols[0].checksum == f"sha256:{sha256(source.read_bytes()).hexdigest()}"
+    assert all(len({edge.revision for edge in path.relations}) == 1 for path in result.possible_impacts)
+    assert "depth_limit" in result.truncation
+    assert "previous_snapshot_unavailable" in service.analyze_impact(request).diagnostics
+    git_result = service.analyze_impact(replace(request, changes=()), base_service=previous)
+    assert {(x.path, x.side) for x in git_result.changes} == {
+        ("service.py", "after"), ("renamed.py", "after"), ("service.py", "before"),
+        ("alternate.py", "before"), ("removed.py", "before"),
+    }
+    assert {x.path for x in git_result.previous_only_symbols} == {"removed.py", "alternate.py"}
+
+    limited = service.analyze_impact(replace(request, expansion_budget=1))
+    assert limited.relation_lookups == 1
+    assert "expansion_budget" in limited.truncation
+    assert all(len(path.relations) == 1 for path in limited.possible_impacts)
+    with pytest.raises(KnowledgeSearchError, match="revision"):
+        service.analyze_impact(replace(request, target_revision=base))
+    rebuilt = driver.run("rebuild")["execution"]["snapshot"]
+    assert result.target.semantic_corpus_digest == rebuilt["semantic_corpus_digest"]
+    assert service.analyze_impact(request, base_service=previous).to_mapping() == result.to_mapping()
+
+
+def test_impact_transport_parity_through_registered_sqlite(fixture) -> None:
+    import asyncio
+    import json
+
+    from click.testing import CliRunner
+
+    from fetchcore.application import AnalyzeImpactRequest, ChangedPath
+    from fetchcore.cli import main
+    from fetchcore.serving.mcp import create_mcp_server
+
+    repo, repositories, config = fixture
+    repository = config.repository
+    assert repository is not None
+    (repo / "service.py").write_text(
+        "def leaf():\n    return 1\n\ndef caller():\n    return leaf()\n",
+        encoding="utf-8",
+    )
+    driver = _context(config).driver
+    assert driver is not None
+    driver.run("rebuild")
+    service = RepositoryRetrievalApplicationService(repositories, config)
+    data = config.backend_settings["data_dir"]
+    settings = repo.parent / "client.yml"
+    settings.write_text(
+        f"version: 1\nruntime:\n  backend: sqlite\nbackends:\n  sqlite:\n    data_dir: {data}\n",
+        encoding="utf-8",
+    )
+    expected = service.analyze_impact(AnalyzeImpactRequest(
+        repository, changes=(ChangedPath("service.py", 2, 2),),
+        relation_types=("calls",), limit=10,
+    )).to_mapping()
+    assert len(expected["possible_impacts"]) == 1
+    command = CliRunner().invoke(main, [
+        "analyze-impact", "--repo", repository, "--span", "service.py", "2", "2",
+        "--relation-type", "calls", "--limit", "10", "--json",
+        "--config", str(settings), "--cache-root", str(repo.parent / "registry"),
+        "--allowed-root", str(repo),
+    ])
+    assert command.exit_code == 0, (command.output, command.exception)
+    assert json.loads(command.output)["result"] == expected
+
+    server = create_mcp_server(service)
+    response = asyncio.run(server.call_tool("analyze_impact", {
+        "repository": repository, "changes": [{"path": "service.py", "line_start": 2, "line_end": 2}],
+        "relation_types": ["calls"], "limit": 10,
+    }))
+    assert not response.is_error
+    assert response.structured_content == expected

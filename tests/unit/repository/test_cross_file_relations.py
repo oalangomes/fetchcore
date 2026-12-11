@@ -155,3 +155,63 @@ def test_ambiguous_declaration_is_never_resolved_and_target_removal_clears_edge(
         for document in removed.documents
         for relation in document.evidence.relations.semantic
     )
+
+
+def test_python_local_calls_require_a_unique_lexical_binding(tmp_path: Path) -> None:
+    (tmp_path / "other.py").write_text("def target():\n    return 9\n", encoding="utf-8")
+    (tmp_path / "service.py").write_text(
+        "def target():\n    return 1\n\n"
+        "def caller():\n    return target()\n\n"
+        "def shadow(target):\n    return target()\n\n"
+        "def rebound():\n    target = lambda: 2\n    return target()\n\n"
+        "def indirect():\n    alias = target\n    return alias()\n\n"
+        "def before_definition():\n    return later()\n\n"
+        "def later():\n    return 4\n\n"
+        "class Service:\n    def target(self):\n        return 3\n"
+        "    def call(self):\n        return target()\n",
+        encoding="utf-8",
+    )
+    documents = _indexer("rev-a").index(tmp_path).documents
+    target = find_symbol(documents, "service.target")[0]
+    other = find_symbol(documents, "other.target")[0]
+    caller = find_symbol(documents, "caller")[0]
+    method = find_symbol(documents, "service.Service.call")[0]
+    incoming = get_related(documents, target, direction="incoming")
+    assert {edge.source_identity for edge in incoming} == {caller.identity, method.identity}
+    assert not get_related(documents, other, direction="incoming")
+    plan = get_related(documents, caller, relation_types=("calls",))
+    assert [(e.status, e.line, e.target_identity) for e in plan] == [
+        ("resolved", 5, target.identity),
+    ]
+    for name in ("shadow", "rebound"):
+        outgoing = get_related(documents, find_symbol(documents, name)[0], relation_types=("calls",))
+        assert [(e.status, e.target_identity) for e in outgoing] == [("unresolved", None)]
+    assert not get_related(documents, find_symbol(documents, "indirect")[0], relation_types=("calls",))
+    early = find_symbol(documents, "before_definition")[0]
+    assert [(e.status, e.target_identity) for e in get_related(documents, early)] == [
+        ("unresolved", None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        "target = other",
+        "from different import target",
+        "if FLAG:\n    def target():\n        pass",
+        "def modify():\n    global target\n    target = other",
+        "def target():\n    return 2",
+    ],
+)
+def test_python_rebinding_keeps_direct_observation_ambiguous(tmp_path: Path, write: str) -> None:
+    (tmp_path / "service.py").write_text(
+        "def target():\n    return 1\n\n"
+        + write + "\n\ndef caller():\n    return target()\n",
+        encoding="utf-8",
+    )
+    documents = _indexer("rev-a").index(tmp_path).documents
+    caller = find_symbol(documents, "caller")[0]
+    plan = get_related(documents, caller, relation_types=("calls",))
+    assert [(e.status, e.target_identity) for e in plan] == [("ambiguous", None)]
+    for target in find_symbol(documents, "target"):
+        assert not get_related(documents, target, direction="incoming")

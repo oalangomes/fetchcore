@@ -43,3 +43,8 @@ from .graph_navigation import (
     GraphNavigationResult as GraphNavigationResult,
     RouteSelector as RouteSelector,
 )
+from .impact import (
+    AnalyzeImpactRequest as AnalyzeImpactRequest,
+    ChangedPath as ChangedPath,
+    ImpactAnalysisResult as ImpactAnalysisResult,
+)

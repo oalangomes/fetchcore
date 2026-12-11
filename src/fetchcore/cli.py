@@ -18,6 +18,9 @@ from fetchcore.application import (
     SourceReadRequest,
     SourceReadResult,
     NavigateGraphRequest,
+    AnalyzeImpactRequest,
+    ChangedPath,
+    ImpactAnalysisResult,
     load_runtime_config,
 )
 from fetchcore.application.indexing import (
@@ -340,6 +343,51 @@ def get_related(
             source, repository, revision, relation_types, direction, limit, depth, require_resolution,
         )),
         lambda result: result.to_mapping(), _render_navigation,
+    )
+
+
+@main.command("analyze-impact")
+@click.option("--base-revision")
+@click.option("--path", "paths", multiple=True, help="Whole changed path on the target side.")
+@click.option("--span", type=(str, int, int), multiple=True,
+              help="Target path, first line and last line (inclusive).")
+@click.option("--before-path", "before_paths", multiple=True, help="Whole changed path on the base side.")
+@click.option("--before-span", type=(str, int, int), multiple=True,
+              help="Base path, first line and last line (inclusive).")
+@click.option("--relation-type", "relation_types", multiple=True)
+@click.option("--depth", type=int, default=2, show_default=True)
+@click.option("--expansion-budget", type=int, default=60, show_default=True)
+@_navigation_options
+def analyze_impact(
+    base_revision: str | None, paths: tuple[str, ...], span: tuple[tuple[str, int, int], ...],
+    before_paths: tuple[str, ...], before_span: tuple[tuple[str, int, int], ...],
+    relation_types: tuple[str, ...], depth: int, expansion_budget: int,
+    repository: str, revision: str | None, limit: int, config_path: Path | None,
+    cache_root: Path | None, allowed_root: tuple[Path, ...], as_json: bool,
+) -> None:
+    """Return bounded potential impacts and test evidence from canonical relations."""
+    from dataclasses import replace
+
+    def execute() -> ImpactAnalysisResult:
+        changes = (
+            *(ChangedPath(path) for path in paths),
+            *(ChangedPath(path, first, last) for path, first, last in span),
+            *(ChangedPath(path, side="before") for path in before_paths),
+            *(ChangedPath(path, first, last, "before") for path, first, last in before_span),
+        )
+        request = AnalyzeImpactRequest(
+            repository, revision, base_revision, changes,
+            depth=depth, limit=limit, expansion_budget=expansion_budget,
+        )
+        if relation_types:
+            request = replace(request, relation_types=relation_types)
+        return RepositoryRetrievalApplicationService.from_sources(
+            config_path=config_path, cache_root=cache_root, allowed_roots=allowed_root or None,
+        ).analyze_impact(request)
+
+    _run_repository_retrieval(
+        "analyze_impact", as_json, execute, lambda result: result.to_mapping(),
+        lambda result: click.echo(json.dumps(result.to_mapping(), indent=2, sort_keys=True)),
     )
 
 

@@ -795,6 +795,9 @@ class _StructureObservation(Protocol):
     def dynamic_binding_invalidations(self) -> tuple[tuple[str, int], ...]: ...
 
     @property
+    def python_local_calls(self) -> tuple[CallEvidence, ...]: ...
+
+    @property
     def proven_fastapi_receivers(self) -> tuple[str, ...]: ...
 
     @property
@@ -824,6 +827,7 @@ class _EnrichedStructureObservation:
     typed_imports: tuple[ImportEvidence, ...]
     dynamic_binding_invalidations: tuple[tuple[str, int], ...]
     proven_fastapi_receivers: tuple[str, ...]
+    python_local_calls: tuple[CallEvidence, ...]
     exports: tuple[str, ...]
     symbols: tuple[_SymbolObservation, ...]
     chunk_symbols: tuple[_SymbolObservation, ...]
@@ -862,6 +866,7 @@ def extract_source_structure(
             typed_imports=(),
             dynamic_binding_invalidations=(),
             proven_fastapi_receivers=(),
+            python_local_calls=(),
             exports=(),
             symbols=(),
             chunk_symbols=(),
@@ -904,6 +909,7 @@ def extract_source_structure(
         proven_fastapi_receivers=(
             proven_fastapi_receivers(content) if structure.language.casefold() == "python" else ()
         ),
+        python_local_calls=getattr(structure, "python_local_calls", ()),
         exports=structure.exports,
         symbols=structure.symbols,
         chunk_symbols=_safe_rich_chunk_symbols(structure.chunk_symbols),
@@ -1106,6 +1112,15 @@ def build_knowledge_evidence(
                         structure.dynamic_binding_invalidations
                     ),
                 )
+                if structure.python_local_calls:
+                    end = chunk_line_start + len(chunk_content.splitlines()) - 1
+                    local_calls = tuple(dict.fromkeys(
+                        call for call in structure.python_local_calls
+                        if call.line is not None and chunk_line_start <= call.line <= end
+                    ))
+                    local_keys = {(call.callee, call.line) for call in local_calls}
+                    calls = (*tuple(call for call in calls
+                                    if (call.callee, call.line) not in local_keys), *local_calls)
                 if knowledge_type == "tests":
                     test_targets = _derive_test_targets(
                         calls,

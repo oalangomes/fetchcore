@@ -1,4 +1,4 @@
-"""Resolve import-bound relations against exact current canonical declarations.
+"""Resolve proven module bindings against exact current canonical declarations.
 
 This resolver runs during explicit indexing. An import must identify one
 repository-local source file and that file must contain one matching
@@ -21,8 +21,7 @@ class ImportBoundRelationResolver:
     """Resolve Python and JS/TS import bindings without backend dependencies."""
 
     indexing_contract_id = "fetchcore.import-bound-relations"
-    # Version 3 combines the Python receiver guard and the JS/TS member guard.
-    indexing_contract_version = "3"
+    indexing_contract_version = "4"
 
     def resolve(
         self, documents: tuple[KnowledgeDocument, ...],
@@ -41,6 +40,7 @@ class ImportBoundRelationResolver:
                 if item.evidence_basis not in {
                     "import-path", "import-path-and-declaration",
                     "import-binding-and-canonical-declaration",
+                    "local-binding-and-canonical-declaration",
                 }
             )
             candidates: list[SemanticRelationEvidence] = []
@@ -67,15 +67,17 @@ class ImportBoundRelationResolver:
                     ))
             for kind, observations in (("calls", document.evidence.relations.calls),):
                 for observation in observations:
-                    if observation.source is None or observation.resolution not in {
+                    local = document.language == "python" and observation.resolution == "local_binding"
+                    if not local and (observation.source is None or observation.resolution not in {
                         "import_binding", "dynamic_import_binding",
-                    }:
+                    }):
                         continue
                     if document.language in {"javascript", "typescript"} and "." in observation.callee:
                         # The import identifies a module, but the call evidence does not
                         # establish which value receives the member access.
                         continue
-                    target_path = _import_path(document, observation.source, by_path)
+                    target_path = (document.path if local else
+                                   _import_path(document, observation.source or "", by_path))
                     if target_path is None:
                         continue
                     target_name = observation.target.rsplit(".", 1)[-1]
@@ -89,7 +91,9 @@ class ImportBoundRelationResolver:
                         )
                     )):
                         continue
-                    target = _unique_target(by_path[target_path], target_name)
+                    target = _unique_target(
+                        by_path[target_path], target_name, module_level=local,
+                    )
                     if target is None:
                         continue
                     owner = _unique_owner(document, observation.source_symbol, observation.line)
@@ -101,7 +105,8 @@ class ImportBoundRelationResolver:
                         continue
                     candidates.append(SemanticRelationEvidence(
                         kind, observation.target, resolution="exact-unique",
-                        evidence_basis="import-binding-and-canonical-declaration",
+                        evidence_basis=("local-binding-and-canonical-declaration" if local else
+                                        "import-binding-and-canonical-declaration"),
                         source_identity=owner.identity.key,
                         target_identity=declaration.identity.key,
                         target_document_id=target_document.id,
@@ -186,7 +191,7 @@ def _import_path(
 
 
 def _unique_target(
-    documents: list[KnowledgeDocument], name: str | None,
+    documents: list[KnowledgeDocument], name: str | None, *, module_level: bool = False,
 ) -> tuple[KnowledgeDocument, SymbolEvidence | None] | None:
     if name is None:
         return documents[0], None
@@ -194,6 +199,7 @@ def _unique_target(
         item.identity.key: (document, item)
         for document in documents for item in document.evidence.declarations
         if item.identity is not None and item.name == name
+        and (not module_level or (item.container is None and item.kind == "function"))
     }
     return next(iter(found.values())) if len(found) == 1 else None
 

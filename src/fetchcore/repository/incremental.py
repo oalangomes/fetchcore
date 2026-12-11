@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import time
 from collections import defaultdict
@@ -170,10 +171,7 @@ class GitRepositoryChangeDetector:
         git_diff_seconds = 0.0
         if previous_revision != current_revision:
             diff_started = self.timer()
-            committed = _git_name_status(
-                root,
-                ("diff", "--name-status", "-z", "--find-renames", previous_revision, current_revision),
-            )
+            committed = _committed_name_status(root, previous_revision, current_revision)
             git_diff_seconds += max(0.0, self.timer() - diff_started)
             if committed is None:
                 return _full_scan(previous_revision, current_revision, "commit_delta_unavailable")
@@ -214,6 +212,31 @@ class GitRepositoryChangeDetector:
             removed_paths=tuple(sorted(removed)),
             git_diff_duration_ms=max(0, round(git_diff_seconds * 1_000)),
         )
+
+def committed_repository_paths(
+    workspace: Path, base_revision: str, target_revision: str,
+) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
+    """Return affected paths on the target and base sides of two exact commits."""
+    for revision in (base_revision, target_revision):
+        if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", revision):
+            raise ValueError("commit diff requires full Git object IDs")
+        if _git_text(workspace, ("rev-parse", "--verify", f"{revision}^{{commit}}")) != revision:
+            return None
+    paths = _committed_name_status(workspace, base_revision, target_revision, with_before=True)
+    if paths is None or any(not _safe_relative_path(path) for path in paths[0] | paths[1]):
+        return None
+    return tuple(sorted(paths[0])), tuple(sorted(paths[1]))
+
+
+def _committed_name_status(
+    workspace: Path, base_revision: str, target_revision: str, *, with_before: bool = False,
+) -> tuple[set[str], set[str]] | None:
+    return _git_name_status(
+        workspace,
+        ("diff", "--no-ext-diff", "--no-textconv", "--name-status", "-z", "--find-renames",
+         base_revision, target_revision, "--"),
+        with_before=with_before,
+    )
 
 
 def _elapsed_ms(started: float, ended: float) -> int:
@@ -277,6 +300,8 @@ def _git_bytes(workspace: Path, args: Sequence[str]) -> bytes | None:
 def _git_name_status(
     workspace: Path,
     args: Sequence[str],
+    *,
+    with_before: bool = False,
 ) -> tuple[set[str], set[str]] | None:
     payload = _git_bytes(workspace, args)
     if payload is None:
@@ -309,6 +334,8 @@ def _git_name_status(
             removed.add(path)
         elif code in {"A", "M", "T"}:
             changed.add(path)
+            if with_before and code != "A":
+                removed.add(path)
         else:
             return None
     return changed, removed
