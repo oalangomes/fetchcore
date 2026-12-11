@@ -4,7 +4,8 @@ Use an installed wheel to search an authorized repository. Choose Local for
 lexical search directly against a workspace, or Server for an explicitly
 indexed, persistent projection. Both profiles use the same CLI and stdio MCP
 entry points. [ADR-0005](../adr/ADR-0005-developer-local-installation.md) records
-the operator responsibilities.
+the operator responsibilities. For an embedded persistent index, follow
+[Developer Local with SQLite FTS5](developer-local-sqlite.md).
 
 ## Install a wheel
 

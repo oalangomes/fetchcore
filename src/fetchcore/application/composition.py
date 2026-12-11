@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 BackendFactory = Callable[[], KnowledgeSearchBackend]
 EmbeddingFactory = Callable[[EmbeddingConfig, Mapping[str, object]], EmbeddingProvider]
-BUILTIN_BACKEND_IDS = frozenset({"local-semantic", "solr", "opensearch", "qdrant-vector"})
+BUILTIN_BACKEND_IDS = frozenset({"local-semantic", "solr", "opensearch", "qdrant-vector", "sqlite"})
 BUILTIN_EMBEDDING_PROVIDER_IDS = frozenset({"ollama", "litellm", "bifrost"})
 
 
@@ -206,8 +206,14 @@ def builtin_backend_factories(
             backend_name="Qdrant vector",
         )
 
+    def sqlite_backend() -> KnowledgeSearchBackend:
+        from fetchcore.adapters.retrieval.sqlite.backend import SQLiteBackend
+
+        return SQLiteBackend()
+
     return {
         "local-semantic": LocalSemanticBackend,
+        "sqlite": sqlite_backend,
         "solr": lambda: SolrBackend(
             embedding_factory=lambda retrieval: registry.create(
                 retrieval.dense.embedding, backend_id="solr", backend_name="Solr"

@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 RUNTIME_CONFIG_VERSION = 1
 RuntimeConfigValueSource = Literal["default", "config_file", "environment", "explicit"]
 _BACKEND_FIELDS = {
+    "sqlite": frozenset({"data_dir"}),
     "local-semantic": frozenset({
         "file_patterns", "exclude_dirs", "max_files_scanned", "max_file_bytes",
         "max_total_bytes", "max_matches", "context_lines", "merge_adjacent_lines",
@@ -219,6 +220,7 @@ class FetchCoreRuntimeConfig:
     sources: Mapping[str, RuntimeConfigValueSource] = field(
         default_factory=dict, compare=False, repr=False,
     )
+    source_scope: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if self.backend not in BUILTIN_BACKEND_IDS:
@@ -264,7 +266,11 @@ def validate_backend_settings(backend: str, settings: Mapping[str, object]) -> N
     ):
         if key in data:
             _string(data[key], f"backends.{backend}.{key}")
-    if backend == "solr":
+    if backend == "sqlite":
+        from fetchcore.adapters.retrieval.sqlite.store import data_directory
+
+        data_directory(data)
+    elif backend == "solr":
         from fetchcore.adapters.retrieval.solr.backend import SolrSettings
 
         SolrSettings.from_mapping(data)
@@ -356,6 +362,9 @@ def _env_overlay(env: Mapping[str, str], default_backend: str) -> dict[str, obje
                     except ValueError as exc:
                         raise ValueError(f"{name} must be a positive integer") from exc
                 backend_settings[field_name.lower()] = setting_value
+
+    if selected == "sqlite" and "FETCHCORE_SQLITE_DATA_DIR" in env:
+        backend_settings["data_dir"] = env["FETCHCORE_SQLITE_DATA_DIR"]
 
     retrieval = pick("FETCHCORE_RETRIEVAL", "FETCHCORE_MCP_RETRIEVAL")
     if "FETCHCORE_RETRIEVAL" in env and not env["FETCHCORE_RETRIEVAL"].strip():
@@ -565,13 +574,28 @@ def service_from_runtime_config(
         config, backends=backends, providers=providers,
     )
     repository = config.repository or config.workspace.name
+    settings = dict(config.backend_settings)
+    revision = config.revision
+    if config.backend == "sqlite":
+        from fetchcore.adapters.retrieval.sqlite.backend import validate_retrieval
+        from fetchcore.repository.sources import LocalWorkspaceSourceProvider, RepositorySourceRequest
+
+        if config.retrieval is not None:
+            validate_retrieval(config.retrieval)
+        if config.source_scope is not None:
+            settings["_source_scope"] = config.source_scope
+        else:
+            with LocalWorkspaceSourceProvider().materialize(
+                RepositorySourceRequest(config.workspace, repository=repository, revision=revision),
+            ) as source:
+                revision = source.revision
     binding = RepositoryBinding(
         repository=repository,
         workspace=config.workspace,
         backend=config.backend,
-        revision=config.revision,
+        revision=revision,
         branch=config.branch,
-        settings=dict(config.backend_settings),
+        settings=settings,
         retrieval=config.retrieval,
         knowledge_types=config.knowledge_types,
         repository_paths=config.repository_paths,

@@ -47,11 +47,14 @@ class RuntimeCheck:
     name: str
     status: CheckStatus
     category: str | None = None
+    version: str | None = None
 
     def to_mapping(self) -> dict[str, str]:
         result = {"name": self.name, "status": self.status}
         if self.category is not None:
             result["category"] = self.category
+        if self.version is not None:
+            result["version"] = self.version
         return result
 
 
@@ -294,11 +297,16 @@ class RuntimeInspectionService:
 
         if self.config.retrieval is not None and backend is not None:
             try:
-                validate_backend_retrieval(
-                    self.config.retrieval,
-                    backend_id=self.config.backend,
-                    capabilities=backend.retrieval_capabilities,
-                )
+                if self.config.backend == "sqlite":
+                    from fetchcore.adapters.retrieval.sqlite.backend import validate_retrieval
+
+                    validate_retrieval(self.config.retrieval)
+                else:
+                    validate_backend_retrieval(
+                        self.config.retrieval,
+                        backend_id=self.config.backend,
+                        capabilities=backend.retrieval_capabilities,
+                    )
             except (KnowledgeSearchError, ValueError) as exc:
                 checks.append(RuntimeCheck(
                     "retrieval_compatibility", "failed", _error_category(exc),
@@ -322,6 +330,8 @@ class RuntimeInspectionService:
         return inspect_readiness(self).to_mapping()
 
     def _required_embedding(self) -> EmbeddingConfig | None:
+        if self.config.backend == "sqlite":
+            return None
         if self.config.retrieval is not None and self.config.retrieval.dense.enabled:
             return self.config.retrieval.dense.embedding
         if self.config.backend == "qdrant-vector" and self.config.retrieval is None:
@@ -345,6 +355,8 @@ class RuntimeInspectionService:
                 ),
                 RuntimeCheck("schema_compatibility", "not_required"),
             )
+        if backend_id == "sqlite":
+            return self._probe_sqlite()
         if backend_id == "solr":
             return self._probe_solr()
         if backend_id == "opensearch":
@@ -373,6 +385,36 @@ class RuntimeInspectionService:
             "Runtime inspection has no safe probe for the selected backend",
             category="unsupported_backend",
         )
+
+    def _probe_sqlite(self) -> tuple[RuntimeCheck, ...]:
+        from fetchcore.adapters.retrieval.sqlite.store import probe_sqlite_runtime, sqlite_runtime_version
+        from fetchcore.application.indexing import build_index_context
+
+        version = sqlite_runtime_version()
+        try:
+            probe_sqlite_runtime()
+        except KnowledgeSearchError as exc:
+            return (
+                RuntimeCheck("backend_connectivity", "failed", exc.category, version=version),
+                RuntimeCheck("schema_compatibility", "not_checked"),
+            )
+        schema = RuntimeCheck("schema_compatibility", "not_checked")
+        if self.config.repository is not None:
+            try:
+                context = build_index_context(
+                    workspace=self.config.workspace, repository=self.config.repository,
+                    branch=self.config.branch, revision=self.config.revision, backend="sqlite",
+                    backend_settings=dict(self.config.backend_settings), source_scope=self.config.source_scope,
+                )
+                context.store.load_snapshot(self.config.repository)
+            except (KnowledgeSearchError, OSError, ValueError) as exc:
+                category = _error_category(exc)
+                schema = RuntimeCheck(
+                    "schema_compatibility", "not_checked" if category == "snapshot_missing" else "failed", category,
+                )
+            else:
+                schema = RuntimeCheck("schema_compatibility", "ok")
+        return (RuntimeCheck("backend_connectivity", "ok", version=version), schema)
 
     def _probe_health(self, health: Callable[[], object]) -> tuple[RuntimeCheck, ...]:
         try:
