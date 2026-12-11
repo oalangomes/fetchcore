@@ -18,6 +18,7 @@ from fetchcore.adapters.retrieval.qdrant.backend import (
     QdrantVectorIndexStore, QdrantVectorSettings, UrllibQdrantTransport,
 )
 from fetchcore.application import (
+    AnalyzeImpactRequest, ChangedPath,
     FindSymbolRequest, GetRelatedRequest, RepositoryBinding,
     RetrievalApplicationService, SourceReadRequest,
 )
@@ -106,7 +107,9 @@ def test_live_structural_index_navigation_and_incremental_removal(tmp_path: Path
     repository = "integration/structural"
     target = tmp_path / "target.py"
     caller = tmp_path / "caller.py"
-    target.write_text("def run():\n    return 1\n", encoding="utf-8")
+    target.write_text(
+        "def run():\n    return 1\n\ndef local_caller():\n    return run()\n", encoding="utf-8",
+    )
     caller.write_text(
         "from target import run as execute\ndef invoke():\n    execute()\n",
         encoding="utf-8",
@@ -137,8 +140,16 @@ def test_live_structural_index_navigation_and_incremental_removal(tmp_path: Path
     incoming = application.get_related(GetRelatedRequest(
         definition.identity, repository, relation_types=("calls",), direction="incoming",
     ))
-    assert len(incoming.results) == 1
-    assert incoming.results[0].source_identity == source.identity
+    local = application.find_symbol(FindSymbolRequest("target.local_caller", repository)).results[0]
+    assert {edge.source_identity for edge in incoming.results} == {source.identity, local.identity}
+    impact = application.analyze_impact(AnalyzeImpactRequest(
+        repository, changes=(ChangedPath("target.py", 2, 2),),
+        relation_types=("calls",), depth=1,
+    ))
+    assert {p.relations[0].source_identity for p in impact.possible_impacts} == {
+        source.identity, local.identity,
+    }
+    assert impact.target.revision == definition.revision
     assert "def run" in application.get_source(SourceReadRequest(
         definition.source_ref, repository=repository, revision=definition.revision,
         checksum=definition.checksum,

@@ -295,7 +295,7 @@ def test_persisted_identities_version_projection_route_semantics(monkeypatch: Mo
         "language_release": (3, 11, 16, "final", 0),
     })
     assert indexing_contract_fingerprint(indexer) == (
-        "sha256:428ef214f82e4bad2a87ef3563593d3f10a67e5422c71b03a38c5a80509e7743"
+        "sha256:dd6ac2c744628e518bbb2e1b923366dbc9cbe5290669e92cad7399581963ef44"
     )
     if "rust" in extractors:
         expanded = RepositoryIndexer(RepositoryIndexConfig(), symbol_extractors=extractors)

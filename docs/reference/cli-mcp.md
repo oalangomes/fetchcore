@@ -18,6 +18,7 @@
 | `fetchcore source <source-ref>` | Bounded, authorized source read from a search result reference. |
 | `fetchcore find-symbol <name> --repo <repo>` | Exact declaration lookup by name, qualified name or canonical identity. |
 | `fetchcore get-related <identity-or-source-ref> --repo <repo>` | Bounded outgoing structural observations with explicit coverage. |
+| `fetchcore analyze-impact --repo <repo> --path <path>` | Possible impact and related test evidence from changed paths, spans, or a commit pair. |
 | `fetchcore index graph-rebuild <repo>` | Explicitly build and activate a full graph generation for the current knowledge snapshot. |
 | `fetchcore index graph-status <repo>` | Inspect graph readiness and retained generations without mutation. |
 | `fetchcore navigate-graph <canonical-symbol-id> --repo <repo>` | Compose a bounded map of resolved relations and evidence, up to three hops. |
@@ -281,8 +282,59 @@ reports unavailable cross-file resolution explicitly and does not return
 unresolved observations as if resolved. Incoming traversal requires a canonical
 symbol identity and includes only edges with a uniquely resolved target. Other
 languages and relation families retain their observed or unsupported status.
-Multi-hop navigation is a separate optional GraphProjection capability; the
-existing `get-related` contract and results are unchanged.
+For Python, direct calls can resolve to a unique earlier same-module function
+declaration when the caller's lexical scope and module bindings support it.
+Shadowed, rebound, decorated, and forward bindings retain uncertainty. A
+snapshot built before this extraction change requires an explicit compatible
+rebuild; the Projection v3 and reverse-key formats retain their versions.
+
+## Bounded impact analysis
+
+Use `analyze-impact` (MCP `analyze_impact`) with a repository and either:
+
+- Full Git commit IDs via `--base-revision` and `--revision`. Git selects
+  whole affected paths on each side, with distinct old and new paths on rename.
+- Repeatable `--path PATH` or `--span PATH FIRST LAST` for current evidence.
+  Supply `--before-path` or `--before-span` with a base revision for previous
+  evidence. In MCP, `changes` carries `path`, optional inclusive
+  `line_start`/`line_end` and optional `side` (`after` by default).
+
+~~~bash
+fetchcore analyze-impact --repo owner/repo --span src/service.py 20 25 \
+  --relation-type calls --relation-type tests --depth 2 \
+  --limit 12 --expansion-budget 16 --json
+~~~
+
+The target is the compatible active canonical snapshot. A supplied target
+revision is an exact precondition. Git comparison uses local commit objects
+and selects paths. Canonical evidence carries the selected snapshot's revision
+and checksums. Use explicit spans for line-level selection. Path-only requests
+return declaration candidates in the selected path, including enclosing
+declarations that overlap a selected span.
+
+`changed_symbols` and `previous_only_symbols` carry declaration provenance.
+`direct_relations` includes incoming and outgoing observations.
+`possible_impacts` follows resolved incoming edges and records each ordered
+path. `related_tests` requires an existing resolved `tests` relation. To include
+file-owned observations, request `imports` or `dependencies` explicitly.
+Results report per-lookup coverage, unresolved or ambiguous observations,
+and truncation. Keep these diagnostics with the evidence. Test paths are
+candidates for investigation. The result is bounded possible impact.
+
+The depth range is 1–3. The result cap is 1–100 per relation/path group
+and across both symbol groups together. Allocate 1–200 lookups for outgoing
+and incoming relations combined. Base and target paths stay within separate
+snapshots. A before-only symbol is a declaration seen in the base and absent
+from the searchable target snapshot.
+
+SDK callers use `AnalyzeImpactRequest` and `ChangedPath` from
+`fetchcore.application`. Supply an authorized retrieval service configured
+for the retained base via `analyze_impact(request, base_service=...)`.
+Embedded MCP servers can provide that service through `create_mcp_server`
+using `impact_base`. With a single active snapshot, the prior evidence gap is
+reported as `previous_snapshot_unavailable`. History reads use provided
+canonical snapshots. Compatible exact structural adapters serve the analysis
+without a GraphProjection generation. [Four-repository qualification](../benchmarks/bounded-impact-analysis.md)
 
 ## Optional graph knowledge map
 

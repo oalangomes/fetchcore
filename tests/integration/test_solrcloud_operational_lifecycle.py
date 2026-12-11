@@ -26,6 +26,8 @@ from fetchcore.adapters.retrieval.solr.cloud_lifecycle import (
 from fetchcore.adapters.retrieval.solr.index_contract import bind_indexing_contract_store
 from fetchcore.application import (
     FindSymbolRequest,
+    AnalyzeImpactRequest,
+    ChangedPath,
     GetRelatedRequest,
     RepositoryBinding,
     RetrievalApplicationService,
@@ -484,6 +486,12 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
             direction="incoming", relation_types=("calls",),
         ))
         assert incoming.results and incoming.results[0].path == "consumer.py"
+        impact = navigation.analyze_impact(AnalyzeImpactRequest(
+            repository, target_revision=revision_b, changes=(ChangedPath("module.py", 2, 2),),
+            relation_types=("calls",), depth=1,
+        ))
+        assert [path.relations[0].path for path in impact.possible_impacts] == ["consumer.py"]
+        assert impact.target.corpus_checksum == active_snapshot.corpus_checksum
         source = navigation.get_source(SourceReadRequest(
             symbol.results[0].source_ref, repository=repository, revision=revision_b,
         ))

@@ -36,6 +36,16 @@ Input: an exact symbol name. Select one returned canonical `identity`; keep homo
 
 Expected: exact candidates and then observed relations with `coverage`, `status` and provenance. `unsupported`/`partial` and unresolved targets remain visible. Contract: `tests/contract/serving/test_structural_navigation.py` (`test_partial_and_unsupported_are_not_false_misses`, `test_related_output_bound_and_adapter_parity`).
 
+## Possible impact from a changed span
+
+Input: changed lines 20–25 in a file from the authorized target snapshot.
+
+```json
+{"tool":"analyze_impact","arguments":{"repository":"owner/repo","target_revision":"<indexed-revision>","changes":[{"path":"src/config.py","line_start":20,"line_end":25}],"relation_types":["calls","tests"],"depth":2,"limit":12,"expansion_budget":16}}
+```
+
+Use `changed_symbols`, `possible_impacts` and `related_tests` alongside coverage, truncation and the paths' provenance. The consumer decides the next investigation.
+
 ## Optional structural path
 
 Input: an exact canonical seed identity and an available, current Solr graph generation.

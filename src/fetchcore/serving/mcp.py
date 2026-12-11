@@ -1,6 +1,7 @@
 """MCP v2 adapter for the FetchCore retrieval application service."""
 
 import json
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from typing import Annotated, TYPE_CHECKING, cast
@@ -10,6 +11,7 @@ import yaml
 
 from fetchcore.application import RetrievalApplicationService, SearchRequest, SourceReadRequest
 from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest
+from fetchcore.application.impact import AnalyzeImpactRequest, ChangedPath
 from fetchcore.application.graph_navigation import GraphDirection, NavigateGraphRequest, RouteSelector
 from fetchcore.application.repository_serving import RepositoryRetrievalApplicationService
 from fetchcore.application.runtime_config import load_runtime_config, service_from_runtime_config
@@ -30,6 +32,7 @@ def service_from_environment() -> RetrievalApplicationService:
 
 def create_mcp_server(
     service: RetrievalApplicationService | RepositoryRetrievalApplicationService,
+    *, impact_base: RetrievalApplicationService | None = None,
 ) -> "MCPServer":
     """Create the thin MCP transport adapter around a retrieval service."""
     try:
@@ -122,6 +125,31 @@ def create_mcp_server(
             )).to_mapping()
         except (KnowledgeSearchError, RepositoryRegistryError) as exc:
             raise ToolError(f"FetchCore related lookup failed: {exc.category}") from exc
+
+    @server.tool(name="analyze_impact")
+    def analyze_impact_tool(
+        repository: str,
+        target_revision: str | None = None,
+        base_revision: str | None = None,
+        changes: list[dict[str, object]] | None = None,
+        relation_types: list[str] | None = None,
+        depth: int = 2,
+        limit: int = 30,
+        expansion_budget: int = 60,
+    ) -> dict[str, object]:
+        """Return possible impacts, related tests and coverage from a bounded repository diff."""
+        try:
+            request = AnalyzeImpactRequest(
+                repository=repository, target_revision=target_revision, base_revision=base_revision,
+                changes=tuple(ChangedPath.from_mapping(change) for change in changes or ()),
+                depth=depth, limit=limit, expansion_budget=expansion_budget,
+            )
+            if relation_types is not None:
+                request = replace(request, relation_types=tuple(relation_types))
+            return service.analyze_impact(request, base_service=impact_base).to_mapping()
+        except (KnowledgeSearchError, RepositoryRegistryError, ValueError) as exc:
+            category = getattr(exc, "category", "schema_mismatch")
+            raise ToolError(f"FetchCore impact analysis failed: {category}") from exc
 
     @server.tool(name="navigate_graph")
     def navigate_graph_tool(
