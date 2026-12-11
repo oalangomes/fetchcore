@@ -66,8 +66,24 @@ def _safe_text(value: str) -> None:
         raise RepositoryRegistryError("unsafe_source", "Source traversal is not allowed")
 
 
+def _local_source_text(value: str, *, windows: bool) -> str:
+    if not windows:
+        _safe_text(value)
+        return value
+    normalized = value.replace("\\", "/")
+    _safe_text(normalized)
+    # Accept native drive-absolute paths. Device/UNC paths, drive-relative
+    # paths and alternate data streams remain outside local authorization.
+    relative = normalized[2:] if re.match(r"^[A-Za-z]:/", normalized) else normalized
+    if normalized.startswith("//") or ":" in relative or any(
+        part.rstrip(" ") == ".." for part in unquote(normalized).split("/")
+    ):
+        raise RepositoryRegistryError("unsafe_source", "Unsupported Windows local source")
+    return normalized
+
+
 def local_source_path(value: str, allowed_roots: tuple[Path, ...]) -> Path:
-    _safe_text(value)
+    value = _local_source_text(value, windows=os.name == "nt")
     try:
         path = Path(value).expanduser().absolute()
         # Python 3.13 may leave a self-referential symlink unresolved with the
@@ -91,7 +107,6 @@ def normalize_source(
     allowed_roots: tuple[Path, ...],
 ) -> tuple[str, str]:
     """Validate before normalization; only expose the two existing source providers."""
-    _safe_text(source)
     remote = "://" in source or bool(re.match(r"[^/]+@[^/]+:", source))
     provider = provider or ("git" if remote else "local-workspace")
     if provider not in {"git", "local-workspace"}:
@@ -99,9 +114,11 @@ def normalize_source(
             "unsupported_source", "Unsupported repository source provider"
         )
     if provider == "local-workspace" or not remote:
-        if remote or ":" in source or source.startswith("-"):
+        if remote or (os.name != "nt" and ":" in source) or source.startswith("-"):
+            _safe_text(source)
             raise RepositoryRegistryError("unsupported_source", "Unsupported local source")
         return provider, str(local_source_path(source, allowed_roots))
+    _safe_text(source)
     if "://" not in source:
         if not re.fullmatch(r"git@[A-Za-z0-9.-]+:[\w./-]+", source):
             raise RepositoryRegistryError("unsafe_source", "Invalid SSH source")
