@@ -81,7 +81,7 @@ Replace `owner/project` with the identity printed by registration. Copy a result
 
 Configure a stdio MCP client with the absolute `fetchcore-mcp` executable and arguments `--repo owner/project --allowed-root /absolute/path/to/project`. The registry supplies the workspace and repository identity. The client can use `search` and `get_source` immediately.
 
-Use the Server profile for a persistent index, incremental sync and dedicated structural navigation. Provision or select an owned Solr resource, configure the backend and run `fetchcore index rebuild owner/project` explicitly before searching. The [Developer Local guide](docs/guides/developer-local.md) has both journeys, wheel and pipx alternatives, and MCP configuration.
+For a persistent index with incremental sync, select [Developer Local with SQLite](docs/guides/developer-local-sqlite.md) or use a [Server profile with an owned Solr resource](docs/guides/developer-local.md#server-with-an-owned-solr-resource). Publish the initial index explicitly with `fetchcore index rebuild owner/project`. SQLite uses lexical retrieval by default and offers exact dense and hybrid/RRF as opt-in modes.
 
 ## Current vs planned
 
@@ -89,15 +89,21 @@ Use the Server profile for a persistent index, incremental sync and dedicated st
 | --- | --- | --- |
 | Repository registry | **Current** | Local/Git registration, materialization, safe roots; no implicit indexing |
 | Canonical knowledge | **Current** | Typed evidence, source/revision provenance, symbols and relations |
-| Indexing | **Current with compatible Server backends** | Projection v3, explicit initial rebuild, compatible incremental sync |
-| Retrieval | **Current, capability-dependent** | Local workspace lexical scan, or lexical/dense/hybrid on compatible Server backends |
+| Indexing | **Current with SQLite and compatible Server backends** | Projection v3, explicit initial rebuild, compatible incremental sync |
+| Retrieval | **Current, capability-dependent** | Local workspace lexical scan, indexed SQLite lexical with optional exact dense and hybrid/RRF, and modes advertised by Server backends |
 | CLI | **Current** | `repo`, `index`, scoped `search`/`source`, `config`, `doctor`, `readiness`, `capabilities` |
 | MCP stdio | **Current** | `search` and `get_source` with an authorized repository binding |
 | Dedicated symbol tools | **Current** | `find_symbol` and `get_related` 1-hop with canonical identity and coverage |
-| Federated multi-repository retrieval | **Planned** | Bounded routing and cross-repo fusion rather than implicit concatenation |
+| Federated multi-repository retrieval | **Planned** | Bounded repository routing and cross-repository fusion with source provenance |
 | Graph knowledge maps | **Current, optional SolrCloud** | `navigate_graph` composes up to three hops from an exact canonical seed; unavailable or stale graph fails explicitly |
 
 Backend indexes are rebuildable projections, not semantic authorities. **retrieval ≠ satisfaction ≠ authority**. The consumer retains task satisfaction, approvals and execution decisions.
+
+## Roadmap
+
+Start with [local adoption on existing repositories](docs/guides/developer-local-sqlite.md#adopt-across-existing-repositories) using the installed version. Use the [frozen SQLite Vector v2 baseline](benchmarks/sqlite-vector-feasibility/product-baseline.md) as the reference for the delivered opt-in modes.
+
+Collect evidence gaps from real coding tasks before selecting the next increment. Focus on flow mapping with traceable relationships, impact analysis with visible coverage and gaps, and federated search with bounded scope and repository provenance. Prioritize reproducible cases that recur across tasks or repositories. Track implementation and acceptance in the corresponding issues.
 
 ## Explore the project
 
