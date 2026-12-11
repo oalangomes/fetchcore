@@ -145,6 +145,9 @@ def inspect_readiness(inspector: RuntimeInspectionService) -> ReadinessReport:
             mode, checks, fingerprints,
         )
 
+    if config.backend == "sqlite":
+        return _inspect_sqlite(inspector, mode, checks)
+
     if (connectivity.state != "ready"
             or schema.state in {"incompatible", "unavailable", "absent"}
             or (mode in {"dense", "hybrid"} and checks["embedding"].state != "ready")):
@@ -432,6 +435,57 @@ def inspect_readiness(inspector: RuntimeInspectionService) -> ReadinessReport:
         if category in {"embedding_failed", "timeout", "unavailable"} and mode != "lexical":
             checks["embedding"] = _failed(category)
 
+    return ReadinessReport(
+        config.backend, config.repository, config.revision, indexed_revision,
+        mode, checks, fingerprints, observations,
+    )
+
+
+def _inspect_sqlite(
+    inspector: RuntimeInspectionService, mode: str, checks: dict[str, ReadinessFact],
+) -> ReadinessReport:
+    from fetchcore.application.indexing import build_index_context
+
+    config = inspector.config
+    assert config.repository is not None
+    fingerprints: dict[str, str | None] = {}
+    observations: dict[str, object] = {}
+    indexed_revision = None
+    if checks["service"].state == "ready" and checks["retrieval"].state == "ready":
+        try:
+            context = build_index_context(
+                workspace=config.workspace, repository=config.repository, branch=config.branch,
+                revision=config.revision, backend=config.backend, backend_settings=dict(config.backend_settings),
+                source_scope=config.source_scope,
+            )
+            assert context.driver is not None
+            status = context.driver.run("status")
+            reason = str(status["reason"])
+            currentness = str(status["currentness"])
+            snapshot = status.get("snapshot")
+            fingerprints["expected_indexing"] = context.runtime.fingerprint
+            if isinstance(snapshot, dict):
+                indexed_revision = str(snapshot["revision"])
+                fingerprints["projection"] = snapshot["projection_fingerprint"]
+                fingerprints["indexing"] = snapshot["indexing_fingerprint"]
+                observations["semantic_corpus_digest"] = snapshot["semantic_corpus_digest"]
+                require_snapshot_branch(config.branch, snapshot.get("branch"))
+                checks["snapshot"] = ReadinessFact("ready")
+                checks["indexing_fingerprint"] = ReadinessFact("ready")
+            elif currentness == "absent":
+                checks["snapshot"] = ReadinessFact("absent", reason)
+            else:
+                checks["snapshot"] = ReadinessFact("incompatible", reason)
+                if reason == "rebuild_required":
+                    checks["indexing_fingerprint"] = ReadinessFact("incompatible", reason)
+            if config.revision is not None and indexed_revision is not None and indexed_revision != config.revision:
+                checks["currentness"] = ReadinessFact("stale", "snapshot_revision_mismatch")
+            elif currentness == "current":
+                checks["currentness"] = ReadinessFact("ready")
+            else:
+                checks["currentness"] = ReadinessFact(cast(ReadinessState, currentness), reason)
+        except (KnowledgeSearchError, OSError, ValueError) as exc:
+            checks["snapshot"] = _failed(_category(exc))
     return ReadinessReport(
         config.backend, config.repository, config.revision, indexed_revision,
         mode, checks, fingerprints, observations,

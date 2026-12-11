@@ -90,7 +90,7 @@ class RepositoryRetrievalApplicationService:
         needs_workspace = (
             registered.provider == "local-workspace"
             or registered.sync_branch is not None
-            or self._runtime.backend == "local-semantic"
+            or self._runtime.backend in {"local-semantic", "sqlite"}
         )
         with self._retrieval_service(registered, materialize=needs_workspace) as service:
             return service.search(replace(request, repository=registered.repository))
@@ -275,7 +275,8 @@ class RepositoryRetrievalApplicationService:
                 workspace = Path(registered.cache_path or registered.workspace or "")
                 revision = registered.revision
 
-            if expected_revision is not None and expected_revision != revision:
+            if (expected_revision is not None and expected_revision != revision
+                    and not (self._runtime.backend == "sqlite" and revision is None)):
                 raise KnowledgeSearchError(
                     "source revision does not match the authorized materialization",
                     category="source_revision_mismatch",
@@ -292,6 +293,7 @@ class RepositoryRetrievalApplicationService:
                 repository=registered.repository,
                 revision=revision,
                 branch=branch,
+                source_scope=registered.source,
             )
 
     def _materialization(

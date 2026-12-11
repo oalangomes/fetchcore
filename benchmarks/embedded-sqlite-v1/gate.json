@@ -1,0 +1,267 @@
+{
+  "base": {
+    "errors": 0,
+    "failures": 29,
+    "passed": 1732,
+    "skipped": 47,
+    "tests": 1808
+  },
+  "base_sha": "5257fa6c354379be075d467927fa795fa4baa90e",
+  "candidate": {
+    "errors": 0,
+    "failures": 29,
+    "passed": 1742,
+    "skipped": 47,
+    "tests": 1818
+  },
+  "candidate_parent_sha": "a7ed73ecce145727194568d35e0399e907c30fcf",
+  "candidate_python_file_sha256": {
+    "src/fetchcore/adapters/retrieval/sqlite/store.py": "5ac477f07f38c4cca5b84a49a954ed10f65df3e467b2747f9ad714ee3bf3c0d4",
+    "src/fetchcore/application/runtime_inspection.py": "aee2bfdfa97ca49bcbeeb6a0f7dcf6a73604c59b0bbcd79d7da6d89fbf52f5c3",
+    "tests/unit/adapters/test_sqlite_backend.py": "0d3b7bf027cd2b898745930725042b4222e539eeae1eb1ddad84e8ae0192e76d"
+  },
+  "command": "python -m pytest -q -o junit_family=xunit2 --junitxml=PATH",
+  "comparison": "Matched node IDs, failure messages and repository traceback file locations. Normalized cache and temporary paths, process addresses and the truncated telemetry representation, preserving the observed assertion and the telemetry field it tests.",
+  "delta_matches_rebuild": {
+    "oalangomes/fetchcore": {
+      "corpus_checksum": "3e11b062571108db1b07134a2dbe6bea763a598a08b2c2fd4b3665908be531dd",
+      "document_count": 6430,
+      "indexing_fingerprint": "sha256:f89ca9ac2fe4bd34098568cbf00e56814bb2ff8c2236b24d830f1f4da3ef2846",
+      "revision": "26d6d83e9170ec5fe5ebc149f46ae8cba0bce3f8",
+      "semantic_corpus_digest": "v1:sha256:688a3d6c96a92f9340eb4f28f4a5583d2bfb8daf083845e6d1ea5a9f59a1bff3"
+    },
+    "oalangomes/retrievalgate": {
+      "corpus_checksum": "4a4d6e49d36ddbf030c8b0e42050be85a76a6bc95a047ceadfa1d592295f9eb8",
+      "document_count": 156,
+      "indexing_fingerprint": "sha256:ec6f331027cd57b8648d5269b2983dc50cbed8de4ce82a4481a6ed7e1a2f8218",
+      "revision": "daf93fba8d9ba92168374fa5b1b4087a0ce092cf",
+      "semantic_corpus_digest": "v1:sha256:d0c151816d58bd7b497a111ca1b97239afd09d8a16f048dcb9f181c6b80f4186"
+    }
+  },
+  "environment": "Linux x86_64, CPython 3.12.14, SQLite 3.53.1",
+  "functional_probe_libraries": [
+    "CPython 3.12.14 / SQLite 3.53.1",
+    "CPython 3.13.5 / SQLite 3.46.1"
+  ],
+  "http_smoke": {
+    "full_f1_equal": true,
+    "readiness": true,
+    "source": true
+  },
+  "identical_failures": {
+    "tests/contract/repository/test_opensearch_operational.py::test_dense_mapping_and_embedding_identity": {
+      "message": "assert 0 == 1",
+      "trace_locations": [
+        "tests/contract/repository/test_opensearch_operational.py"
+      ]
+    },
+    "tests/contract/repository/test_opensearch_operational.py::test_safe_auto_rebuilds_old_mapping_and_keeps_previous_index": {
+      "message": "OSError: [Errno 30] Read-only file system: '<fetchcore-cache>/reconciliation-locks/83798492f5c03021fab82dd15377c29c7d5825dbb20a37703539987d964f5c7f'",
+      "trace_locations": [
+        "src/fetchcore/application/reconciliation.py"
+      ]
+    },
+    "tests/contract/repository/test_qdrant_operational.py::test_full_rebuild_is_explicit_and_keeps_prior_generation_on_failure": {
+      "message": "AssertionError: assert ('source_type...:\\nvalue = 2') == ('source_type...:\\nvalue = 2')\n  \n  Left contains one more item: 'source_type:\\nrepository\\nknowledge_type:\\ncode\\nlanguage:\\npython\\ntechnical_role:\\nservice\\npath:\\nservice.py\\nfile...ts:\\nservice.py\\nstructural_tokens:\\nsource_type:repository\\nknowledge_type:code\\nlanguage:python\\ncontent:\\nvalue = 2'\n  Use -v to get more diff",
+      "trace_locations": [
+        "tests/contract/repository/test_qdrant_operational.py"
+      ]
+    },
+    "tests/contract/repository/test_qdrant_operational.py::test_reconcile_rejects_checkout_change_during_canonical_indexing": {
+      "message": "OSError: [Errno 30] Read-only file system: '<fetchcore-cache>/reconciliation-locks/4fbb52334efdda6954e6b5c3ef17eee730c056368c0303f55082f385a8daf956'",
+      "trace_locations": [
+        "src/fetchcore/application/reconciliation.py"
+      ]
+    },
+    "tests/contract/repository/test_qdrant_operational.py::test_safe_auto_reprojects_old_contract_without_reembedding": {
+      "message": "OSError: [Errno 30] Read-only file system: '<fetchcore-cache>/reconciliation-locks/4fbb52334efdda6954e6b5c3ef17eee730c056368c0303f55082f385a8daf956'",
+      "trace_locations": [
+        "src/fetchcore/application/reconciliation.py"
+      ]
+    },
+    "tests/contract/repository/test_reconciliation_policy.py::test_reconciliation_lock_rejects_concurrent_writer": {
+      "message": "OSError: [Errno 30] Read-only file system: '<fetchcore-cache>/reconciliation-locks/30e75d8d9f8d28ea02ff1dc626e89623f8f21a351e4d5f120b75d8a25a567b2e'",
+      "trace_locations": [
+        "src/fetchcore/application/reconciliation.py"
+      ]
+    },
+    "tests/contract/repository/test_repository_index_lifecycle.py::test_authorized_branch_tracks_commits_with_a_dirty_unrelated_checkout": {
+      "message": "AssertionError: assert 'indexing_failure' == 'rebuild_required'\n  \n  - rebuild_required\n  + indexing_failure",
+      "trace_locations": [
+        "tests/contract/repository/test_repository_index_lifecycle.py"
+      ]
+    },
+    "tests/contract/repository/test_repository_index_lifecycle.py::test_branch_sync_refuses_incomplete_acquisition": {
+      "message": "AssertionError: {\n    \"error\": {\n      \"category\": \"indexing_failure\",\n      \"message\": \"Indexing operation failed; check source, configuration and backend compatibility\"\n    },\n    \"operation\": \"rebuild\",\n    \"status\": \"failed\"\n  }\n  \nassert (1 == 0) == True\n +  where 1 = <Result SystemExit(1)>.exit_code",
+      "trace_locations": [
+        "tests/contract/repository/test_repository_index_lifecycle.py"
+      ]
+    },
+    "tests/contract/repository/test_solr_vector_readiness.py::test_document_cache_follows_projected_text_and_ignores_bookkeeping": {
+      "message": "assert (1 == 0)\n +  where 1 = IndexEmbeddingTelemetry.generated",
+      "trace_locations": [
+        "tests/contract/repository/test_solr_vector_readiness.py"
+      ]
+    },
+    "tests/contract/repository/test_solr_vector_readiness.py::test_document_embedding_cache_controlled_lifecycle": {
+      "message": "FileNotFoundError: [Errno 2] No such file or directory: '<pytest-temp>/test_document_embedding_cache_0/document-vectors/document-embeddings-v1.sqlite3'",
+      "trace_locations": [
+        "tests/contract/repository/test_solr_vector_readiness.py"
+      ]
+    },
+    "tests/contract/repository/test_solr_vector_readiness.py::test_vector_deployment_change_blocks_sync_and_query": {
+      "message": "AssertionError: assert not [('source_type:\\nrepository\\nknowledge_type:\\ncode\\nlanguage:\\npython\\npath:\\na.py\\nfilename:\\na.py\\nsymbols:\\nfirst\\n...e_type:repository\\nknowledge_type:code\\nlanguage:python\\nsymbol_kind:function\\ncontent:\\ndef second():\\n    return 2')]\n[+1 more line; full report in element text]",
+      "trace_locations": [
+        "tests/contract/repository/test_solr_vector_readiness.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_bounded_fifo_and_concurrent_writers": {
+      "message": "assert False\n +  where False = all(<generator object test_bounded_fifo_and_concurrent_writers.<locals>.<genexpr> at <address>>)",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_duplicate_positions_scope_and_persistence": {
+      "message": "assert (3, 2, 0, 1) == (3, 2, 2, 1)\n  \n  At index 2 diff: 0 != 2\n  Use -v to get more diff",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_entry_capacity_and_byte_budget_each_evict": {
+      "message": "assert 0 > 0\n +  where 0 = IndexEmbeddingTelemetry.cache_evictions",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_eviction_precedes_new_writes_under_page_limit": {
+      "message": "assert 1 == 0\n +  where 1 = IndexEmbeddingTelemetry.cache_unavailable",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_identity_changes_miss[deployment]": {
+      "message": "assert 2 == 0\n +  where 2 = IndexEmbeddingTelemetry.generated\n[+1 more line; full report in element text]",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_identity_changes_miss[dimensions]": {
+      "message": "assert 2 == 0\n +  where 2 = IndexEmbeddingTelemetry.generated\n[+1 more line; full report in element text]",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_identity_changes_miss[model]": {
+      "message": "assert 2 == 0\n +  where 2 = IndexEmbeddingTelemetry.generated\n[+1 more line; full report in element text]",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_identity_changes_miss[projection]": {
+      "message": "assert 2 == 0\n +  where 2 = IndexEmbeddingTelemetry.generated\n[+1 more line; full report in element text]",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_identity_changes_miss[provider]": {
+      "message": "assert 2 == 0\n +  where 2 = IndexEmbeddingTelemetry.generated\n[+1 more line; full report in element text]",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_identity_changes_miss[route]": {
+      "message": "assert 2 == 0\n +  where 2 = IndexEmbeddingTelemetry.generated\n[+1 more line; full report in element text]",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_identity_changes_miss[serializer]": {
+      "message": "assert 2 == 0\n +  where 2 = IndexEmbeddingTelemetry.generated\n[+1 more line; full report in element text]",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_invalid_entry_is_replaced[checksum]": {
+      "message": "sqlite3.OperationalError: unable to open database file",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_invalid_entry_is_replaced[dimension]": {
+      "message": "sqlite3.OperationalError: unable to open database file",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_invalid_entry_is_replaced[nonfinite]": {
+      "message": "sqlite3.OperationalError: unable to open database file",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_provider_failure_never_writes_partial_batch[response0]": {
+      "message": "assert 0 == 2\n +  where 0 = IndexEmbeddingTelemetry.cache_misses",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_provider_failure_never_writes_partial_batch[response1]": {
+      "message": "assert 0 == 2\n +  where 0 = IndexEmbeddingTelemetry.cache_misses",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_provider_failure_never_writes_partial_batch[response2]": {
+      "message": "assert 0 == 2\n +  where 0 = IndexEmbeddingTelemetry.cache_misses",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    },
+    "tests/unit/retrieval/test_document_embeddings.py::test_provider_failure_never_writes_partial_batch[response3]": {
+      "message": "assert 0 == 2\n +  where 0 = IndexEmbeddingTelemetry.cache_misses",
+      "trace_locations": [
+        "tests/unit/retrieval/test_document_embeddings.py"
+      ]
+    }
+  },
+  "identical_failures_by_file": {
+    "tests/contract/repository/test_opensearch_operational": 2,
+    "tests/contract/repository/test_qdrant_operational": 3,
+    "tests/contract/repository/test_reconciliation_policy": 1,
+    "tests/contract/repository/test_repository_index_lifecycle": 2,
+    "tests/contract/repository/test_solr_vector_readiness": 3,
+    "tests/unit/retrieval/test_document_embeddings": 18
+  },
+  "installed_smoke": {
+    "checks": [
+      "site-packages",
+      "doctor version",
+      "registration",
+      "plan",
+      "rebuild",
+      "status",
+      "readiness",
+      "sync noop",
+      "CLI Full/F1",
+      "MCP Full/F1",
+      "find_symbol",
+      "get_related",
+      "source checksum",
+      "restart"
+    ],
+    "cli_full_ms": 233.4,
+    "fetchcore": "0.1.0.dev0",
+    "mcp_launch_and_first_query_ms": [
+      [
+        385.58,
+        97.97
+      ],
+      [
+        397.36,
+        78.79
+      ]
+    ],
+    "sqlite": "3.53.1"
+  },
+  "installed_wheel_sha256": "4f71fcb19b3b68e087659a6764a68f69bd29bc1b5bf98b69af76bc0ca090a699"
+}
