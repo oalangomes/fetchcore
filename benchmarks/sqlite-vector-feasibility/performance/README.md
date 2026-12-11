@@ -15,3 +15,32 @@ A primeira alternativa que cumprir todos os gates encerra a investigação. Aqui
 ## Variação do tamanho dos blocos
 
 A primeira execução com o padrão de 1.024 posições por bloco atendeu latência e qualidade, mas excedeu o teto de escala do armazenamento no RetrievalGate. A próxima medição altera apenas `chunk_size` para 64 posições, em todos os corpora. A escolha limita a alocação ociosa na projeção de 155 vetores. Os limites originais e o perfil escalar congelado continuam valendo.
+
+## Reprodução
+
+Use o Python e a instalação Linux x86-64 com hash fixado do [BENCH original](../README.md#reprodução-no-bench). Para cada corpus, passe o checkout congelado, as duas capturas históricas, o `private.json` da execução da #292 e o arquivo SQLite de seu overlay escalar. `--corpus` aceita `neurotrack`, `fetchcore` e `retrievalgate`. Todos os diretórios de saída são privados e ficam fora do corpus e do checkout.
+
+A mesma lista de argumentos vai para a selagem e para a medição. A primeira chamada confere o hash original de cada resposta de embedding e grava os bytes float32 no arquivo privado indicado por `--queries`. A segunda carrega esse arquivo, compara o inventário de documentos com a #292, testa a fidelidade ao oráculo e mede os braços sem acessar o provedor.
+
+```sh
+SCRIPT=benchmarks/sqlite-vector-feasibility/performance/qualify.py
+INPUTS=(--corpus neurotrack --workspace "$CORPUS_WORKSPACE"
+        --lexical-capture "$LEXICAL_CAPTURE" --vector-capture "$VECTOR_CAPTURE"
+        --frozen-receipt "$BASELINE_PRIVATE_RECEIPT" --database "$BASELINE_SCALAR_DB"
+        --queries "$PRIVATE_QUERY_VECTORS")
+
+PYTHONPATH="$BENCH_DEPS" "$PRODUCER_PYTHON" "$SCRIPT" "${INPUTS[@]}" \
+  --state "$PRIVATE_TRIAL_1024" --ollama-port "$BENCH_OLLAMA_PORT"
+PYTHONPATH="$BENCH_DEPS" "$PRODUCER_PYTHON" "$SCRIPT" "${INPUTS[@]}" \
+  --state "$PRIVATE_TRIAL_1024" --chunk-size 1024
+PYTHONPATH="$BENCH_DEPS" "$PRODUCER_PYTHON" "$SCRIPT" "${INPUTS[@]}" \
+  --state "$PRIVATE_TRIAL_64" --chunk-size 64 --skip-profile
+
+PYTHONPATH="$BENCH_DEPS" "$PRODUCER_PYTHON" \
+  benchmarks/sqlite-vector-feasibility/performance/lifecycle_vec0.py \
+  --previous "$BASELINE_LIFECYCLE_RUN" --state "$PRIVATE_LIFECYCLE_64" --chunk-size 64
+```
+
+A sondagem de memória do worker usa `VmHWM` do processo novo no Linux/WSL. Ela também pode ser executada com `qualify.py --rss <overlay-candidato> --corpus <corpus>`. As consultas independentes da #292 ficam como referência histórica porque seus vetores de consulta não tinham hashes arquivados. Os gates usam as 27 consultas históricas com checksum confirmado. Publique somente o agregado, o relatório e seus metadados.
+
+Fontes do candidato. [sqlite-vec 0.1.9 e distribuição](https://pypi.org/project/sqlite-vec/0.1.9/) · [Consulta KNN](https://github.com/asg017/sqlite-vec/blob/v0.1.9/site/features/knn.md) · [Estrutura de blocos e filtro por rowid](https://github.com/asg017/sqlite-vec/blob/v0.1.9/ARCHITECTURE.md)
