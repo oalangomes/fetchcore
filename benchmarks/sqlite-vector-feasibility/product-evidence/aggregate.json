@@ -1,0 +1,1037 @@
+{
+  "corpora": {
+    "fetchcore": {
+      "attested_query_count": 4,
+      "corpus": "fetchcore",
+      "documents": 6429,
+      "index_embedding": {
+        "embedding_cache_capacity_entries": 65536,
+        "embedding_cache_corrupt_entries": 0,
+        "embedding_cache_evictions": 0,
+        "embedding_cache_hits": 6428,
+        "embedding_cache_incompatible_entries": 0,
+        "embedding_cache_invalid_entries": 0,
+        "embedding_cache_lookup_ms": 633,
+        "embedding_cache_lookups_over_capacity": 0,
+        "embedding_cache_misses": 0,
+        "embedding_cache_unavailable": 0,
+        "embedding_cache_write_ms": 0,
+        "embedding_inputs": 6428,
+        "embedding_inputs_deduplicated": 0,
+        "embedding_vectors_generated": 0,
+        "embedding_vectors_reused": 6428,
+        "embedding_vectors_reused_from_projection": 0
+      },
+      "modes": {
+        "dense": {
+          "cli": {
+            "backend_without_provider": {
+              "p50": 59.0,
+              "p95": 62.55,
+              "p99": 62.91
+            },
+            "dense": {
+              "p50": 14.0,
+              "p95": 15.85,
+              "p99": 15.97
+            },
+            "embedding": {
+              "p50": 49.0,
+              "p95": 52.55,
+              "p99": 52.91
+            },
+            "response": {
+              "p50": 4.5,
+              "p95": 5.0,
+              "p99": 5.0
+            },
+            "wall": {
+              "p50": 431.664,
+              "p95": 453.0476,
+              "p99": 455.2685
+            },
+            "without_provider": {
+              "p50": 380.164,
+              "p95": 405.9976,
+              "p99": 409.0585
+            }
+          },
+          "cutoff": 5,
+          "mcp": {
+            "backend_without_provider": {
+              "p50": 38.5,
+              "p95": 105.45,
+              "p99": 114.69
+            },
+            "dense": {
+              "p50": 15.0,
+              "p95": 15.85,
+              "p99": 15.97
+            },
+            "embedding": {
+              "p50": 52.0,
+              "p95": 56.25,
+              "p99": 56.85
+            },
+            "response": {
+              "p50": 4.5,
+              "p95": 5.0,
+              "p99": 5.0
+            },
+            "wall": {
+              "p50": 107.8147,
+              "p95": 199.5246,
+              "p99": 212.3452
+            },
+            "without_provider": {
+              "p50": 56.292,
+              "p95": 147.5246,
+              "p99": 160.3452
+            }
+          },
+          "oracle_recall": {
+            "20": 1.0,
+            "80": 1.0
+          },
+          "queries": 4,
+          "requirements_hit": 4,
+          "requirements_total": 8,
+          "sdk": {
+            "backend_without_provider": {
+              "p50": 35.5,
+              "p95": 40.0,
+              "p99": 44.88
+            },
+            "dense": {
+              "p50": 14.0,
+              "p95": 17.0,
+              "p99": 17.61
+            },
+            "embedding": {
+              "p50": 48.0,
+              "p95": 56.15,
+              "p99": 60.22
+            },
+            "response": {
+              "p50": 4.0,
+              "p95": 6.0,
+              "p99": 6.61
+            },
+            "wall": {
+              "p50": 90.4736,
+              "p95": 101.4881,
+              "p99": 111.7976
+            },
+            "without_provider": {
+              "p50": 42.8576,
+              "p95": 47.0292,
+              "p99": 52.4677
+            }
+          }
+        },
+        "hybrid": {
+          "cli": {
+            "backend_without_provider": {
+              "p50": 99.0,
+              "p95": 119.9,
+              "p99": 121.58
+            },
+            "dense": {
+              "p50": 16.0,
+              "p95": 16.85,
+              "p99": 16.97
+            },
+            "embedding": {
+              "p50": 57.0,
+              "p95": 59.7,
+              "p99": 59.94
+            },
+            "fusion": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "lexical": {
+              "p50": 20.0,
+              "p95": 36.75,
+              "p99": 38.55
+            },
+            "response": {
+              "p50": 1.5,
+              "p95": 3.7,
+              "p99": 3.94
+            },
+            "wall": {
+              "p50": 515.7698,
+              "p95": 558.4764,
+              "p99": 561.3953
+            },
+            "without_provider": {
+              "p50": 457.7698,
+              "p95": 500.1764,
+              "p99": 503.3353
+            }
+          },
+          "cutoff": 5,
+          "mcp": {
+            "backend_without_provider": {
+              "p50": 60.0,
+              "p95": 133.3,
+              "p99": 142.66
+            },
+            "dense": {
+              "p50": 15.0,
+              "p95": 16.85,
+              "p99": 16.97
+            },
+            "embedding": {
+              "p50": 52.5,
+              "p95": 54.0,
+              "p99": 54.0
+            },
+            "fusion": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "lexical": {
+              "p50": 22.5,
+              "p95": 30.85,
+              "p99": 30.97
+            },
+            "response": {
+              "p50": 2.0,
+              "p95": 2.0,
+              "p99": 2.0
+            },
+            "wall": {
+              "p50": 143.016,
+              "p95": 235.4624,
+              "p99": 248.3477
+            },
+            "without_provider": {
+              "p50": 90.516,
+              "p95": 181.9124,
+              "p99": 194.4377
+            }
+          },
+          "queries": 4,
+          "requirements_hit": 5,
+          "requirements_total": 8,
+          "sdk": {
+            "backend_without_provider": {
+              "p50": 58.5,
+              "p95": 74.05,
+              "p99": 75.61
+            },
+            "dense": {
+              "p50": 15.0,
+              "p95": 17.0,
+              "p99": 17.61
+            },
+            "embedding": {
+              "p50": 54.0,
+              "p95": 63.15,
+              "p99": 68.44
+            },
+            "fusion": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "lexical": {
+              "p50": 22.0,
+              "p95": 34.1,
+              "p99": 36.0
+            },
+            "response": {
+              "p50": 2.0,
+              "p95": 2.05,
+              "p99": 5.44
+            },
+            "wall": {
+              "p50": 122.0735,
+              "p95": 142.1568,
+              "p99": 149.6074
+            },
+            "without_provider": {
+              "p50": 67.2744,
+              "p95": 84.6446,
+              "p99": 87.8974
+            }
+          }
+        },
+        "lexical": {
+          "cli": {
+            "backend_without_provider": {
+              "p50": 60.5,
+              "p95": 71.95,
+              "p99": 72.79
+            },
+            "wall": {
+              "p50": 424.2861,
+              "p95": 439.9032,
+              "p99": 441.7903
+            },
+            "without_provider": {
+              "p50": 424.2861,
+              "p95": 439.9032,
+              "p99": 441.7903
+            }
+          },
+          "cutoff": 5,
+          "mcp": {
+            "backend_without_provider": {
+              "p50": 35.0,
+              "p95": 92.85,
+              "p99": 100.17
+            },
+            "wall": {
+              "p50": 63.5854,
+              "p95": 155.9935,
+              "p99": 168.9566
+            },
+            "without_provider": {
+              "p50": 63.5854,
+              "p95": 155.9935,
+              "p99": 168.9566
+            }
+          },
+          "queries": 4,
+          "requirements_hit": 4,
+          "requirements_total": 8,
+          "sdk": {
+            "backend_without_provider": {
+              "p50": 38.5,
+              "p95": 54.05,
+              "p99": 56.83
+            },
+            "wall": {
+              "p50": 49.1088,
+              "p95": 66.1154,
+              "p99": 150.44
+            },
+            "without_provider": {
+              "p50": 49.1088,
+              "p95": 66.1154,
+              "p99": 150.44
+            }
+          }
+        }
+      },
+      "new_document_embeddings": 0,
+      "raw_vector_bytes": 19749888,
+      "same_document_vector_bytes": true,
+      "vector_storage_bytes": 21864448
+    },
+    "neurotrack": {
+      "attested_query_count": 20,
+      "corpus": "neurotrack",
+      "documents": 9002,
+      "index_embedding": {
+        "embedding_cache_capacity_entries": 65536,
+        "embedding_cache_corrupt_entries": 0,
+        "embedding_cache_evictions": 0,
+        "embedding_cache_hits": 8601,
+        "embedding_cache_incompatible_entries": 0,
+        "embedding_cache_invalid_entries": 0,
+        "embedding_cache_lookup_ms": 888,
+        "embedding_cache_lookups_over_capacity": 0,
+        "embedding_cache_misses": 0,
+        "embedding_cache_unavailable": 0,
+        "embedding_cache_write_ms": 0,
+        "embedding_inputs": 8601,
+        "embedding_inputs_deduplicated": 0,
+        "embedding_vectors_generated": 0,
+        "embedding_vectors_reused": 8601,
+        "embedding_vectors_reused_from_projection": 0
+      },
+      "modes": {
+        "dense": {
+          "cli": {
+            "backend_without_provider": {
+              "p50": 82.0,
+              "p95": 110.9,
+              "p99": 124.58
+            },
+            "dense": {
+              "p50": 26.0,
+              "p95": 35.15,
+              "p99": 37.43
+            },
+            "embedding": {
+              "p50": 56.5,
+              "p95": 72.15,
+              "p99": 74.43
+            },
+            "response": {
+              "p50": 14.0,
+              "p95": 21.2,
+              "p99": 24.24
+            },
+            "wall": {
+              "p50": 480.7126,
+              "p95": 573.0304,
+              "p99": 706.9497
+            },
+            "without_provider": {
+              "p50": 423.1616,
+              "p95": 498.1804,
+              "p99": 634.3797
+            }
+          },
+          "cutoff": 20,
+          "mcp": {
+            "backend_without_provider": {
+              "p50": 54.0,
+              "p95": 111.45,
+              "p99": 118.29
+            },
+            "dense": {
+              "p50": 25.0,
+              "p95": 29.1,
+              "p99": 30.62
+            },
+            "embedding": {
+              "p50": 52.0,
+              "p95": 56.45,
+              "p99": 78.49
+            },
+            "response": {
+              "p50": 12.0,
+              "p95": 21.25,
+              "p99": 55.45
+            },
+            "wall": {
+              "p50": 157.4223,
+              "p95": 280.4014,
+              "p99": 294.2926
+            },
+            "without_provider": {
+              "p50": 104.7137,
+              "p95": 209.3154,
+              "p99": 240.0754
+            }
+          },
+          "oracle_recall": {
+            "20": 1.0,
+            "80": 1.0
+          },
+          "queries": 20,
+          "requirements_hit": 35,
+          "requirements_total": 42,
+          "sdk": {
+            "backend_without_provider": {
+              "p50": 58.0,
+              "p95": 75.15,
+              "p99": 95.37
+            },
+            "dense": {
+              "p50": 27.0,
+              "p95": 35.0,
+              "p99": 41.0
+            },
+            "embedding": {
+              "p50": 55.0,
+              "p95": 66.1,
+              "p99": 77.02
+            },
+            "response": {
+              "p50": 15.0,
+              "p95": 23.0,
+              "p99": 33.53
+            },
+            "wall": {
+              "p50": 127.5241,
+              "p95": 160.0812,
+              "p99": 276.7838
+            },
+            "without_provider": {
+              "p50": 72.4102,
+              "p95": 100.6711,
+              "p99": 118.3646
+            }
+          }
+        },
+        "hybrid": {
+          "cli": {
+            "backend_without_provider": {
+              "p50": 101.5,
+              "p95": 148.6,
+              "p99": 157.72
+            },
+            "dense": {
+              "p50": 27.0,
+              "p95": 34.15,
+              "p99": 36.43
+            },
+            "embedding": {
+              "p50": 58.5,
+              "p95": 69.55,
+              "p99": 93.11
+            },
+            "fusion": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "lexical": {
+              "p50": 26.5,
+              "p95": 42.35,
+              "p99": 47.67
+            },
+            "response": {
+              "p50": 5.0,
+              "p95": 11.05,
+              "p99": 11.81
+            },
+            "wall": {
+              "p50": 498.6409,
+              "p95": 624.4362,
+              "p99": 638.6941
+            },
+            "without_provider": {
+              "p50": 441.1409,
+              "p95": 556.8362,
+              "p99": 577.1741
+            }
+          },
+          "cutoff": 20,
+          "mcp": {
+            "backend_without_provider": {
+              "p50": 71.5,
+              "p95": 87.2,
+              "p99": 135.84
+            },
+            "dense": {
+              "p50": 25.0,
+              "p95": 28.0,
+              "p99": 28.0
+            },
+            "embedding": {
+              "p50": 50.0,
+              "p95": 58.25,
+              "p99": 62.05
+            },
+            "fusion": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "lexical": {
+              "p50": 25.0,
+              "p95": 34.05,
+              "p99": 34.81
+            },
+            "response": {
+              "p50": 4.0,
+              "p95": 9.05,
+              "p99": 9.81
+            },
+            "wall": {
+              "p50": 188.995,
+              "p95": 354.8607,
+              "p99": 557.3556
+            },
+            "without_provider": {
+              "p50": 134.1199,
+              "p95": 292.4607,
+              "p99": 504.0756
+            }
+          },
+          "queries": 20,
+          "requirements_hit": 38,
+          "requirements_total": 42,
+          "sdk": {
+            "backend_without_provider": {
+              "p50": 75.0,
+              "p95": 91.0,
+              "p99": 118.16
+            },
+            "dense": {
+              "p50": 26.0,
+              "p95": 32.05,
+              "p99": 36.0
+            },
+            "embedding": {
+              "p50": 52.0,
+              "p95": 65.1,
+              "p99": 71.04
+            },
+            "fusion": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 1.0
+            },
+            "lexical": {
+              "p50": 28.0,
+              "p95": 37.0,
+              "p99": 57.32
+            },
+            "response": {
+              "p50": 4.0,
+              "p95": 10.0,
+              "p99": 11.02
+            },
+            "wall": {
+              "p50": 144.8547,
+              "p95": 180.2714,
+              "p99": 300.3726
+            },
+            "without_provider": {
+              "p50": 91.7589,
+              "p95": 117.836,
+              "p99": 246.4026
+            }
+          }
+        },
+        "lexical": {
+          "cli": {
+            "backend_without_provider": {
+              "p50": 63.0,
+              "p95": 71.0,
+              "p99": 71.0
+            },
+            "wall": {
+              "p50": 400.6336,
+              "p95": 451.606,
+              "p99": 453.7346
+            },
+            "without_provider": {
+              "p50": 400.6336,
+              "p95": 451.606,
+              "p99": 453.7346
+            }
+          },
+          "cutoff": 20,
+          "mcp": {
+            "backend_without_provider": {
+              "p50": 38.0,
+              "p95": 79.65,
+              "p99": 104.73
+            },
+            "wall": {
+              "p50": 101.9276,
+              "p95": 216.6725,
+              "p99": 237.8632
+            },
+            "without_provider": {
+              "p50": 101.9276,
+              "p95": 216.6725,
+              "p99": 237.8632
+            }
+          },
+          "queries": 20,
+          "requirements_hit": 29,
+          "requirements_total": 42,
+          "sdk": {
+            "backend_without_provider": {
+              "p50": 39.0,
+              "p95": 48.0,
+              "p99": 196.01
+            },
+            "wall": {
+              "p50": 55.1296,
+              "p95": 67.9441,
+              "p99": 209.7958
+            },
+            "without_provider": {
+              "p50": 55.1296,
+              "p95": 67.9441,
+              "p99": 209.7958
+            }
+          }
+        }
+      },
+      "new_document_embeddings": 0,
+      "raw_vector_bytes": 27654144,
+      "same_document_vector_bytes": true,
+      "vector_storage_bytes": 30543872
+    },
+    "retrievalgate": {
+      "attested_query_count": 3,
+      "corpus": "retrievalgate",
+      "documents": 155,
+      "index_embedding": {
+        "embedding_cache_capacity_entries": 65536,
+        "embedding_cache_corrupt_entries": 0,
+        "embedding_cache_evictions": 0,
+        "embedding_cache_hits": 155,
+        "embedding_cache_incompatible_entries": 0,
+        "embedding_cache_invalid_entries": 0,
+        "embedding_cache_lookup_ms": 20,
+        "embedding_cache_lookups_over_capacity": 0,
+        "embedding_cache_misses": 0,
+        "embedding_cache_unavailable": 0,
+        "embedding_cache_write_ms": 0,
+        "embedding_inputs": 155,
+        "embedding_inputs_deduplicated": 0,
+        "embedding_vectors_generated": 0,
+        "embedding_vectors_reused": 155,
+        "embedding_vectors_reused_from_projection": 0
+      },
+      "modes": {
+        "dense": {
+          "cli": {
+            "backend_without_provider": {
+              "p50": 38.0,
+              "p95": 38.9,
+              "p99": 38.98
+            },
+            "dense": {
+              "p50": 1.0,
+              "p95": 1.0,
+              "p99": 1.0
+            },
+            "embedding": {
+              "p50": 55.0,
+              "p95": 62.2,
+              "p99": 62.84
+            },
+            "response": {
+              "p50": 5.0,
+              "p95": 5.9,
+              "p99": 5.98
+            },
+            "wall": {
+              "p50": 462.8839,
+              "p95": 528.717,
+              "p99": 534.5688
+            },
+            "without_provider": {
+              "p50": 407.8839,
+              "p95": 466.517,
+              "p99": 471.7288
+            }
+          },
+          "cutoff": 5,
+          "mcp": {
+            "backend_without_provider": {
+              "p50": 16.0,
+              "p95": 120.4,
+              "p99": 129.68
+            },
+            "dense": {
+              "p50": 1.0,
+              "p95": 1.0,
+              "p99": 1.0
+            },
+            "embedding": {
+              "p50": 59.0,
+              "p95": 77.9,
+              "p99": 79.58
+            },
+            "response": {
+              "p50": 5.0,
+              "p95": 5.9,
+              "p99": 5.98
+            },
+            "wall": {
+              "p50": 113.1586,
+              "p95": 228.1313,
+              "p99": 238.3511
+            },
+            "without_provider": {
+              "p50": 35.0381,
+              "p95": 169.9192,
+              "p99": 181.9087
+            }
+          },
+          "oracle_recall": {
+            "20": 1.0,
+            "80": 1.0
+          },
+          "queries": 3,
+          "requirements_hit": 6,
+          "requirements_total": 6,
+          "sdk": {
+            "backend_without_provider": {
+              "p50": 12.0,
+              "p95": 15.0,
+              "p99": 15.71
+            },
+            "dense": {
+              "p50": 1.0,
+              "p95": 1.0,
+              "p99": 1.0
+            },
+            "embedding": {
+              "p50": 52.5,
+              "p95": 63.2,
+              "p99": 67.13
+            },
+            "response": {
+              "p50": 4.0,
+              "p95": 5.0,
+              "p99": 5.0
+            },
+            "wall": {
+              "p50": 72.2743,
+              "p95": 86.6129,
+              "p99": 90.239
+            },
+            "without_provider": {
+              "p50": 19.4743,
+              "p95": 23.441,
+              "p99": 24.4846
+            }
+          }
+        },
+        "hybrid": {
+          "cli": {
+            "backend_without_provider": {
+              "p50": 38.0,
+              "p95": 40.7,
+              "p99": 40.94
+            },
+            "dense": {
+              "p50": 1.0,
+              "p95": 1.9,
+              "p99": 1.98
+            },
+            "embedding": {
+              "p50": 51.0,
+              "p95": 54.6,
+              "p99": 54.92
+            },
+            "fusion": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "lexical": {
+              "p50": 5.0,
+              "p95": 5.9,
+              "p99": 5.98
+            },
+            "response": {
+              "p50": 1.0,
+              "p95": 1.0,
+              "p99": 1.0
+            },
+            "wall": {
+              "p50": 447.8709,
+              "p95": 460.1391,
+              "p99": 461.2296
+            },
+            "without_provider": {
+              "p50": 392.8709,
+              "p95": 408.7391,
+              "p99": 410.1496
+            }
+          },
+          "cutoff": 5,
+          "mcp": {
+            "backend_without_provider": {
+              "p50": 13.0,
+              "p95": 92.2,
+              "p99": 99.24
+            },
+            "dense": {
+              "p50": 1.0,
+              "p95": 1.0,
+              "p99": 1.0
+            },
+            "embedding": {
+              "p50": 52.0,
+              "p95": 56.5,
+              "p99": 56.9
+            },
+            "fusion": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "lexical": {
+              "p50": 4.0,
+              "p95": 4.0,
+              "p99": 4.0
+            },
+            "response": {
+              "p50": 1.0,
+              "p95": 1.0,
+              "p99": 1.0
+            },
+            "wall": {
+              "p50": 84.3291,
+              "p95": 194.3389,
+              "p99": 204.1175
+            },
+            "without_provider": {
+              "p50": 32.3291,
+              "p95": 137.8389,
+              "p99": 147.2175
+            }
+          },
+          "queries": 3,
+          "requirements_hit": 6,
+          "requirements_total": 6,
+          "sdk": {
+            "backend_without_provider": {
+              "p50": 13.0,
+              "p95": 16.0,
+              "p99": 16.0
+            },
+            "dense": {
+              "p50": 1.0,
+              "p95": 1.0,
+              "p99": 1.0
+            },
+            "embedding": {
+              "p50": 52.0,
+              "p95": 59.0,
+              "p99": 59.71
+            },
+            "fusion": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "lexical": {
+              "p50": 5.0,
+              "p95": 5.55,
+              "p99": 6.0
+            },
+            "response": {
+              "p50": 1.0,
+              "p95": 2.0,
+              "p99": 2.0
+            },
+            "wall": {
+              "p50": 73.2799,
+              "p95": 84.3131,
+              "p99": 85.9093
+            },
+            "without_provider": {
+              "p50": 20.7546,
+              "p95": 26.0677,
+              "p99": 26.5915
+            }
+          }
+        },
+        "lexical": {
+          "cli": {
+            "backend_without_provider": {
+              "p50": 41.0,
+              "p95": 43.7,
+              "p99": 43.94
+            },
+            "wall": {
+              "p50": 371.2988,
+              "p95": 395.3709,
+              "p99": 397.5107
+            },
+            "without_provider": {
+              "p50": 371.2988,
+              "p95": 395.3709,
+              "p99": 397.5107
+            }
+          },
+          "cutoff": 5,
+          "mcp": {
+            "backend_without_provider": {
+              "p50": 13.0,
+              "p95": 88.6,
+              "p99": 95.32
+            },
+            "wall": {
+              "p50": 33.9189,
+              "p95": 166.6216,
+              "p99": 178.4174
+            },
+            "without_provider": {
+              "p50": 33.9189,
+              "p95": 166.6216,
+              "p99": 178.4174
+            }
+          },
+          "queries": 3,
+          "requirements_hit": 6,
+          "requirements_total": 6,
+          "sdk": {
+            "backend_without_provider": {
+              "p50": 10.0,
+              "p95": 12.55,
+              "p99": 13.0
+            },
+            "wall": {
+              "p50": 17.0027,
+              "p95": 19.9271,
+              "p99": 21.1326
+            },
+            "without_provider": {
+              "p50": 17.0027,
+              "p95": 19.9271,
+              "p99": 21.1326
+            }
+          }
+        }
+      },
+      "new_document_embeddings": 0,
+      "raw_vector_bytes": 476160,
+      "same_document_vector_bytes": true,
+      "vector_storage_bytes": 667648
+    }
+  },
+  "executed_native_smoke": [
+    {
+      "machine": "x86_64",
+      "modes": [
+        "lexical",
+        "dense",
+        "hybrid"
+      ],
+      "native_extension": "0.1.9",
+      "noop": true,
+      "platform": "Linux",
+      "python": "3.15.3",
+      "sqlite": "3.55.0",
+      "surfaces": [
+        "sdk",
+        "cli",
+        "mcp"
+      ]
+    },
+    {
+      "machine": "AMD64",
+      "modes": [
+        "lexical",
+        "dense",
+        "hybrid"
+      ],
+      "native_extension": "0.1.9",
+      "noop": true,
+      "platform": "Windows",
+      "python": "3.12.1",
+      "sqlite": "3.43.1",
+      "surfaces": [
+        "sdk",
+        "cli",
+        "mcp"
+      ]
+    }
+  ],
+  "gates": {
+    "acquisition_p95": true,
+    "frozen_document_vectors": true,
+    "installation": true,
+    "native_platform_smokes": true,
+    "neurotrack_lexical_dense_hybrid_quality": true,
+    "oracle_20_and_80": true,
+    "projection_storage": true,
+    "runtime_rss": true,
+    "sdk_hybrid_p95_p99": true,
+    "secondary_paired_quality": true
+  },
+  "historical_holdout_queries": 6,
+  "runtime_memory": {
+    "after_kib": 47804,
+    "before_kib": 31536,
+    "incremental_kib": 16268,
+    "method": "linux_proc_vmhwm",
+    "mode": "hybrid",
+    "platform": "WSL Linux x86-64",
+    "verified_installed_profile": true
+  },
+  "surface_comparisons": "exact ranked IDs, source references, revisions and source checksums"
+}

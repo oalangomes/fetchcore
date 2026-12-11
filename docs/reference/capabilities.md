@@ -8,7 +8,7 @@
 | `solr` | `adapters/retrieval/solr` | Solr retrieval and operational index synchronization. |
 | `opensearch` | `adapters/retrieval/opensearch` | OpenSearch retrieval and operational index synchronization. |
 | `qdrant-vector` | `adapters/retrieval/qdrant` | Qdrant dense and hybrid vector/sparse acquisition and operational index synchronization. |
-| `sqlite` | `adapters/retrieval/sqlite` | Embedded lexical FTS5/BM25, targeted lookup, and persisted symbol and one-hop relation lookup. Explicit rebuild and incremental sync. |
+| `sqlite` | `adapters/retrieval/sqlite` | Embedded lexical FTS5/BM25, optional exact dense and hybrid/RRF, targeted lookup, and persisted symbol and one-hop relation lookup. Explicit rebuild and incremental sync. |
 | `ollama` | `adapters/embedding/ollama` | Embedding provider, separate from retrieval backends. |
 | `litellm` / `bifrost` | `adapters/embedding/openai_compatible` | Optional external OpenAI-compatible embedding gateways (explicit source-upload opt-in). |
 

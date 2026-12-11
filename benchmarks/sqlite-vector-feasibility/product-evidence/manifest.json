@@ -1,0 +1,16 @@
+{
+  "aggregate_sha256": "aaa6ed599dd1ee4786c370800adc8cd4736f2fb0c68cf186223fa6648cd37521",
+  "frozen_scalar_report_sha256": "35720db7a8e6283450983a3460d139e7d5cbcace3a2985a5d0902b6633bc4566",
+  "frozen_vec0_report_sha256": "91c7f381eceba42321e4ba4b84cde0dcaaf0bc75d8af6d227042b21c19fdc678",
+  "issue": 294,
+  "measurement_note": "SDK latency gates exclude provider. Cold CLI and stdio MCP wall times are reported independently.",
+  "native_smoke_source": "2ddab99c46d1973de247900f8979df1d7aaa69ae",
+  "native_smoke_wheel_sha256": "895731f89f2ccb414db5f535eba507aac1ea2ff5a1de6ac32e75cedce21281b7",
+  "operator_fingerprint": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1",
+  "product_qualification_source": "99055192c04071b673f0016179fb6744cdc226d4",
+  "product_qualification_wheel_sha256": "e0f110d57ae2951111de6a272a1e8e38b638ebc9aa209a1a613cdce13fe991bd",
+  "protocol_sha256": "90aace0a833081064e87c09b6e3de6b127ebb51f526464a5c9158e4a6eac26f6",
+  "run_date_local": "2026-12-11",
+  "sqlite_vec": "0.1.9",
+  "vec0_chunk_size": 64
+}

@@ -50,6 +50,13 @@ class SQLiteOperationalIndex:
                 issue = exc.category
             if snapshot is not None:
                 generation = snapshot.generation
+                if self.store.vectors is not None:
+                    try:
+                        self.store.validate_vector_snapshot(generation=generation)
+                    except KnowledgeSearchError as exc:
+                        if exc.category not in {"index_stale", "rebuild_required"}:
+                            raise
+                        issue = exc.category
         timings["snapshot_load_ms"] = elapsed_ms(started, time.monotonic())
 
         report: dict[str, object] = {

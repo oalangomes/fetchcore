@@ -190,20 +190,6 @@ def build_index_context(
     )
     if branch_scoped:
         runtime = replace(runtime, branch_scoped=True)
-    if backend == "sqlite":
-        from fetchcore.adapters.retrieval.sqlite.backend import validate_retrieval
-        from fetchcore.adapters.retrieval.sqlite.operational import SQLiteOperationalIndex
-        from fetchcore.adapters.retrieval.sqlite.store import SQLiteIndexStore
-
-        if retrieval is not None:
-            validate_retrieval(retrieval)
-        sqlite_store = SQLiteIndexStore(
-            backend_settings, repository=runtime.repository, workspace=root,
-            source_scope=source_scope, indexing_fingerprint=runtime.fingerprint,
-        )
-        return IndexContext(
-            root, backend, runtime, sqlite_store, retrieval, SQLiteOperationalIndex(sqlite_store, runtime),
-        )
     document_cache = None
     embedding_deployment = None
     if retrieval is not None and retrieval.mode in {"dense", "hybrid"}:
@@ -217,6 +203,29 @@ def build_index_context(
                 max_entries=configured.document_cache_max_entries,
                 max_mib=configured.document_cache_max_mib,
             )
+    if backend == "sqlite":
+        from fetchcore.adapters.retrieval.sqlite.backend import validate_retrieval
+        from fetchcore.adapters.retrieval.sqlite.operational import SQLiteOperationalIndex
+        from fetchcore.adapters.retrieval.sqlite.store import SQLiteIndexStore
+        from fetchcore.adapters.retrieval.sqlite.vectors import SQLiteVectorIndex
+
+        vectors = None
+        if retrieval is not None:
+            validate_retrieval(retrieval)
+            if retrieval.mode != "lexical":
+                embedding = retrieval.dense.embedding
+                registry = providers or EmbeddingProviderRegistry()
+                vectors = SQLiteVectorIndex(
+                    embedding, lambda: registry.create(embedding, backend_id="sqlite", backend_name="SQLite"),
+                    cache=document_cache,
+                )
+        sqlite_store = SQLiteIndexStore(
+            backend_settings, repository=runtime.repository, workspace=root,
+            source_scope=source_scope, indexing_fingerprint=runtime.fingerprint, vectors=vectors,
+        )
+        return IndexContext(
+            root, backend, runtime, sqlite_store, retrieval, SQLiteOperationalIndex(sqlite_store, runtime),
+        )
     if backend == "qdrant-vector":
         settings_data = dict(backend_settings)
         configured_settings = QdrantVectorSettings.from_mapping(settings_data)

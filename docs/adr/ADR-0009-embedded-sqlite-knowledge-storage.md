@@ -65,3 +65,24 @@ can be replaced by an explicit rebuild against a compatible schema.
 - [SQLite Knowledge Backend v1, issue #286](https://github.com/oalangomes/fetchcore/issues/286)
 - [Installed-wheel Developer Local binding, PR #285](https://github.com/oalangomes/fetchcore/pull/285)
 - [Developer Local SQLite guide](../guides/developer-local-sqlite.md)
+
+## Optional vector projection
+
+[Issue #294](https://github.com/oalangomes/fetchcore/issues/294) adds the
+qualified exact vec0 projection to the same adapter. The existing canonical
+payload and lexical schema stay readable independently. Index rebuild
+explicitly creates or replaces the optional projection. The vector header
+binds the canonical generation and corpus checksum to the embedding and
+projection fingerprints. The ordinary relational mapping binds each vec0 row
+to its canonical document ID. The writer commits canonical, lexical and vector
+changes in one WAL transaction. Readers resolve one consistent generation.
+The shared serializer and immutable provider deployment identity control
+reuse of unchanged embeddings.
+
+A separate backend ID would duplicate lifecycle and operator setup. A second
+database would require a cross-file publication boundary. The selected shared
+transaction provides rollback and consistency using the existing index store.
+Exact vector lookup preserves qualified ranking and filter semantics at the
+observed scale. The native wheel is optional. Its platform coverage, available
+SQLite features, and the local provider are part of the opt-in profile.
+[Performance qualification](../../benchmarks/sqlite-vector-feasibility/performance/RESULTS.md)

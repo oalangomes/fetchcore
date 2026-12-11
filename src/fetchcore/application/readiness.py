@@ -456,7 +456,7 @@ def _inspect_sqlite(
             context = build_index_context(
                 workspace=config.workspace, repository=config.repository, branch=config.branch,
                 revision=config.revision, backend=config.backend, backend_settings=dict(config.backend_settings),
-                source_scope=config.source_scope,
+                source_scope=config.source_scope, retrieval=config.retrieval, providers=inspector.providers,
             )
             assert context.driver is not None
             status = context.driver.run("status")
@@ -470,7 +470,9 @@ def _inspect_sqlite(
                 fingerprints["indexing"] = snapshot["indexing_fingerprint"]
                 observations["semantic_corpus_digest"] = snapshot["semantic_corpus_digest"]
                 require_snapshot_branch(config.branch, snapshot.get("branch"))
-                checks["snapshot"] = ReadinessFact("ready")
+                checks["snapshot"] = (
+                    ReadinessFact("incompatible", reason) if currentness == "incompatible" else ReadinessFact("ready")
+                )
                 checks["indexing_fingerprint"] = ReadinessFact("ready")
             elif currentness == "absent":
                 checks["snapshot"] = ReadinessFact("absent", reason)
