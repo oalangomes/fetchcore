@@ -50,6 +50,12 @@
       "purpose": "exact candidate acquisition and fallback behavior"
     },
     {
+      "id": "sqlite-vector-feasibility",
+      "classification": "controlled_experiment",
+      "protocol": "fetchcore.sqlite-vector-feasibility-v1",
+      "purpose": "paired embedded exact vector and RRF feasibility against pinned lexical and Solr references"
+    },
+    {
       "id": "typed-knowledge-retrieval",
       "classification": "controlled_experiment",
       "protocol": "fetchcore.typed-knowledge-retrieval-v1",

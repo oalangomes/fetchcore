@@ -14,6 +14,7 @@ satisfaction or semantic authority.
 | [knowledge-mapping](knowledge-mapping/) | Controlled experiment | Route, call and storage maps on pinned sources |
 | [search-intent-v2](search-intent-v2/) | Controlled experiment | Paired serving/query representation comparison |
 | [targeted-exact](targeted-exact/) | Controlled experiment | Exact acquisition and constrained fallback measurements |
+| [sqlite-vector-feasibility](sqlite-vector-feasibility/) | Controlled experiment | Embedded exact vector acquisition and RRF compared with SQLite lexical and Solr |
 | [typed-knowledge-retrieval](typed-knowledge-retrieval/) | Controlled experiment | Pinned typed evidence and isolated backend retrieval |
 
 The machine-readable [catalog](catalog.json) is a small inventory, not a new
