@@ -97,6 +97,14 @@ can select an operator-bound SQLite workspace through the runtime config.
 It exposes search and source via its existing routes. Use registered index
 commands for publication.
 
+## Adopt across existing repositories
+
+1. Inventory the existing checkouts, their authorized roots and the coding agents that will use them. Reuse the installed FetchCore distribution and record its version and build identity. Discover the absolute `fetchcore` and `fetchcore-mcp` executables in that environment. If the MCP dependency is missing, add the `mcp` extra using the same wheel.
+2. Set up a persistent local data directory, registry and runtime config shared by the CLI and the MCP clients. Select SQLite with its default lexical mode. Register each checkout separately and use its reported ID for `index plan`, the initial `index rebuild`, `index status` and `readiness`. Keep a healthy compatible SQLite snapshot when one already exists.
+3. Bind stdio MCP to each workspace using its repository ID, allowed root and the shared runtime config and registry. In each coding agent, confirm tool discovery, run a scoped `search` and open one result with `get_source` using its revision and checksum. Try `find_symbol` and `get_related` for an exact symbol in a supported language.
+4. Run `index sync` after source changes and check readiness before relying on a new snapshot. Verify that a repeated sync with the same revision and content reports `noop`. After manual validation, schedule the same incremental command where regular refresh is needed.
+5. During real tasks, record the installed build, repository revision, operation, evidence found and any missing relation, scope or source. Keep examples local. Use recurring cases to prioritize flow mapping, impact analysis and federated retrieval.
+
 ## Enable dense or hybrid retrieval
 
 Install the same FetchCore wheel with its `sqlite-vector` extra. For an
@@ -167,8 +175,9 @@ explicit vector rebuild before serving. Keep earlier backups for recovery.
   in intent diagnostics.
 - SQLite handles targeted path and source references through the existing
   exact-unique policy. Direct identifier, qualified symbol and route anchors
-  use indexed exact keys. The optional dense and hybrid modes are described
-  below. LTR, reranking and graph navigation remain unavailable for SQLite.
+  use indexed exact keys. See [dense and hybrid](#enable-dense-or-hybrid-retrieval)
+  for the optional modes. LTR, reranking and graph navigation remain unavailable
+  for SQLite.
 - The adapter uses one `.sqlite3` file per repository with SQLite-managed
   WAL and shared memory sidecars. On an incompatible schema, keep the
   previous data and use a compatible runtime or explicitly rebuild into
@@ -179,5 +188,5 @@ See [ADR-0009](../adr/ADR-0009-embedded-sqlite-knowledge-storage.md) for the
 publication model and [runtime configuration](runtime-configuration.md)
 for operator precedence.
 
-See the [installed product qualification](../../benchmarks/sqlite-vector-feasibility/product-results.md)
+See the [frozen SQLite Vector v2 baseline](../../benchmarks/sqlite-vector-feasibility/product-baseline.md)
 for executed platforms and retrieval measurements.
