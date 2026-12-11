@@ -33,6 +33,9 @@ from fetchcore.repository.structure_lookup import (
     structural_lookup_keys,
 )
 from fetchcore.retrieval.contracts import KnowledgeSearchError, require_snapshot_branch
+from fetchcore.telemetry import IndexEmbeddingTelemetry
+
+from .vectors import SQLiteVectorIndex, load_vector_extension
 
 if TYPE_CHECKING:
     import sqlite3
@@ -203,12 +206,14 @@ class SQLiteSyncResult:
     added: int
     updated: int
     deleted: int
+    embedding: IndexEmbeddingTelemetry | None = None
 
     def to_mapping(self) -> dict[str, object]:
         return {
             "snapshot": self.snapshot.to_mapping(),
             "added": self.added, "updated": self.updated, "deleted": self.deleted,
             "document_count": self.snapshot.document_count,
+            **({"embedding": self.embedding.to_mapping()} if self.embedding is not None else {}),
         }
 
 
@@ -232,6 +237,7 @@ class SQLiteIndexStore:
     def __init__(
         self, settings: Mapping[str, object], *, repository: str, workspace: Path,
         indexing_fingerprint: str, source_scope: str | None = None,
+        vectors: SQLiteVectorIndex | None = None,
     ) -> None:
         validate_reference(repository)
         self.repository = repository
@@ -240,6 +246,7 @@ class SQLiteIndexStore:
             (source_scope if source_scope is not None else str(self.workspace)).encode(),
         ).hexdigest()
         self.indexing_fingerprint = indexing_fingerprint
+        self.vectors = vectors
         self.source_path = Path(source_scope).resolve() if source_scope and Path(source_scope).is_absolute() else None
         self.directory = data_directory(settings)
         self._read_connection: sqlite3.Connection | None = None
@@ -370,9 +377,20 @@ class SQLiteIndexStore:
 
     def validate_schema(self, *, require_vectors: bool = False) -> None:
         if require_vectors:
-            raise _error("SQLite only supports lexical retrieval", "unsupported_capability")
+            self.validate_vector_snapshot()
+            return
         with self.transaction():
             pass
+
+    def validate_vector_snapshot(self, *, generation: str | None = None) -> None:
+        if self.vectors is None:
+            raise _error("SQLite vector retrieval is not configured", "unsupported_capability")
+        with self.transaction() as db:
+            snapshot = self.snapshot(db)
+            if generation is not None and generation != snapshot.generation:
+                raise _error("SQLite publication changed during observation", "concurrent_write")
+            load_vector_extension(db)
+            self.vectors.require_snapshot(db, snapshot, self.vectors.fingerprint(self.vectors.provider()))
 
     def _require_identity(self, repository: str) -> None:
         if repository != self.repository:
@@ -541,19 +559,29 @@ class SQLiteIndexStore:
             upserts = (*changes.added, *(update.document for update in changes.updated))
             removals = (*(item.id for item in changes.removed),
                         *(update.previous_document_id for update in changes.updated))
+        publication = (
+            self.vectors.prepare(self, upserts, rebuild=rebuild, expected_generation=expected_generation)
+            if self.vectors is not None else None
+        )
         with self.transaction(write=True, create=rebuild) as db:
             prior = self.head(db)
             if expected_generation != (prior["generation"] if prior is not None else None):
                 raise _error("SQLite publication changed during indexing", "concurrent_write")
+            if publication is not None:
+                load_vector_extension(db)
+            removed_slots: list[int] = []
             if rebuild:
                 db.execute("DELETE FROM lexical")
                 db.execute("DELETE FROM documents")
             else:
-                self.snapshot(db)
+                active = self.snapshot(db)
+                if publication is not None:
+                    SQLiteVectorIndex.require_snapshot(db, active, publication.fingerprint)
                 for identifier in removals:
                     row = db.execute("DELETE FROM documents WHERE id = ? RETURNING rowid", (identifier,)).fetchone()
                     if row is None:
                         raise _error("SQLite delta does not match the published corpus", "index_stale")
+                    removed_slots.append(row["rowid"])
                     db.execute("DELETE FROM lexical WHERE rowid = ?", (row["rowid"],))
             for document in upserts:
                 self._insert(db, document)
@@ -564,10 +592,13 @@ class SQLiteIndexStore:
                 tuple(asdict(snapshot).values()),
             )
             self.snapshot(db)
+            if publication is not None:
+                SQLiteVectorIndex.publish(db, snapshot, publication, rebuild=rebuild, removed_slots=removed_slots)
         return SQLiteSyncResult(
             snapshot, len(result.documents) if rebuild else len(changes.added),
             0 if rebuild else len(changes.updated),
             (prior["document_count"] if prior is not None else 0) if rebuild else len(changes.removed),
+            publication.telemetry if publication is not None else None,
         )
 
     def _insert(self, db: sqlite3.Connection, document: KnowledgeDocument) -> None:

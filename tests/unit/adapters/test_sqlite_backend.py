@@ -12,6 +12,7 @@ import sys
 import pytest
 
 from fetchcore.adapters.retrieval.sqlite.store import SQLiteIndexStore, probe_sqlite_runtime
+from fetchcore.application.composition import EmbeddingProviderRegistry
 from fetchcore.application.indexing import RepositoryIndexApplicationService, build_index_context
 from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest
 from fetchcore.application.repositories import RepositoryApplicationService
@@ -362,3 +363,152 @@ def test_sqlite_probe_rejects_missing_operations(
     with pytest.raises(KnowledgeSearchError, match=sqlite3.sqlite_version) as error:
         probe_sqlite_runtime()
     assert error.value.category == category
+
+
+def test_vector_lifecycle_and_legacy_read_paths(fixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("sqlite_vec")
+    from fetchcore.adapters.retrieval.sqlite import vectors
+
+    repo, repositories, lexical_config = fixture
+    repository = lexical_config.repository
+    assert repository is not None
+    calls: list[tuple[str, ...]] = []
+
+    class Provider:
+        provider_id = "ollama"
+        document_cache_fingerprint = "local-test-provider"
+
+        def __init__(self, model: str) -> None:
+            self.model_id = model
+
+        def embed(self, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+            calls.append(texts)
+            return tuple(
+                ((0.0, 1.0) if "alternate.py" in text or text == "alpha" else (1.0, 0.0)) + (0.0,) * 766
+                for text in texts
+            )
+
+    providers = EmbeddingProviderRegistry({"ollama": lambda embedding, _settings: Provider(embedding.model)})
+    config = replace(lexical_config, retrieval=RetrievalConfig.from_mapping({
+        "dense": {"enabled": True, "embedding": {"deployment_identity": "sha256:" + "1" * 64}},
+        "hybrid": {"enabled": True},
+    }))
+
+    def writer(profile: FetchCoreRuntimeConfig) -> RepositoryIndexApplicationService:
+        return RepositoryIndexApplicationService(
+            repositories, backend="sqlite", backend_settings=profile.backend_settings,
+            retrieval=profile.retrieval, providers=providers,
+        )
+
+    def reader(profile: FetchCoreRuntimeConfig) -> RepositoryRetrievalApplicationService:
+        return RepositoryRetrievalApplicationService(
+            repositories, profile, bind_repository=repository, providers=providers,
+        )
+
+    writer(lexical_config).run("rebuild", repository)
+    control = reader(lexical_config).search(SearchRequest(query="alpha")).results
+    with pytest.raises(KnowledgeSearchError) as disabled:
+        writer(config).run("sync", repository)
+    assert disabled.value.category == "rebuild_required"
+    assert not calls
+    with pytest.raises(KnowledgeSearchError) as unavailable:
+        reader(config).search(SearchRequest(query="alpha"))
+    assert unavailable.value.category == "rebuild_required"
+    assert not calls
+    seeded = writer(config).run("rebuild", repository)["execution"]
+    assert seeded["embedding"]["embedding_vectors_generated"] > 0
+    assert reader(lexical_config).search(SearchRequest(query="alpha")).results == control
+    assert writer(config).run("sync", repository)["mode"] == "noop"
+    calls.clear()
+    explicit_rebuild = writer(config).run("rebuild", repository)["execution"]
+    assert explicit_rebuild["embedding"]["embedding_vectors_generated"] == 0 and not calls
+    assert reader(config).search(SearchRequest(query="alpha")).telemetry.mode == "hybrid"
+    assert config.retrieval is not None
+    dense_config = replace(config, retrieval=replace(config.retrieval, hybrid=replace(config.retrieval.hybrid, enabled=False)))
+    dense = reader(dense_config).search(SearchRequest(query="alpha", limit=1))
+    assert [hit.source for hit in dense.results] == ["alternate.py"]
+    scoped = reader(replace(dense_config, repository_paths=("service.py",)))
+    assert [hit.source for hit in scoped.search(SearchRequest(query="alpha", limit=1)).results] == ["service.py"]
+    anchored = SearchIntent(canonical_query="alpha", expression=AllOf((Term("beta"), Anchor("path", "service.py"))))
+    with pytest.raises(KnowledgeSearchError) as unsupported_predicates:
+        reader(dense_config).search(SearchRequest(intent=anchored, limit=1))
+    assert unsupported_predicates.value.category == "unsupported_semantics"
+    checked = RuntimeInspectionService(config, providers=providers)
+    assert checked.doctor().healthy
+    assert checked.readiness()["ready"]
+
+    calls.clear()
+    def missing_extension() -> Path:
+        raise KnowledgeSearchError("test removed native extension", category="sqlite_vector_extension_missing")
+
+    with monkeypatch.context() as scoped_patch:
+        scoped_patch.setattr(vectors, "_library", missing_extension)
+        assert reader(lexical_config).search(SearchRequest(query="alpha")).results == control
+        targeted = reader(config).search(SearchRequest(intent=SearchIntent(anchors=(Anchor("path", "alternate.py"),))))
+        assert targeted.metadata["targeted"]["outcome"] == "exact_unique"
+        assert reader(config).find_symbol(FindSymbolRequest("service.sentinel")).results
+        assert not calls
+    store = _store(lexical_config)
+    (repo / "service.py").write_text("def replacement():\n    return 'delta'\n", encoding="utf-8")
+    (repo / "third.py").write_text("def third():\n    return 'epsilon'\n", encoding="utf-8")
+
+    original_publish = vectors.SQLiteVectorIndex.publish
+
+    def fail_after_publish(*args, **kwargs):
+        original_publish(*args, **kwargs)
+        raise RuntimeError("after vector writes")
+
+    with store.transaction() as concurrent:
+        before = store.snapshot(concurrent)
+        vectors.load_vector_extension(concurrent)
+        old_head = concurrent.execute("SELECT generation FROM vector_snapshot").fetchone()[0]
+        provider = Provider("embeddinggemma")
+        fingerprint = vectors.SQLiteVectorIndex(config.retrieval.dense.embedding, lambda: provider).fingerprint(provider)
+        with monkeypatch.context() as scoped_patch:
+            scoped_patch.setattr(vectors.SQLiteVectorIndex, "publish", staticmethod(fail_after_publish))
+            with pytest.raises(RuntimeError, match="after vector writes"):
+                writer(config).run("sync", repository)
+        assert store.load_snapshot(repository).generation == before.generation
+        assert reader(lexical_config).search(SearchRequest(query="alpha")).results == control
+        calls.clear()
+        applied = writer(config).run("sync", repository)["execution"]
+        assert applied["embedding"]["embedding_vectors_generated"] > 0
+        assert all("alternate.py" not in text for batch in calls for text in batch)
+        assert concurrent.execute("SELECT generation FROM vector_snapshot").fetchone()[0] == old_head
+        vectors.SQLiteVectorIndex.require_snapshot(concurrent, store.snapshot(concurrent), fingerprint)
+    reopened = reader(config).search(SearchRequest(query="delta"))
+    assert reopened.results and any(hit.source == "service.py" for hit in reopened.results)
+    rebuilt = writer(config).run("rebuild", repository)["execution"]
+    assert rebuilt["embedding"]["embedding_vectors_generated"] == 0
+    assert reader(config).search(SearchRequest(query="delta")).results == reopened.results
+
+    replacement = replace(config, retrieval=replace(
+        config.retrieval, dense=replace(
+            config.retrieval.dense, embedding=replace(config.retrieval.dense.embedding, model="different-test-model"),
+        ),
+    ))
+    calls.clear()
+    with pytest.raises(KnowledgeSearchError) as incompatibility:
+        reader(replacement).search(SearchRequest(query="delta"))
+    assert incompatibility.value.category == "rebuild_required" and not calls
+    with pytest.raises(KnowledgeSearchError) as unsafe_sync:
+        writer(replacement).run("sync", repository)
+    assert unsafe_sync.value.category == "rebuild_required" and not calls
+    assert writer(replacement).run("rebuild", repository)["execution"]["embedding"]["embedding_vectors_generated"] > 0
+    with pytest.raises(KnowledgeSearchError) as prior_model:
+        reader(config).search(SearchRequest(query="delta"))
+    assert prior_model.value.category == "rebuild_required"
+
+
+    (repo / "third.py").write_text("def updated_third():\n    return 'zeta'\n", encoding="utf-8")
+    with monkeypatch.context() as scoped_patch:
+        scoped_patch.setattr(vectors, "_library", missing_extension)
+        assert writer(lexical_config).run("sync", repository)["mode"] == "incremental"
+        assert reader(lexical_config).search(SearchRequest(query="zeta")).results
+    with pytest.raises(KnowledgeSearchError) as stale_vectors:
+        reader(replacement).search(SearchRequest(query="zeta"))
+    assert stale_vectors.value.category == "rebuild_required"
+    calls.clear()
+    resumed = writer(replacement).run("rebuild", repository)["execution"]
+    assert resumed["embedding"]["embedding_vectors_reused_from_projection"] > 0
+    assert all("alternate.py" not in text for batch in calls for text in batch)

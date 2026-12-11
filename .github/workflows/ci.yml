@@ -58,6 +58,11 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
+      - name: Install and probe the optional SQLite vector backend
+        if: matrix.python == '3.11'
+        run: |
+          python -m pip install -e ".[sqlite-vector]"
+          python -c "from fetchcore.adapters.retrieval.sqlite.vectors import probe_vector_extension; probe_vector_extension()"
       - name: Run tests with coverage
         # The required grammar suite runs below with the structure extra on 3.11.
         # Other matrix environments intentionally test the core/dev install.

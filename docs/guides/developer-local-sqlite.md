@@ -1,4 +1,4 @@
-# Developer Local with SQLite FTS5
+# Developer Local with SQLite
 
 Select the `sqlite` backend to persist a local repository snapshot and query
 it with FTS5/BM25. The index uses the SQLite library bundled with your Python
@@ -97,6 +97,66 @@ can select an operator-bound SQLite workspace through the runtime config.
 It exposes search and source via its existing routes. Use registered index
 commands for publication.
 
+## Enable dense or hybrid retrieval
+
+Install the same FetchCore wheel with its `sqlite-vector` extra. For an
+installation from PyPI, use `python -m pip install 'fetchcore[sqlite-vector]'`.
+For a local wheel, use `python -m pip install 'fetchcore[sqlite-vector] @ file:///absolute/path/fetchcore.whl'`.
+The extra pins sqlite-vec 0.1.9. It requires a compatible native wheel and a
+Python SQLite build that permits extension loading and supports vector
+prefilters. Doctor probes the native library and provider in vector modes.
+FTS5/BM25, targeted lookup and structural reads use the base SQLite library.
+
+Add these keys to the existing config to use Ollama embeddinggemma. The
+deployment identity is the SHA-256 of the immutable deployment selected by the
+operator. Update it whenever the model weights, tag binding or other
+vector-affecting deployment settings change. Obtain the actual model digest
+from the configured Ollama server's `/api/tags` response. The digest below
+identifies the model measured in the qualification.
+
+```yaml
+retrieval:
+  dense:
+    enabled: true
+    embedding:
+      provider: ollama
+      model: embeddinggemma
+      dimensions: 768
+      deployment_identity: "sha256:85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1"
+  hybrid:
+    enabled: true
+    strategy: rrf
+embedding:
+  ollama:
+    url: http://127.0.0.1:11434
+```
+
+Enable only `dense` for vector search. Enable `dense` and `hybrid` for
+SQLite FTS5 plus exact vector retrieval joined by the existing RRF kernel.
+Omitting both selects lexical. An explicit `index rebuild` publishes the
+vector projection for a new or existing lexical index. Search, doctor,
+readiness and sync leave a missing or incompatible projection pending that
+rebuild. An implementation, serializer, model or deployment change that
+invalidates the fingerprint follows the same process. A compatible sync
+reuses unchanged document embeddings automatically. The existing
+`document_cache_directory` setting also permits private content-addressed
+reuse from a compatible cache.
+
+The vector path supports up to 80 returned results. It filters by the
+authorized repository paths and knowledge types before the exact KNN cutoff.
+At equal distance it orders by canonical document ID. The adapter expands just
+far enough to include the boundary tie and rejects a tie that exceeds 4,096
+candidates. Required structured intent unsupported by the vector channel is
+rejected explicitly. Exact targeted hits continue through the existing lookup
+path.
+
+The loader resolves only the pinned wheel's native library and disables
+extension loading on the connection immediately afterward. Vector, lexical and
+canonical changes commit in one WAL transaction when publishing with vector
+retrieval enabled. A publication performed in lexical mode advances the
+lexical generation independently. Any prior vector projection then requires an
+explicit vector rebuild before serving. Keep earlier backups for recovery.
+
 ## Query and storage contract
 
 - FTS5 ranks lexical results by BM25 with document identity as the tie-break.
@@ -107,8 +167,8 @@ commands for publication.
   in intent diagnostics.
 - SQLite handles targeted path and source references through the existing
   exact-unique policy. Direct identifier, qualified symbol and route anchors
-  use indexed exact keys. Dense, hybrid, LTR, reranking and graph navigation
-  are unavailable in this profile.
+  use indexed exact keys. The optional dense and hybrid modes are described
+  below. LTR, reranking and graph navigation remain unavailable for SQLite.
 - The adapter uses one `.sqlite3` file per repository with SQLite-managed
   WAL and shared memory sidecars. On an incompatible schema, keep the
   previous data and use a compatible runtime or explicitly rebuild into

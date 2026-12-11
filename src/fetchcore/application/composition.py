@@ -209,7 +209,11 @@ def builtin_backend_factories(
     def sqlite_backend() -> KnowledgeSearchBackend:
         from fetchcore.adapters.retrieval.sqlite.backend import SQLiteBackend
 
-        return SQLiteBackend()
+        return SQLiteBackend(
+            embedding_factory=lambda retrieval: registry.create(
+                retrieval.dense.embedding, backend_id="sqlite", backend_name="SQLite",
+            )
+        )
 
     return {
         "local-semantic": LocalSemanticBackend,
