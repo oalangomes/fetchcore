@@ -178,3 +178,6 @@ explicit vector rebuild before serving. Keep earlier backups for recovery.
 See [ADR-0009](../adr/ADR-0009-embedded-sqlite-knowledge-storage.md) for the
 publication model and [runtime configuration](runtime-configuration.md)
 for operator precedence.
+
+See the [installed product qualification](../../benchmarks/sqlite-vector-feasibility/product-results.md)
+for executed platforms and retrieval measurements.
