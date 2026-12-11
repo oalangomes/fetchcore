@@ -49,3 +49,7 @@ The authorized source-ref control only queried its origin. SDK exact reads check
 **Recommendation.** Keep reciprocal rank as the draft's experimental strategy with its deterministic tie-break. It provided no quality gain over canonical round-robin. Canonical round-robin is sufficient for these disjoint lists, and the pilot's seven-group acceptance criterion remains unmet. The experiment spans six cases on one host with warm latencies, partially judged relevance, and no governance-specific corpus. Leave promotion and fusion changes for review.
 
 The run receipt has SHA-256 `6562c84a44446ee1953f85135099016bd54e6343278c8afe68a4d8c96f0797a0`. The evaluated Ground Truth has SHA-256 `9949d63e8e43af8f62308e0e7afbef827367f837e4d0f0de3c68433a487cb459`.
+
+## Causal follow-up
+
+The experimental pilot remains a draft. The [E0–E6 report](federated-retrieval-causal.md) traces each missing group through canonical knowledge, Projection v3, SQLite acquisition, local ranking and evidence matching. It preserves this run as the comparison baseline.

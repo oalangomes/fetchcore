@@ -36,3 +36,21 @@ retrievalgate run ./federated-scenarios \
   --adapter "python benchmarks/federated-retrieval/retrievalgate_replay.py ./federated-results.json" \
   --output ./federated-gate.json
 ```
+
+## Causal diagnostics on the frozen run
+
+Run the observer with the same four `--profile`, `--allowed-root` and `--cache-root` options above. Supply the original receipt as `--baseline-receipt` and a new path via `--output`. Use the checkout package with the already available SQLite vector extra. The observer verifies the retrieval source tree against the pinned producer and binds each read to the recorded revision and SQLite generation. This allows a review branch to advance while measuring the original snapshots. Git blobs verify source bytes when the local workspace has diverged. The serving checksum check remains in force.
+
+```bash
+python benchmarks/federated-retrieval/diagnose.py \
+  --cache-root ./registry-cache \
+  --allowed-root ./authorized-workspaces \
+  --profile oalangomes/fetchcore ./fetchcore-hybrid.yml \
+  --profile oalangomes/NeuroTrack_MS ./neurotrack-hybrid.yml \
+  --profile oalangomes/RunnerOps ./lexical.yml \
+  --profile oalangomes/alan-tools ./lexical.yml \
+  --baseline-receipt ./federated-results.json \
+  --output ./causal-receipt.json
+```
+
+The observer records E0–E6 with [fixed language and intent variants](diagnostic-inputs.json). Published SQLite generations and query profiles are opened read-only. Hybrid tests encode query text with the existing configured provider. The channel observer uses the existing FTS translator to locate relevant candidates across the full matching list and observes vec0 only within its current 80-candidate window. The normal single-repository API is exercised at K=6, 8, 12, 24 and 50. Targeted tests use labels only as explicit positive controls. The receipt retains candidate coordinates, hashes, scores, ranks, translation diagnostics, budgets and timing without source content. See the [causal report](../../docs/benchmarks/federated-retrieval-causal.md).

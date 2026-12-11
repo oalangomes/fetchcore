@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "producer_commit": "5e140c2ce98b4922b7ae157541bf355eaeea31b5",
+  "ground_truth_sha256": "9949d63e8e43af8f62308e0e7afbef827367f837e4d0f0de3c68433a487cb459",
+  "baseline_receipt_sha256": "6562c84a44446ee1953f85135099016bd54e6343278c8afe68a4d8c96f0797a0",
+  "budget": {
+    "local_candidates": 6,
+    "result_limit": 10,
+    "fusion_window": 24
+  },
+  "depths": [
+    6,
+    8,
+    12,
+    24,
+    50
+  ],
+  "queries": {
+    "Q1": {
+      "english": "With CI green on master and the SHA still absent from serving, what condition triggers the SolrCloud sync and how should runnerctl ci watch be interpreted for the merge SHA?",
+      "identifier": "SolrCloud",
+      "alternatives": [
+        "sync SolrCloud",
+        "runnerctl ci watch"
+      ],
+      "manual_clauses": [
+        "Qual condição dispara o sync SolrCloud com a CI em master verde e o SHA ainda ausente no serving?",
+        "Como interpretar runnerctl ci watch no SHA do merge?"
+      ]
+    },
+    "Q2": {
+      "english": "Why can a job in Self mode fall back to GitHub-hosted in NeuroTrack_MS, and how can available capacity be distinguished from a provisioned and idle runner?",
+      "identifier": "NeuroTrack_MS",
+      "alternatives": [
+        "GitHub-hosted",
+        "capacidade disponível",
+        "provisionado e ocioso"
+      ],
+      "manual_clauses": [
+        "Por que um job em modo Self pode cair no GitHub-hosted no NeuroTrack_MS?",
+        "Como distinguir capacidade disponível de um runner provisionado e ocioso?"
+      ],
+      "vocabulary_pair": [
+        "capacidade disponível de um runner provisionado e ocioso",
+        "available capacity de um provisioned and idle runner"
+      ]
+    },
+    "Q3": {
+      "english": "Before changing source validation in the alan-tools catalog, where is it applied and how can possible effects be inspected from the span?",
+      "identifier": "alan-tools",
+      "alternatives": [
+        "validação da origem",
+        "catálogo alan-tools",
+        "possíveis efeitos",
+        "span"
+      ],
+      "manual_clauses": [
+        "Onde se aplica a validação da origem no catálogo alan-tools?",
+        "Como consultar possíveis efeitos de uma mudança a partir do span?"
+      ]
+    }
+  },
+  "controls": {
+    "fc-workflow": {
+      "identifier": "SolrCloud"
+    },
+    "runner-watch": {
+      "symbol": "usage",
+      "identifier": "runnerctl"
+    },
+    "runner-capacity": {
+      "identifier": "provisioned_idle"
+    },
+    "alan-safe": {
+      "symbol": "safe_source",
+      "identifier": "safe_source"
+    },
+    "alan-call": {
+      "symbol": "install_one",
+      "identifier": "safe_source"
+    },
+    "fc-impact": {
+      "symbol": "analyze_impact_tool",
+      "identifier": "AnalyzeImpactRequest",
+      "container_symbol": "create_mcp_server"
+    }
+  }
+}
