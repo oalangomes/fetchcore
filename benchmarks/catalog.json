@@ -20,6 +20,12 @@
       "purpose": "read-only SolrCloud acquisition costs and offline reviewed evidence yield"
     },
     {
+      "id": "historical-rebaseline",
+      "classification": "controlled_experiment",
+      "protocol": "fetchcore.historical-rebaseline-v1",
+      "purpose": "reuse frozen retrieval rubrics to compare v31 producer and backend observations"
+    },
+    {
       "id": "knowledge-mapping",
       "classification": "controlled_experiment",
       "protocol": "fetchcore.automatic-knowledge-mapping-v1",

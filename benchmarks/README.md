@@ -10,6 +10,8 @@ satisfaction or semantic authority.
 | [baseline-v1](baseline-v1/) | Official, frozen | Nine-backend/mode retrieval matrix and ContextYield |
 | [embedded-sqlite-v1](embedded-sqlite-v1/) | Controlled experiment | Registered lexical and targeted acquisition on pinned FetchCore and RetrievalGate corpora |
 | [evidence-context-yield](evidence-context-yield/) | Diagnostic baseline | Read-only SolrCloud acquisition costs, reviewed line budgets and frozen replay |
+| [historical-rebaseline](historical-rebaseline/) | Controlled experiment | Historical replay and paired BENCH measurements on the v31 producer |
+| [knowledge-mapping](knowledge-mapping/) | Controlled experiment | Route, call and storage maps on pinned sources |
 | [search-intent-v2](search-intent-v2/) | Controlled experiment | Paired serving/query representation comparison |
 | [targeted-exact](targeted-exact/) | Controlled experiment | Exact acquisition and constrained fallback measurements |
 | [typed-knowledge-retrieval](typed-knowledge-retrieval/) | Controlled experiment | Pinned typed evidence and isolated backend retrieval |

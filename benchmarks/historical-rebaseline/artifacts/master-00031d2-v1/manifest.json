@@ -1,0 +1,686 @@
+{
+  "current_captures": {
+    "current-fetchcore-lexical": {
+      "canonical_checksum": "8620a9dfedcf42152a67e0daf127d81e7318355efdbb7774d05df2963299922d",
+      "capture_file_sha256": "sha256:baa24b20c32c75257f227249067007c97aa3f67642d36337d08083c2d0d5744b",
+      "corpus": {
+        "corpus_id": "fetchcore-operational-v31-3bad35e",
+        "repository": "oalangomes/fetchcore",
+        "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+        "tree": "4d4c926427c3be0f38022d5066dd37905b28552a"
+      },
+      "documents": 6429,
+      "producer": {
+        "constraints_sha256": "sha256:fb877fed75693b22786c4d455ea89998eef41318d00dbecd41e040c843a8d8ca",
+        "dependencies": {
+          "PyYAML": "6.0.4",
+          "click": "8.5.1",
+          "tree-sitter": "0.27.0",
+          "tree-sitter-c-sharp": "0.24.0",
+          "tree-sitter-embedded-template": "0.25.0",
+          "tree-sitter-language-pack": "0.13.0",
+          "tree-sitter-yaml": "0.7.2"
+        },
+        "indexing_contract_version": "31",
+        "machine": "x86_64",
+        "platform": "Linux",
+        "python": "3.15.3",
+        "solr": "9.10.1",
+        "sqlite": "3.55.0"
+      },
+      "semantic_corpus_digest": "v1:sha256:9a9795b011c742b2a22b15448c5e4cdf0860ab9067844899eec6b3023b603184",
+      "snapshot_identities": {
+        "solr": {
+          "branch": null,
+          "corpus_checksum": "8620a9dfedcf42152a67e0daf127d81e7318355efdbb7774d05df2963299922d",
+          "document_count": 6429,
+          "embedding_deployment": null,
+          "embedding_model": null,
+          "embedding_provider": null,
+          "embedding_serializer_fingerprint": null,
+          "embedding_serializer_mode": null,
+          "embedding_serializer_version": null,
+          "indexed_at": "2026-12-11T12:05:27.877494+00:00",
+          "indexing_fingerprint": "sha256:23d9f02cabf615d846c16af02e19013cae3c71fb8d5883dd81d0862d03827697",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/fetchcore",
+          "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "semantic_corpus_digest": "v1:sha256:9a9795b011c742b2a22b15448c5e4cdf0860ab9067844899eec6b3023b603184",
+          "status": "ready",
+          "structural_coverage": "{\"\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":8,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":8,\"tests_observed\":0},\"unknown\":0},\"*\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"dockerfile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"go\",\"producer\":\"fetchcore.repository.extractors.languages.go.GoStructuralExtractor\",\"version\":\"2\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"html\",\"producer\":\"fetchcore.repository.html.HtmlStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"javascript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"json\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"makefile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"python\",\"producer\":\"fetchcore.repository.structure.PythonStructuralExtractor\",\"version\":\"3\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"shell\",\"producer\":\"fetchcore.repository.shell.ShellStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"toml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"typescript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"xml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":705,\"supported\":{\"calls_observed\":414,\"cross_file_resolution\":414,\"declarations\":419,\"imports\":419,\"inheritance\":0,\"references_observed\":414,\"source_only\":286,\"tests_observed\":414},\"unknown\":0},\"dockerfile\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"dockerfile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":2,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":2,\"tests_observed\":0},\"unknown\":0},\"go\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"go\",\"producer\":\"fetchcore.repository.extractors.languages.go.GoStructuralExtractor\",\"version\":\"2\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":1,\"imports\":1,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"html\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"html\",\"producer\":\"fetchcore.repository.html.HtmlStructuralExtractor\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":1,\"imports\":1,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"javascript\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"javascript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":3,\"cross_file_resolution\":3,\"declarations\":3,\"imports\":3,\"inheritance\":0,\"references_observed\":3,\"source_only\":0,\"tests_observed\":3},\"unknown\":0},\"json\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"json\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":72,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":72,\"tests_observed\":0},\"unknown\":0},\"makefile\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"makefile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"markdown\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":161,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":161,\"tests_observed\":0},\"unknown\":0},\"python\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"python\",\"producer\":\"fetchcore.repository.structure.PythonStructuralExtractor\",\"version\":\"3\"}],\"sources\":382,\"supported\":{\"calls_observed\":382,\"cross_file_resolution\":382,\"declarations\":382,\"imports\":382,\"inheritance\":0,\"references_observed\":382,\"source_only\":0,\"tests_observed\":382},\"unknown\":0},\"shell\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"shell\",\"producer\":\"fetchcore.repository.shell.ShellStructuralExtractor\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":3,\"imports\":3,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"toml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"toml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"typescript\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"typescript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"}],\"sources\":29,\"supported\":{\"calls_observed\":29,\"cross_file_resolution\":29,\"declarations\":29,\"imports\":29,\"inheritance\":0,\"references_observed\":29,\"source_only\":0,\"tests_observed\":29},\"unknown\":0},\"xml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"xml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":6,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":6,\"tests_observed\":0},\"unknown\":0},\"yaml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":35,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":35,\"tests_observed\":0},\"unknown\":0}}",
+          "vector_dimensions": null
+        },
+        "sqlite": {
+          "branch": null,
+          "corpus_checksum": "8620a9dfedcf42152a67e0daf127d81e7318355efdbb7774d05df2963299922d",
+          "document_count": 6429,
+          "indexed_at": "2026-12-11T12:05:16.034123+00:00",
+          "indexing_fingerprint": "sha256:23d9f02cabf615d846c16af02e19013cae3c71fb8d5883dd81d0862d03827697",
+          "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/fetchcore",
+          "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "semantic_corpus_digest": "v1:sha256:9a9795b011c742b2a22b15448c5e4cdf0860ab9067844899eec6b3023b603184",
+          "status": "ready"
+        }
+      },
+      "truth_sha256": "sha256:31897bc577c5eac7afb2e3d4f3035b37902d828244a48755c42f7aab285d139e"
+    },
+    "current-fetchcore-vectors": {
+      "canonical_checksum": "8620a9dfedcf42152a67e0daf127d81e7318355efdbb7774d05df2963299922d",
+      "capture_file_sha256": "sha256:5af10eb5ffee75a917bd6893fa6ed4f8cf50150e69d2b0f1ed999ac2bdf1892e",
+      "corpus": {
+        "corpus_id": "fetchcore-operational-v31-3bad35e",
+        "repository": "oalangomes/fetchcore",
+        "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+        "tree": "4d4c926427c3be0f38022d5066dd37905b28552a"
+      },
+      "documents": 6429,
+      "producer": {
+        "constraints_sha256": "sha256:fb877fed75693b22786c4d455ea89998eef41318d00dbecd41e040c843a8d8ca",
+        "dependencies": {
+          "PyYAML": "6.0.4",
+          "click": "8.5.1",
+          "tree-sitter": "0.27.0",
+          "tree-sitter-c-sharp": "0.24.0",
+          "tree-sitter-embedded-template": "0.25.0",
+          "tree-sitter-language-pack": "0.13.0",
+          "tree-sitter-yaml": "0.7.2"
+        },
+        "indexing_contract_version": "31",
+        "machine": "x86_64",
+        "ollama": {
+          "model_digest": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1",
+          "version": "0.40.8"
+        },
+        "platform": "Linux",
+        "python": "3.15.3",
+        "solr": "9.10.1",
+        "sqlite": "3.55.0"
+      },
+      "semantic_corpus_digest": "v1:sha256:9a9795b011c742b2a22b15448c5e4cdf0860ab9067844899eec6b3023b603184",
+      "snapshot_identities": {
+        "solr": {
+          "branch": null,
+          "corpus_checksum": "8620a9dfedcf42152a67e0daf127d81e7318355efdbb7774d05df2963299922d",
+          "document_count": 6429,
+          "embedding_deployment": null,
+          "embedding_model": "embeddinggemma",
+          "embedding_provider": "ollama",
+          "embedding_serializer_fingerprint": "sha256:5f859289b8b3a594e924545edb1c3ae6178b77ea22cf3ff224d43c5ec7aeb43a",
+          "embedding_serializer_mode": "projection-v3",
+          "embedding_serializer_version": "2",
+          "indexed_at": "2026-12-11T12:08:37.597620+00:00",
+          "indexing_fingerprint": "sha256:23d9f02cabf615d846c16af02e19013cae3c71fb8d5883dd81d0862d03827697",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/fetchcore",
+          "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "semantic_corpus_digest": "v1:sha256:9a9795b011c742b2a22b15448c5e4cdf0860ab9067844899eec6b3023b603184",
+          "status": "ready",
+          "structural_coverage": "{\"\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":8,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":8,\"tests_observed\":0},\"unknown\":0},\"*\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"dockerfile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"go\",\"producer\":\"fetchcore.repository.extractors.languages.go.GoStructuralExtractor\",\"version\":\"2\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"html\",\"producer\":\"fetchcore.repository.html.HtmlStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"javascript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"json\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"makefile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"python\",\"producer\":\"fetchcore.repository.structure.PythonStructuralExtractor\",\"version\":\"3\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"shell\",\"producer\":\"fetchcore.repository.shell.ShellStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"toml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"typescript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"xml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":705,\"supported\":{\"calls_observed\":414,\"cross_file_resolution\":414,\"declarations\":419,\"imports\":419,\"inheritance\":0,\"references_observed\":414,\"source_only\":286,\"tests_observed\":414},\"unknown\":0},\"dockerfile\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"dockerfile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":2,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":2,\"tests_observed\":0},\"unknown\":0},\"go\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"go\",\"producer\":\"fetchcore.repository.extractors.languages.go.GoStructuralExtractor\",\"version\":\"2\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":1,\"imports\":1,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"html\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"html\",\"producer\":\"fetchcore.repository.html.HtmlStructuralExtractor\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":1,\"imports\":1,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"javascript\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"javascript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":3,\"cross_file_resolution\":3,\"declarations\":3,\"imports\":3,\"inheritance\":0,\"references_observed\":3,\"source_only\":0,\"tests_observed\":3},\"unknown\":0},\"json\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"json\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":72,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":72,\"tests_observed\":0},\"unknown\":0},\"makefile\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"makefile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"markdown\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":161,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":161,\"tests_observed\":0},\"unknown\":0},\"python\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"python\",\"producer\":\"fetchcore.repository.structure.PythonStructuralExtractor\",\"version\":\"3\"}],\"sources\":382,\"supported\":{\"calls_observed\":382,\"cross_file_resolution\":382,\"declarations\":382,\"imports\":382,\"inheritance\":0,\"references_observed\":382,\"source_only\":0,\"tests_observed\":382},\"unknown\":0},\"shell\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"shell\",\"producer\":\"fetchcore.repository.shell.ShellStructuralExtractor\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":3,\"imports\":3,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"toml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"toml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"typescript\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"typescript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"}],\"sources\":29,\"supported\":{\"calls_observed\":29,\"cross_file_resolution\":29,\"declarations\":29,\"imports\":29,\"inheritance\":0,\"references_observed\":29,\"source_only\":0,\"tests_observed\":29},\"unknown\":0},\"xml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"xml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":6,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":6,\"tests_observed\":0},\"unknown\":0},\"yaml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":35,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":35,\"tests_observed\":0},\"unknown\":0}}",
+          "vector_dimensions": 768
+        }
+      },
+      "truth_sha256": "sha256:31897bc577c5eac7afb2e3d4f3035b37902d828244a48755c42f7aab285d139e"
+    },
+    "current-neurotrack-lexical": {
+      "canonical_checksum": "c651ddd6b21ba679c5c54c003b3cafaf1be66aa9d6b6a245a517535c9e98af2c",
+      "capture_file_sha256": "sha256:301fe0b3d62a0e5697d8c800913e6f5968f77215f4f57112b9546145d9324345",
+      "corpus": {
+        "corpus_id": "neurotrack-ms-74ce3244",
+        "repository": "oalangomes/NeuroTrack_MS",
+        "revision": "74ce3244956a65baed61f1dae6f498cb2be4f3b7",
+        "tree": "692521d869159f7d9ce2963a720a41f7965445da"
+      },
+      "documents": 9002,
+      "producer": {
+        "constraints_sha256": "sha256:fb877fed75693b22786c4d455ea89998eef41318d00dbecd41e040c843a8d8ca",
+        "dependencies": {
+          "PyYAML": "6.0.4",
+          "click": "8.5.1",
+          "tree-sitter": "0.27.0",
+          "tree-sitter-c-sharp": "0.24.0",
+          "tree-sitter-embedded-template": "0.25.0",
+          "tree-sitter-language-pack": "0.13.0",
+          "tree-sitter-yaml": "0.7.2"
+        },
+        "indexing_contract_version": "31",
+        "machine": "x86_64",
+        "platform": "Linux",
+        "python": "3.15.3",
+        "solr": "9.10.1",
+        "sqlite": "3.55.0"
+      },
+      "semantic_corpus_digest": "v1:sha256:22443b54c3a6daf70212a08d4cbb1828ea4ec9d7df3b96acd9a225dce35225fa",
+      "snapshot_identities": {
+        "solr": {
+          "branch": null,
+          "corpus_checksum": "c651ddd6b21ba679c5c54c003b3cafaf1be66aa9d6b6a245a517535c9e98af2c",
+          "document_count": 9002,
+          "embedding_deployment": null,
+          "embedding_model": null,
+          "embedding_provider": null,
+          "embedding_serializer_fingerprint": null,
+          "embedding_serializer_mode": null,
+          "embedding_serializer_version": null,
+          "indexed_at": "2026-12-11T12:06:25.493993+00:00",
+          "indexing_fingerprint": "sha256:04c45f36036ce327b1d1b4bd565fb4a47934ba2e037c57d33509e17b96b44808",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/NeuroTrack_MS",
+          "revision": "74ce3244956a65baed61f1dae6f498cb2be4f3b7",
+          "semantic_corpus_digest": "v1:sha256:22443b54c3a6daf70212a08d4cbb1828ea4ec9d7df3b96acd9a225dce35225fa",
+          "status": "ready",
+          "structural_coverage": "{\"\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":3,\"tests_observed\":0},\"unknown\":0},\"*\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"dockerfile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"html\",\"producer\":\"fetchcore.repository.html.HtmlStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"javascript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"json\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"properties\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"shell\",\"producer\":\"fetchcore.repository.shell.ShellStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":887,\"supported\":{\"calls_observed\":670,\"cross_file_resolution\":670,\"declarations\":680,\"imports\":680,\"inheritance\":0,\"references_observed\":670,\"source_only\":207,\"tests_observed\":670},\"unknown\":0},\"dockerfile\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"dockerfile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"html\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"html\",\"producer\":\"fetchcore.repository.html.HtmlStructuralExtractor\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":3,\"imports\":3,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"javascript\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"javascript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"}],\"sources\":670,\"supported\":{\"calls_observed\":670,\"cross_file_resolution\":670,\"declarations\":670,\"imports\":670,\"inheritance\":0,\"references_observed\":670,\"source_only\":0,\"tests_observed\":670},\"unknown\":0},\"json\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"json\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":17,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":17,\"tests_observed\":0},\"unknown\":0},\"markdown\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":156,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":156,\"tests_observed\":0},\"unknown\":0},\"properties\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"properties\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":2,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":2,\"tests_observed\":0},\"unknown\":0},\"shell\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"shell\",\"producer\":\"fetchcore.repository.shell.ShellStructuralExtractor\",\"version\":\"1\"}],\"sources\":7,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":7,\"imports\":7,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"yaml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":28,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":28,\"tests_observed\":0},\"unknown\":0}}",
+          "vector_dimensions": null
+        },
+        "sqlite": {
+          "branch": null,
+          "corpus_checksum": "c651ddd6b21ba679c5c54c003b3cafaf1be66aa9d6b6a245a517535c9e98af2c",
+          "document_count": 9002,
+          "indexed_at": "2026-12-11T12:06:13.527128+00:00",
+          "indexing_fingerprint": "sha256:04c45f36036ce327b1d1b4bd565fb4a47934ba2e037c57d33509e17b96b44808",
+          "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/NeuroTrack_MS",
+          "revision": "74ce3244956a65baed61f1dae6f498cb2be4f3b7",
+          "semantic_corpus_digest": "v1:sha256:22443b54c3a6daf70212a08d4cbb1828ea4ec9d7df3b96acd9a225dce35225fa",
+          "status": "ready"
+        }
+      },
+      "truth_sha256": "sha256:16a60143cd161e9d14d0a28016eb4ea58173a5e478b1ec6651210cdb3df0469f"
+    },
+    "current-neurotrack-vectors": {
+      "canonical_checksum": "c651ddd6b21ba679c5c54c003b3cafaf1be66aa9d6b6a245a517535c9e98af2c",
+      "capture_file_sha256": "sha256:bf5735f289b4467e87ee71e165dbcab1ab2c96033d6aecfe1b0f8b887b650896",
+      "corpus": {
+        "corpus_id": "neurotrack-ms-74ce3244",
+        "repository": "oalangomes/NeuroTrack_MS",
+        "revision": "74ce3244956a65baed61f1dae6f498cb2be4f3b7",
+        "tree": "692521d869159f7d9ce2963a720a41f7965445da"
+      },
+      "documents": 9002,
+      "producer": {
+        "constraints_sha256": "sha256:fb877fed75693b22786c4d455ea89998eef41318d00dbecd41e040c843a8d8ca",
+        "dependencies": {
+          "PyYAML": "6.0.4",
+          "click": "8.5.1",
+          "tree-sitter": "0.27.0",
+          "tree-sitter-c-sharp": "0.24.0",
+          "tree-sitter-embedded-template": "0.25.0",
+          "tree-sitter-language-pack": "0.13.0",
+          "tree-sitter-yaml": "0.7.2"
+        },
+        "indexing_contract_version": "31",
+        "machine": "x86_64",
+        "ollama": {
+          "model_digest": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1",
+          "version": "0.40.8"
+        },
+        "platform": "Linux",
+        "python": "3.15.3",
+        "solr": "9.10.1",
+        "sqlite": "3.55.0"
+      },
+      "semantic_corpus_digest": "v1:sha256:22443b54c3a6daf70212a08d4cbb1828ea4ec9d7df3b96acd9a225dce35225fa",
+      "snapshot_identities": {
+        "solr": {
+          "branch": null,
+          "corpus_checksum": "c651ddd6b21ba679c5c54c003b3cafaf1be66aa9d6b6a245a517535c9e98af2c",
+          "document_count": 9002,
+          "embedding_deployment": null,
+          "embedding_model": "embeddinggemma",
+          "embedding_provider": "ollama",
+          "embedding_serializer_fingerprint": "sha256:5f859289b8b3a594e924545edb1c3ae6178b77ea22cf3ff224d43c5ec7aeb43a",
+          "embedding_serializer_mode": "projection-v3",
+          "embedding_serializer_version": "2",
+          "indexed_at": "2026-12-11T12:23:52.802018+00:00",
+          "indexing_fingerprint": "sha256:04c45f36036ce327b1d1b4bd565fb4a47934ba2e037c57d33509e17b96b44808",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/NeuroTrack_MS",
+          "revision": "74ce3244956a65baed61f1dae6f498cb2be4f3b7",
+          "semantic_corpus_digest": "v1:sha256:22443b54c3a6daf70212a08d4cbb1828ea4ec9d7df3b96acd9a225dce35225fa",
+          "status": "ready",
+          "structural_coverage": "{\"\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":3,\"tests_observed\":0},\"unknown\":0},\"*\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"dockerfile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"html\",\"producer\":\"fetchcore.repository.html.HtmlStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"javascript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"json\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"properties\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"shell\",\"producer\":\"fetchcore.repository.shell.ShellStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":887,\"supported\":{\"calls_observed\":670,\"cross_file_resolution\":670,\"declarations\":680,\"imports\":680,\"inheritance\":0,\"references_observed\":670,\"source_only\":207,\"tests_observed\":670},\"unknown\":0},\"dockerfile\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"dockerfile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"html\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"html\",\"producer\":\"fetchcore.repository.html.HtmlStructuralExtractor\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":3,\"imports\":3,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"javascript\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"javascript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"}],\"sources\":670,\"supported\":{\"calls_observed\":670,\"cross_file_resolution\":670,\"declarations\":670,\"imports\":670,\"inheritance\":0,\"references_observed\":670,\"source_only\":0,\"tests_observed\":670},\"unknown\":0},\"json\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"json\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":17,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":17,\"tests_observed\":0},\"unknown\":0},\"markdown\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":156,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":156,\"tests_observed\":0},\"unknown\":0},\"properties\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"properties\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":2,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":2,\"tests_observed\":0},\"unknown\":0},\"shell\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"shell\",\"producer\":\"fetchcore.repository.shell.ShellStructuralExtractor\",\"version\":\"1\"}],\"sources\":7,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":7,\"imports\":7,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"yaml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":28,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":28,\"tests_observed\":0},\"unknown\":0}}",
+          "vector_dimensions": 768
+        }
+      },
+      "truth_sha256": "sha256:16a60143cd161e9d14d0a28016eb4ea58173a5e478b1ec6651210cdb3df0469f"
+    },
+    "current-retrievalgate-lexical": {
+      "canonical_checksum": "301d2c9ef3d873641e4b145fa126008d0fb7f881499bb9cfcc2e2e3446a25c20",
+      "capture_file_sha256": "sha256:ec83c69a565c7a5418ce2a9b425941167af9e2463372a40ce0597400fa6a83f0",
+      "corpus": {
+        "corpus_id": "retrievalgate-v0.1.0-784d6e7",
+        "repository": "oalangomes/retrievalgate",
+        "revision": "784d6e77db381960aebca5e6f944768a135b83e3",
+        "tree": "5e190c28d74602faaf26a9e42e9c1fa047939f1e"
+      },
+      "documents": 155,
+      "producer": {
+        "constraints_sha256": "sha256:fb877fed75693b22786c4d455ea89998eef41318d00dbecd41e040c843a8d8ca",
+        "dependencies": {
+          "PyYAML": "6.0.4",
+          "click": "8.5.1",
+          "tree-sitter": "0.27.0",
+          "tree-sitter-c-sharp": "0.24.0",
+          "tree-sitter-embedded-template": "0.25.0",
+          "tree-sitter-language-pack": "0.13.0",
+          "tree-sitter-yaml": "0.7.2"
+        },
+        "indexing_contract_version": "31",
+        "machine": "x86_64",
+        "platform": "Linux",
+        "python": "3.15.3",
+        "solr": "9.10.1",
+        "sqlite": "3.55.0"
+      },
+      "semantic_corpus_digest": "v1:sha256:aab3eefb705e4fab27947deb8805658e7d9e8699f9219afd9a3b559e6292befd",
+      "snapshot_identities": {
+        "solr": {
+          "branch": null,
+          "corpus_checksum": "301d2c9ef3d873641e4b145fa126008d0fb7f881499bb9cfcc2e2e3446a25c20",
+          "document_count": 155,
+          "embedding_deployment": null,
+          "embedding_model": null,
+          "embedding_provider": null,
+          "embedding_serializer_fingerprint": null,
+          "embedding_serializer_mode": null,
+          "embedding_serializer_version": null,
+          "indexed_at": "2026-12-11T12:05:01.876056+00:00",
+          "indexing_fingerprint": "sha256:04c45f36036ce327b1d1b4bd565fb4a47934ba2e037c57d33509e17b96b44808",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/retrievalgate",
+          "revision": "784d6e77db381960aebca5e6f944768a135b83e3",
+          "semantic_corpus_digest": "v1:sha256:aab3eefb705e4fab27947deb8805658e7d9e8699f9219afd9a3b559e6292befd",
+          "status": "ready",
+          "structural_coverage": "{\"\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"*\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"python\",\"producer\":\"fetchcore.repository.structure.PythonStructuralExtractor\",\"version\":\"3\"},{\"capabilities\":[\"source_only\"],\"language\":\"toml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":30,\"supported\":{\"calls_observed\":17,\"cross_file_resolution\":17,\"declarations\":17,\"imports\":17,\"inheritance\":0,\"references_observed\":17,\"source_only\":13,\"tests_observed\":17},\"unknown\":0},\"markdown\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":8,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":8,\"tests_observed\":0},\"unknown\":0},\"python\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"python\",\"producer\":\"fetchcore.repository.structure.PythonStructuralExtractor\",\"version\":\"3\"}],\"sources\":17,\"supported\":{\"calls_observed\":17,\"cross_file_resolution\":17,\"declarations\":17,\"imports\":17,\"inheritance\":0,\"references_observed\":17,\"source_only\":0,\"tests_observed\":17},\"unknown\":0},\"toml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"toml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"yaml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":3,\"tests_observed\":0},\"unknown\":0}}",
+          "vector_dimensions": null
+        },
+        "sqlite": {
+          "branch": null,
+          "corpus_checksum": "301d2c9ef3d873641e4b145fa126008d0fb7f881499bb9cfcc2e2e3446a25c20",
+          "document_count": 155,
+          "indexed_at": "2026-12-11T12:05:01.678910+00:00",
+          "indexing_fingerprint": "sha256:04c45f36036ce327b1d1b4bd565fb4a47934ba2e037c57d33509e17b96b44808",
+          "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/retrievalgate",
+          "revision": "784d6e77db381960aebca5e6f944768a135b83e3",
+          "semantic_corpus_digest": "v1:sha256:aab3eefb705e4fab27947deb8805658e7d9e8699f9219afd9a3b559e6292befd",
+          "status": "ready"
+        }
+      },
+      "truth_sha256": "sha256:cc27366fdc9df9c851b15e7b59995bd07f138a585c3c8c17708f879e20c3b500"
+    },
+    "current-retrievalgate-vectors": {
+      "canonical_checksum": "301d2c9ef3d873641e4b145fa126008d0fb7f881499bb9cfcc2e2e3446a25c20",
+      "capture_file_sha256": "sha256:dec20a03b12594ad254b71f83909fd0183197ae7f1bed6306b9da8f287566903",
+      "corpus": {
+        "corpus_id": "retrievalgate-v0.1.0-784d6e7",
+        "repository": "oalangomes/retrievalgate",
+        "revision": "784d6e77db381960aebca5e6f944768a135b83e3",
+        "tree": "5e190c28d74602faaf26a9e42e9c1fa047939f1e"
+      },
+      "documents": 155,
+      "producer": {
+        "constraints_sha256": "sha256:fb877fed75693b22786c4d455ea89998eef41318d00dbecd41e040c843a8d8ca",
+        "dependencies": {
+          "PyYAML": "6.0.4",
+          "click": "8.5.1",
+          "tree-sitter": "0.27.0",
+          "tree-sitter-c-sharp": "0.24.0",
+          "tree-sitter-embedded-template": "0.25.0",
+          "tree-sitter-language-pack": "0.13.0",
+          "tree-sitter-yaml": "0.7.2"
+        },
+        "indexing_contract_version": "31",
+        "machine": "x86_64",
+        "ollama": {
+          "model_digest": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1",
+          "version": "0.40.8"
+        },
+        "platform": "Linux",
+        "python": "3.15.3",
+        "solr": "9.10.1",
+        "sqlite": "3.55.0"
+      },
+      "semantic_corpus_digest": "v1:sha256:aab3eefb705e4fab27947deb8805658e7d9e8699f9219afd9a3b559e6292befd",
+      "snapshot_identities": {
+        "solr": {
+          "branch": null,
+          "corpus_checksum": "301d2c9ef3d873641e4b145fa126008d0fb7f881499bb9cfcc2e2e3446a25c20",
+          "document_count": 155,
+          "embedding_deployment": null,
+          "embedding_model": "embeddinggemma",
+          "embedding_provider": "ollama",
+          "embedding_serializer_fingerprint": "sha256:5f859289b8b3a594e924545edb1c3ae6178b77ea22cf3ff224d43c5ec7aeb43a",
+          "embedding_serializer_mode": "projection-v3",
+          "embedding_serializer_version": "2",
+          "indexed_at": "2026-12-11T12:07:06.240904+00:00",
+          "indexing_fingerprint": "sha256:04c45f36036ce327b1d1b4bd565fb4a47934ba2e037c57d33509e17b96b44808",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/retrievalgate",
+          "revision": "784d6e77db381960aebca5e6f944768a135b83e3",
+          "semantic_corpus_digest": "v1:sha256:aab3eefb705e4fab27947deb8805658e7d9e8699f9219afd9a3b559e6292befd",
+          "status": "ready",
+          "structural_coverage": "{\"\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"*\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"python\",\"producer\":\"fetchcore.repository.structure.PythonStructuralExtractor\",\"version\":\"3\"},{\"capabilities\":[\"source_only\"],\"language\":\"toml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":30,\"supported\":{\"calls_observed\":17,\"cross_file_resolution\":17,\"declarations\":17,\"imports\":17,\"inheritance\":0,\"references_observed\":17,\"source_only\":13,\"tests_observed\":17},\"unknown\":0},\"markdown\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":8,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":8,\"tests_observed\":0},\"unknown\":0},\"python\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"python\",\"producer\":\"fetchcore.repository.structure.PythonStructuralExtractor\",\"version\":\"3\"}],\"sources\":17,\"supported\":{\"calls_observed\":17,\"cross_file_resolution\":17,\"declarations\":17,\"imports\":17,\"inheritance\":0,\"references_observed\":17,\"source_only\":0,\"tests_observed\":17},\"unknown\":0},\"toml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"toml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"yaml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":3,\"tests_observed\":0},\"unknown\":0}}",
+          "vector_dimensions": 768
+        }
+      },
+      "truth_sha256": "sha256:cc27366fdc9df9c851b15e7b59995bd07f138a585c3c8c17708f879e20c3b500"
+    },
+    "current-typed-lexical": {
+      "canonical_checksum": "01ba2e7cdd3c092cb93468d0b2b46aeec06f5edb628a707416e08108002ec112",
+      "capture_file_sha256": "sha256:8908f5774a91b7a106203c8d411261f03b7363c114f94582ed610c0c1cccfb5c",
+      "corpus": {
+        "repository": "oalangomes/NeuroTrack_MS",
+        "revision": "74ce3244956a65baed61f1dae6f498cb2be4f3b7",
+        "source_sha256": {
+          "docs/reference/api/api/auth.md": "a8634885aad4a56e76af0333e8e0bb0fac47636338ec9635e9a0a34ffb829c39",
+          "docs/reference/api/api/health.md": "64332e5de5a6cccdc5294e689cfbbc0d50acf453a62acad3f56b2d62bd1cb409",
+          "docs/reference/api/api/readme.md": "282851f4dd2aae1e7ee5f516158bdad13a662755009d15eba087f3b34c9e28b1",
+          "docs/reference/api/api/tasks.md": "a46ff96ce950a38d73b6cb130f65a83a2e9ea14aeaa890677e3720b578550269",
+          "docs/reference/api/functional-flows/health.md": "15faec181e7bd8d47839ffb5bbb86222bb5c84323df7bb748c915fc5966f80a1",
+          "docs/reference/api/functional-flows/index.md": "af00f955f830d2bed17b8763c1e278d68fe8730e84bea2f8ff52ddb4c24e5078",
+          "docs/reference/api/openapi.json": "4e33efdef29b8e58d5b28f932c799cbd4e518ca105c12e1198ca9c27403f2463",
+          "docs/reference/api/postman-collections/NeuroTrack - Local.postman_environment.json": "6dd5a2c240b24e57677a4a44a93c95fd09cfca8e23dd233e9caba5b307fa4fc6",
+          "docs/reference/api/postman-collections/NeuroTrack - Prod.postman_environment.json": "2c71185770792308f1b17ec20ed295ea8f10a86de9a26a380300aab7dd5cfdee",
+          "docs/reference/api/postman-collections/NeuroTrack API2.postman_collection.json": "406a4be05e1e5fd30b03789e4b4258726ab95491aa898cccf7f4c6b72c4c07aa",
+          "src/modules/health/controllers/healthController.js": "e302eabc88fc06c845e578ba24cfc997bd7d29e214f782025a81b2b0e689b137",
+          "src/modules/health/routes/index.js": "0b3c60b45a567cced257fabd3a6a4ca528e66673da73802d92c45381d3af8dfb"
+        },
+        "tree": "692521d869159f7d9ce2963a720a41f7965445da"
+      },
+      "documents": 799,
+      "producer": {
+        "constraints_sha256": "sha256:fb877fed75693b22786c4d455ea89998eef41318d00dbecd41e040c843a8d8ca",
+        "dependencies": {
+          "PyYAML": "6.0.4",
+          "click": "8.5.1",
+          "tree-sitter": "0.27.0",
+          "tree-sitter-c-sharp": "0.24.0",
+          "tree-sitter-embedded-template": "0.25.0",
+          "tree-sitter-language-pack": "0.13.0",
+          "tree-sitter-yaml": "0.7.2"
+        },
+        "indexing_contract_version": "31",
+        "machine": "x86_64",
+        "platform": "Linux",
+        "python": "3.15.3",
+        "solr": "9.10.1",
+        "sqlite": "3.55.0"
+      },
+      "semantic_corpus_digest": "v1:sha256:e6fb34ca19b77f2510fb4932b7924522f061842ab66e7c1071ee801d8e04dd5e",
+      "snapshot_identities": {
+        "solr": {
+          "branch": null,
+          "corpus_checksum": "01ba2e7cdd3c092cb93468d0b2b46aeec06f5edb628a707416e08108002ec112",
+          "document_count": 799,
+          "embedding_deployment": null,
+          "embedding_model": null,
+          "embedding_provider": null,
+          "embedding_serializer_fingerprint": null,
+          "embedding_serializer_mode": null,
+          "embedding_serializer_version": null,
+          "indexed_at": "2026-12-11T12:05:57.949810+00:00",
+          "indexing_fingerprint": "sha256:3f2d78581e6396ad771f7c5d5992c0804c736467fa837200e593eddb1d0703d1",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/NeuroTrack_MS",
+          "revision": "74ce3244956a65baed61f1dae6f498cb2be4f3b7",
+          "semantic_corpus_digest": "v1:sha256:e6fb34ca19b77f2510fb4932b7924522f061842ab66e7c1071ee801d8e04dd5e",
+          "status": "ready",
+          "structural_coverage": "{\"*\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"javascript\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":10,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":8,\"tests_observed\":0},\"unknown\":2},\"javascript\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"javascript\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":2,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":2,\"tests_observed\":0},\"unknown\":0},\"markdown\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":6,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":6,\"tests_observed\":0},\"unknown\":0},\"openapi\":{\"producers\":[],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":1},\"postman\":{\"producers\":[],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":1}}",
+          "vector_dimensions": null
+        }
+      },
+      "truth_sha256": "sha256:a1e42be1fd68d0e49a0a3104741e7b63ce7daa4fc3904e2805bd1afd208eddea"
+    },
+    "current-typed-vectors": {
+      "canonical_checksum": "01ba2e7cdd3c092cb93468d0b2b46aeec06f5edb628a707416e08108002ec112",
+      "capture_file_sha256": "sha256:a61f8803667e59e73776297f7ca9013093f038d29cdf97c74688ab297f6b32ef",
+      "corpus": {
+        "repository": "oalangomes/NeuroTrack_MS",
+        "revision": "74ce3244956a65baed61f1dae6f498cb2be4f3b7",
+        "source_sha256": {
+          "docs/reference/api/api/auth.md": "a8634885aad4a56e76af0333e8e0bb0fac47636338ec9635e9a0a34ffb829c39",
+          "docs/reference/api/api/health.md": "64332e5de5a6cccdc5294e689cfbbc0d50acf453a62acad3f56b2d62bd1cb409",
+          "docs/reference/api/api/readme.md": "282851f4dd2aae1e7ee5f516158bdad13a662755009d15eba087f3b34c9e28b1",
+          "docs/reference/api/api/tasks.md": "a46ff96ce950a38d73b6cb130f65a83a2e9ea14aeaa890677e3720b578550269",
+          "docs/reference/api/functional-flows/health.md": "15faec181e7bd8d47839ffb5bbb86222bb5c84323df7bb748c915fc5966f80a1",
+          "docs/reference/api/functional-flows/index.md": "af00f955f830d2bed17b8763c1e278d68fe8730e84bea2f8ff52ddb4c24e5078",
+          "docs/reference/api/openapi.json": "4e33efdef29b8e58d5b28f932c799cbd4e518ca105c12e1198ca9c27403f2463",
+          "docs/reference/api/postman-collections/NeuroTrack - Local.postman_environment.json": "6dd5a2c240b24e57677a4a44a93c95fd09cfca8e23dd233e9caba5b307fa4fc6",
+          "docs/reference/api/postman-collections/NeuroTrack - Prod.postman_environment.json": "2c71185770792308f1b17ec20ed295ea8f10a86de9a26a380300aab7dd5cfdee",
+          "docs/reference/api/postman-collections/NeuroTrack API2.postman_collection.json": "406a4be05e1e5fd30b03789e4b4258726ab95491aa898cccf7f4c6b72c4c07aa",
+          "src/modules/health/controllers/healthController.js": "e302eabc88fc06c845e578ba24cfc997bd7d29e214f782025a81b2b0e689b137",
+          "src/modules/health/routes/index.js": "0b3c60b45a567cced257fabd3a6a4ca528e66673da73802d92c45381d3af8dfb"
+        },
+        "tree": "692521d869159f7d9ce2963a720a41f7965445da"
+      },
+      "documents": 799,
+      "producer": {
+        "constraints_sha256": "sha256:fb877fed75693b22786c4d455ea89998eef41318d00dbecd41e040c843a8d8ca",
+        "dependencies": {
+          "PyYAML": "6.0.4",
+          "click": "8.5.1",
+          "tree-sitter": "0.27.0",
+          "tree-sitter-c-sharp": "0.24.0",
+          "tree-sitter-embedded-template": "0.25.0",
+          "tree-sitter-language-pack": "0.13.0",
+          "tree-sitter-yaml": "0.7.2"
+        },
+        "indexing_contract_version": "31",
+        "machine": "x86_64",
+        "ollama": {
+          "model_digest": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1",
+          "version": "0.40.8"
+        },
+        "platform": "Linux",
+        "python": "3.15.3",
+        "solr": "9.10.1",
+        "sqlite": "3.55.0"
+      },
+      "semantic_corpus_digest": "v1:sha256:e6fb34ca19b77f2510fb4932b7924522f061842ab66e7c1071ee801d8e04dd5e",
+      "snapshot_identities": {
+        "solr": {
+          "branch": null,
+          "corpus_checksum": "01ba2e7cdd3c092cb93468d0b2b46aeec06f5edb628a707416e08108002ec112",
+          "document_count": 799,
+          "embedding_deployment": null,
+          "embedding_model": "embeddinggemma",
+          "embedding_provider": "ollama",
+          "embedding_serializer_fingerprint": "sha256:5f859289b8b3a594e924545edb1c3ae6178b77ea22cf3ff224d43c5ec7aeb43a",
+          "embedding_serializer_mode": "projection-v3",
+          "embedding_serializer_version": "2",
+          "indexed_at": "2026-12-11T12:07:31.328574+00:00",
+          "indexing_fingerprint": "sha256:3f2d78581e6396ad771f7c5d5992c0804c736467fa837200e593eddb1d0703d1",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/NeuroTrack_MS",
+          "revision": "74ce3244956a65baed61f1dae6f498cb2be4f3b7",
+          "semantic_corpus_digest": "v1:sha256:e6fb34ca19b77f2510fb4932b7924522f061842ab66e7c1071ee801d8e04dd5e",
+          "status": "ready",
+          "structural_coverage": "{\"*\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"javascript\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":10,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":8,\"tests_observed\":0},\"unknown\":2},\"javascript\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"javascript\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":2,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":2,\"tests_observed\":0},\"unknown\":0},\"markdown\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":6,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":6,\"tests_observed\":0},\"unknown\":0},\"openapi\":{\"producers\":[],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":1},\"postman\":{\"producers\":[],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":1}}",
+          "vector_dimensions": 768
+        }
+      },
+      "truth_sha256": "sha256:a1e42be1fd68d0e49a0a3104741e7b63ce7daa4fc3904e2805bd1afd208eddea"
+    }
+  },
+  "environment": {
+    "available_cpu_count": 8,
+    "cpu": "AMD Ryzen 5 5600X",
+    "embedding_dimensions": 768,
+    "embedding_manifest_sha256": "sha256:85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1",
+    "embedding_model": "embeddinggemma",
+    "embedding_weights_sha256": "sha256:0800cbac9c2064dde519420e75e512a83cb360de3ad5df176185dc69652fc515",
+    "fetchcore_wheel_sha256": "sha256:59c35138a8b6aa2ceb169719fc371495717390361fc140255eb91ce533f53c49",
+    "graph_solr_process_peak_rss_kib": 1319880,
+    "host": "WSL2 Ubuntu 24.04.3 x86_64",
+    "host_exclusive": false,
+    "java": "Temurin 21.0.13.1+2",
+    "java_archive_sha256": "sha256:18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0",
+    "kernel": "6.18.33.2-microsoft-standard-WSL2",
+    "neurotrack_retry_bridge_source_sha256": "sha256:17527f40550d13ce3d25e297367f67ce3bace64840226caa9f1682cc0051ed83",
+    "ollama": "0.40.8 on Windows via a local HTTP bridge in WSL",
+    "ollama_gpu": "AMD Radeon RX 7800 XT (ROCm)",
+    "ollama_local_bridge_source_sha256": "sha256:aaa8cd8e7e3767d64277b358bac9a8a39a969a9e9c20b9a64cddbfe9fc8e220c",
+    "ollama_process_memory_windows": [
+      {
+        "PeakWorkingSet64": 70787072,
+        "ProcessName": "ollama",
+        "WorkingSet64": 54919168
+      },
+      {
+        "PeakWorkingSet64": 939180032,
+        "ProcessName": "llama-server",
+        "WorkingSet64": 850460672
+      }
+    ],
+    "producer_archive_sha256": "sha256:83e357c00d644fc0da18bf2f9b8b6ac41355fb5a991984dbf8278ef7090a0996",
+    "producer_distribution": "python-build-standalone 20261210 cpython 3.15.3",
+    "retrieval_solr_process_memory": {
+      "VmHWM_KiB": 2606728,
+      "VmRSS_KiB": 2606108
+    },
+    "service_class": "BENCH",
+    "solr": "Apache Solr 9.10.1 slim archive",
+    "solr_archive_sha512": "sha512:8720f813f1679360f11c753ad516d4680db31afc28065626d2558fb078bd163b79107326733bee3ba6702ca2fa7ef86bd608d594a740b7dcc5475e7c8650cae1",
+    "solr_graph_topology": "SolrCloud with embedded ZooKeeper on loopback",
+    "solr_retrieval_topology": "standalone"
+  },
+  "fetchcore_v31_historical_identity_equal": {
+    "corpus_checksum": "8620a9dfedcf42152a67e0daf127d81e7318355efdbb7774d05df2963299922d",
+    "document_count": 6429,
+    "embedding_serializer_fingerprint": "sha256:5f859289b8b3a594e924545edb1c3ae6178b77ea22cf3ff224d43c5ec7aeb43a",
+    "indexing_fingerprint": "sha256:23d9f02cabf615d846c16af02e19013cae3c71fb8d5883dd81d0862d03827697",
+    "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+    "repository": "oalangomes/fetchcore",
+    "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+    "semantic_corpus_digest": "v1:sha256:9a9795b011c742b2a22b15448c5e4cdf0860ab9067844899eec6b3023b603184"
+  },
+  "frozen_input_sha256": {
+    "baseline-v1/artifacts/V0.1/context-yield.json": "sha256:bed84a5f16d563ebe877a9f6889b2e75590a45e607d4294357372d2a03ff8692",
+    "baseline-v1/artifacts/V0.1/indexing.json": "sha256:2cb85acb4ae1e12f6c282e6f3c449ad72c27a2484a9cf5c265863396642ffe4a",
+    "baseline-v1/artifacts/V0.1/run.json": "sha256:fdbf85db5b162ac431e43a00eb6d803c9eb9a97847dc47669688e480df618522",
+    "baseline-v1/artifacts/V0.1/solr-dense.json": "sha256:cf68a6ac6e01f618fc9befdf10d92df7f36183f47f5023cdcb3879b36738a428",
+    "baseline-v1/artifacts/V0.1/solr-hybrid.json": "sha256:95d4a90188e29f6256b2a4717260a749f08e07631cbe6906d22db7eda176f8f3",
+    "baseline-v1/artifacts/V0.1/solr-lexical.json": "sha256:d6a4ceeb9496563478b2d6fe9b7f270f12f45bf314ca06d98de336ff82ef3af2",
+    "baseline-v1/artifacts/V0.2/context-yield.json": "sha256:4d44e3a4a3ff35d562df85fcd308a1597475be3a6a0b74c9a6eb73bba92df68f",
+    "baseline-v1/artifacts/V0.2/run.json": "sha256:a05c29c3335fe68e293a6942d5b173e5a3012be68fbf5612d110acb3ef81ed40",
+    "baseline-v1/artifacts/V0.2/solr-dense.json": "sha256:ac57db8bad86fe72a0b002b32b6475bc491447aae7649f02b673e089f4a02e08",
+    "baseline-v1/artifacts/V0.2/solr-hybrid.json": "sha256:9648749840955dc58e28459f323e835614f22c48eb091a92d704c83170153be2",
+    "baseline-v1/artifacts/V0.2/solr-lexical.json": "sha256:e43ccbecc9283328791357f6d93c60614926765677f054021858cf5623bde18c",
+    "baseline-v1/artifacts/V0.3/context-yield.json": "sha256:1eabc20f636719ada539c93665609b47d630084b6c9bd4889522c2a777ac3b6b",
+    "baseline-v1/artifacts/V0.3/run.json": "sha256:ef1ac3f1fbd8ba20eea3bcbeb64658d7dfd4ea0168e1396cbfba89ec7ad5ca58",
+    "baseline-v1/artifacts/V0.3/solr-dense.json": "sha256:d5d68cd1c95e73abd914667260c5563f4c690c0fbe5e6470840edfd3eb8a0f50",
+    "baseline-v1/artifacts/V0.3/solr-hybrid.json": "sha256:a9f8cf3614faf2175ec1627764e6bf57b7de069ccdbf71ac66612ef45065d477",
+    "baseline-v1/artifacts/V0.3/solr-lexical.json": "sha256:d680973a12f84f28faf8b52599b5bbfc4d3dc6b403fb8a0a2d217aeab256948e",
+    "baseline-v1/artifacts/V0.4/context-yield.json": "sha256:a6658008df655061fd0440979f39698a4fdce185fe5f153e10fd31a08bda0926",
+    "baseline-v1/artifacts/V0.4/indexing.json": "sha256:e10afd8eb2a724fd72be122a5a04114a1ca42316f47e5a0203dfedd9758d25ce",
+    "baseline-v1/artifacts/V0.4/run.json": "sha256:8f3d7e459b271a11b49ad564bcf86159a573f4d4d7ea826495c89954bd54b1b2",
+    "baseline-v1/artifacts/V0.4/solr-dense.json": "sha256:bd824a6d8d1c310de2b613628adaf2b657732ddb9c72c9063585bf31281c1d29",
+    "baseline-v1/artifacts/V0.4/solr-hybrid.json": "sha256:17b3d8a7a408450825d9a2ada4b0901bbde9127c0e0d6039435d2475e50005c7",
+    "baseline-v1/artifacts/V0.4/solr-lexical.json": "sha256:9afd5213afc3aa1bb733185e722ed363925c54344f801505d9497c56b81c141e",
+    "baseline-v1/ground-truth.json": "sha256:16a60143cd161e9d14d0a28016eb4ea58173a5e478b1ec6651210cdb3df0469f",
+    "embedded-sqlite-v1/paired-results.json.gz": "sha256:13894d940279524731309709c5af613a02ebd1ae00e0a9cc8546f15d41562c06",
+    "embedded-sqlite-v1/results.json.gz": "sha256:cc1c78adf335a6135de157ae1a6da6493976953aa1a8816bdd69497cc82e5893",
+    "embedded-sqlite-v1/retrievalgate-ground-truth.json": "sha256:cc27366fdc9df9c851b15e7b59995bd07f138a585c3c8c17708f879e20c3b500",
+    "evidence-context-yield/artifacts/digest-history.json.gz": "sha256:3d5b8b96b161f9b6c3f9f48df01272009934b63a67731240ecb1303760665f69",
+    "evidence-context-yield/artifacts/frozen-replay.json": "sha256:3593f5491aa62fb2f8e35581291b55b66210d0dc9b531c6320933ba345b29ec6",
+    "evidence-context-yield/artifacts/solrcloud-v31.json.gz": "sha256:71c9c7e1d16bc0db39ea6848671d2f8bf69b259dc31fbe9dab0ca7bcbe0016f8",
+    "evidence-context-yield/ground-truth.json": "sha256:31897bc577c5eac7afb2e3d4f3035b37902d828244a48755c42f7aab285d139e",
+    "knowledge-mapping/observed.json": "sha256:a58c613eb859953a4cc9e704600b62e0fba7e6d7d5e900d57b95414f2388fcc0",
+    "knowledge-mapping/registration-revalidation.json": "sha256:89ec84fc3d3a70637f2b3ad4ee026d4290a83bc7eabe9740ab911c743a614afb",
+    "search-intent-v2/artifacts/corrective-smoke.json.gz": "sha256:15a42879aaefceba680c0362e1e351ecb26a62f9390dcbf3e7319858236d7a8d",
+    "search-intent-v2/artifacts/evidence-smoke/V0.2/run.json": "sha256:b251c6ecdaad1b1f5ff2a030b0b75ac6b1564c7ac8351f4a4a38014949f3ea72",
+    "search-intent-v2/artifacts/evidence/V0.1/comparison.json": "sha256:9eb35928667e96e6f63312ecceff1a5b9de220a94f3c3b039ba4552ee626f46f",
+    "search-intent-v2/artifacts/evidence/V0.1/local-lexical-canonical.json.gz": "sha256:c6aef714106a1c929d834905cd9313bb4bc9528157c02a1342f6525c0fdb0be5",
+    "search-intent-v2/artifacts/evidence/V0.1/local-lexical-legacy.json.gz": "sha256:22fef0fcb7e603c2759b77ac99cccb01be64ed50fe8855033c7f27949e3c0cda",
+    "search-intent-v2/artifacts/evidence/V0.1/run.json": "sha256:908d51a1a9bc905f4ba1ee7c3969e8c53ab8c6a6aeafcf8814c1d775e357a80b",
+    "search-intent-v2/artifacts/evidence/V0.2/comparison.json": "sha256:79cb2fae43af93c5320d18cd132b05601da86931e5dd56b14e6577065c144ca5",
+    "search-intent-v2/artifacts/evidence/V0.2/run.json": "sha256:84e2db9d5c0688ff9137e8641cd28df476f0a2104cab740a65c4c39c1adbe54c",
+    "search-intent-v2/artifacts/evidence/V0.2/solr-dense-canonical.json.gz": "sha256:cc8eeaf9ee74117306b1bbbc89701564c916936c5aad66068ea09d1d27f052ff",
+    "search-intent-v2/artifacts/evidence/V0.2/solr-dense-legacy.json.gz": "sha256:32d65fadefa43b1a6ff8805aaacce3cac247f6eb85f34535e97361b6340fec9d",
+    "search-intent-v2/artifacts/evidence/V0.2/solr-hybrid-canonical.json.gz": "sha256:db30629ac23102edffa62210825c3cbaf854839f5ba34dfe62ac0b33293fda13",
+    "search-intent-v2/artifacts/evidence/V0.2/solr-hybrid-legacy.json.gz": "sha256:0bce6151a92f09614bd0f6184ab514fc0aea465c2181926d7109fe654d869b7c",
+    "search-intent-v2/artifacts/evidence/V0.2/solr-lexical-canonical.json.gz": "sha256:49bb54184ad3663e2161a75bd8db49ef05b0cc0672fcb3d81a1c59d9b2d6cb70",
+    "search-intent-v2/artifacts/evidence/V0.2/solr-lexical-legacy.json.gz": "sha256:7f101fd025c28c42ec4b71c77021f9a00ff4f98a1480eaede852e762c14d7eef",
+    "targeted-exact/artifacts/broad-equivalence.json": "sha256:a00d60a89063c0362957bccc8cae2783287e2350416c0b09401afdea93e69682",
+    "targeted-exact/artifacts/comparison.json": "sha256:76d56f7fb3e9e6d91a57e70a8eac32a30949cb4308bec8f425ba9e5cbc06fa7f",
+    "typed-knowledge-retrieval/artifacts/backend-measurement-projection-r3.json.gz": "sha256:c516dff1f56ed2d5f56044b724c74ffa772535b373fb950023b8b5a3e09acae2",
+    "typed-knowledge-retrieval/artifacts/backend-measurement-projection-r4-quiescent.json.gz": "sha256:c55bbdbe40f0a7970b8010f94ec56d3088a1802dd41248cd01dc95bf5a82a637",
+    "typed-knowledge-retrieval/artifacts/backend-measurement-projection-r4.json.gz": "sha256:18640ed4021e172b8e00a50e4e427ed75d5e49a490e4078a7eb8a59c49a1caa7",
+    "typed-knowledge-retrieval/ground-truth.json": "sha256:a1e42be1fd68d0e49a0a3104741e7b63ce7daa4fc3904e2805bd1afd208eddea"
+  },
+  "frozen_replay": {
+    "baseline_context_yield": "V0.1–V0.4 JSON and Markdown byte-identical",
+    "embedded_paired_producer_commit": "8d66d963424f167271856434f151d0a0732c6869",
+    "embedded_paired_workflow": "48672346416",
+    "frozen_replay_json": "byte-identical",
+    "fusion_git_object_commit": "e2b315182d3bcef3549f522e30216bfebf821d41",
+    "fusion_git_relative_path": "benchmarks/hybrid-fusion/artifacts/runs/4d9332bf/channel-analysis.json",
+    "fusion_input_sha256": "sha256:e78d2fb12c98858e0b1dbcc43c6280e0ae9ada668cb69e8c444016a545e6aac3"
+  },
+  "graph": {
+    "corpus": "open-webui/open-webui",
+    "revision": "a7271532f8a38da46785afcaa7e65f9a45e7d753",
+    "separate_from_rank_metrics": true,
+    "transports": [
+      "SDK",
+      "CLI",
+      "MCP",
+      "HTTP"
+    ],
+    "tree": "3cd831a6522d0b71ff042e757ddeb79f731661d4"
+  },
+  "master": "00031d2c65a45e2326d49c71df5fd09f2cd4228e",
+  "neurotrack_vector_retry": {
+    "completed_document_batches_reused": 0,
+    "first_failure": "HTTP 502 from Windows bridge before Solr publication; empty index verified",
+    "query_response_cache": "disabled",
+    "retries_observed": 2
+  },
+  "promoted_as_official_baseline": false,
+  "protocol": "fetchcore.historical-rebaseline-v1",
+  "protocol_source_sha256": {
+    "benchmarks/baseline-v1/manifest.json": "sha256:d5f1a7f28c605fe54a2113c0b0d041b8004b0892b6d9ba6f27f4008289ae96d5",
+    "benchmarks/historical-rebaseline/capture.py": "sha256:ed1c63e51a40fa506966908030eff0a05b19e16563343072d483b12bc7df7d8d",
+    "benchmarks/historical-rebaseline/coverage.py": "sha256:f63b644abc6d39f2bdb46739e9f8087df84f8e5f014adc1bd4dcfa34b921bd7a",
+    "benchmarks/historical-rebaseline/lifecycle.py": "sha256:f87e9779006bd25c46bb82d1dd29fa56aee5139ddae7462a1dc3120fd675aa34",
+    "benchmarks/historical-rebaseline/summarize.py": "sha256:c58c141d5c1a2afbefefef2bdc51d37e18906d007f875e91c22565eb2e20a6ba",
+    "benchmarks/historical-rebaseline/targeted.py": "sha256:b22151a72bde726a551ce813791b615e487ab61ffdc702d275199e1739c6ede9",
+    "benchmarks/historical-rebaseline/typed_routes.py": "sha256:129a1e027eb7f51c78bb92f85ecfca7b6fb328e29cb86b852e5d6ca060083910",
+    "benchmarks/knowledge-mapping/ground-truth.json": "sha256:1d1f0bebdd51d036ba4d7da5e890a0ad2abad1497862697eba0f00ea3d04d2ed",
+    "benchmarks/knowledge-mapping/indexing.yaml": "sha256:a21429cdc5167038beef51dfdc99ea0673d7cdb1f5557db6b14ec3d643079a2f",
+    "benchmarks/search-intent-v2/evidence-queries.json": "sha256:af69e02da946e0d4c4702270059c15eb92695d54a8bf11fbea38f456591990f0",
+    "benchmarks/typed-knowledge-retrieval/metrics.py": "sha256:eb5d4ce9e6e2a387c167d3d2ef012f331b7fbabeb2fa21449d9cd850ef81cd0b",
+    "infra/operational-extraction-constraints.txt": "sha256:fb877fed75693b22786c4d455ea89998eef41318d00dbecd41e040c843a8d8ca",
+    "infra/solr/configset/conf/schema.xml": "sha256:c867e8692f298c5245f441cd1843958fb501673605ee5528248aaf7965ba35ac",
+    "infra/solr/configset/conf/solrconfig.xml": "sha256:ab372d1659506f59976801089b70f6db708875c8fb05c798187506adc3e6de27",
+    "scripts/experiments/automatic_knowledge_mapping.py": "sha256:5becb3517d2f9e90ab818047ca0a8c55a5a0620929aa9e4e0aa48fb34e5315b7",
+    "src/fetchcore/baseline.py": "sha256:8d97f05db4f67c9c7b2098fb3b615cb2a13f1a21d62625f8fbd3ae565dacc244",
+    "src/fetchcore/operational/graph_configset/conf/schema.xml": "sha256:4266d292299c1d18c570362e6bd167003cf0c65e6892823a228b8c67881590e2",
+    "src/fetchcore/operational/graph_configset/conf/solrconfig.xml": "sha256:9b43faccbccdf4fa6972b9ad627dd691fc30012fbc8a8aed0d22607921388b28"
+  },
+  "run_date_local": "2026-12-11",
+  "run_id": "master-00031d2-v1",
+  "sample_status": "measured",
+  "schema_version": 1,
+  "unavailable": {
+    "engine_work": "FTS/BM25 postings and actual ANN visits were not instrumented by the measured protocols",
+    "sqlite_dense_hybrid": "unsupported backend capability",
+    "sqlite_typed_v1": "specialized pinned producer is not selected by the native SQLite serving composition",
+    "tokens_cost": "not measured"
+  }
+}
