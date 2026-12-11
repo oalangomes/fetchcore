@@ -54,3 +54,25 @@ python benchmarks/federated-retrieval/diagnose.py \
 ```
 
 The observer records E0–E6 with [fixed language and intent variants](diagnostic-inputs.json). Published SQLite generations and query profiles are opened read-only. Hybrid tests encode query text with the existing configured provider. The channel observer uses the existing FTS translator to locate relevant candidates across the full matching list and observes vec0 only within its current 80-candidate window. The normal single-repository API is exercised at K=6, 8, 12, 24 and 50. Targeted tests use labels only as explicit positive controls. The receipt retains candidate coordinates, hashes, scores, ranks, translation diagnostics, budgets and timing without source content. See the [causal report](../../docs/benchmarks/federated-retrieval-causal.md).
+
+## Fixed acquisition-form experiment
+
+[A0–A4 inputs](acquisition-inputs.json) freeze the original and independent questions, Portuguese/English variants, two caller-supplied foci, evidence spans and acceptance gates. The inputs were sealed in commit `75d2126` before issuing retrieval calls. The companion [report](../../docs/benchmarks/federated-retrieval-acquisition.md) includes before/after fusion coverage and observed cost.
+
+Use the same four local profiles and authorized roots. Pass the verified E0–E6 receipt as `--causal-receipt`. A new output path is required. The experiment verifies both the producer's source tree and the persisted SQLite bytes against the causal receipt.
+
+```bash
+python benchmarks/federated-retrieval/acquire.py \
+  --cache-root ./registry-cache \
+  --allowed-root ./authorized-workspaces \
+  --profile oalangomes/fetchcore ./fetchcore-hybrid.yml \
+  --profile oalangomes/NeuroTrack_MS ./neurotrack-hybrid.yml \
+  --profile oalangomes/RunnerOps ./lexical.yml \
+  --profile oalangomes/alan-tools ./lexical.yml \
+  --causal-receipt ./causal-receipt.json \
+  --output ./acquisition-receipt.json
+```
+
+Each arm uses the existing SearchIntent and SearchRequest. Every query or focus visits all four authorized bindings. The comparison uses five balanced arm-order rotations per case with at most two repositories in flight. For two foci, requests run sequentially within a repository. Each receives K=3. The observer interleaves the two local lists in caller order, deduplicates by repository-qualified ID, retains each focus contribution, and keeps at most six distinct local hits. The same global reciprocal-rank function orders the combined candidates. Budget left unused by duplicates stays unused.
+
+The observer measures whole acquisition wall time including registry validation and global fusion, separate per-call time, projected candidate work and compact response bytes. It counts query embeddings using completed SQLite embedding stages. SQLite does not use query-embedding reuse on this path. The observer retains translation metadata, bounded candidate coordinates and label matches, including ranks beyond the global cutoff, with source content kept out of the receipt. A4 uses known identities in a separate control with its own diagnostics.

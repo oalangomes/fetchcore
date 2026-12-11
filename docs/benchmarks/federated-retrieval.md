@@ -53,3 +53,7 @@ The run receipt has SHA-256 `6562c84a44446ee1953f85135099016bd54e6343278c8afe68a
 ## Causal follow-up
 
 The experimental pilot remains a draft. The [E0–E6 report](federated-retrieval-causal.md) traces each missing group through canonical knowledge, Projection v3, SQLite acquisition, local ranking and evidence matching. It preserves this run as the comparison baseline.
+
+## Acquisition-form follow-up
+
+The [A0–A4 acquisition report](federated-retrieval-acquisition.md) compares fixed language, concision and caller-supplied foci across the original and independently frozen questions. It preserves the original 1/7 result, the matching rule and the experimental status of the pilot.
