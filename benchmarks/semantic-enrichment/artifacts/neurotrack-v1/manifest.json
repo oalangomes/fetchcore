@@ -1,0 +1,109 @@
+{
+  "code_sha256": {
+    "audit.py": "sha256:d90c71f3d45423a4b2d77fd81675e640996179880a385ea0ab286e51bce38a7e",
+    "evaluate.py": "sha256:9fa916315a9215a944c38987d39040425b1d9c7f514c28ef0ab6e826a090a0e7",
+    "generate.py": "sha256:c7a4ee02d9743a676acc1ef2cd24e8413bd9e10234ba8807caef7a3ee2dd8e91",
+    "windows_loopback.py": "sha256:b36824b1ae2abc1373b240ff2fa5e97db44f49ca15b88e7b8ce061cd53b622d5"
+  },
+  "decision": "REJECT",
+  "environment": {
+    "experiment": "fetchcore.semantic-enrichment-v1",
+    "fixture_sha256": "sha256:fb8d99a2ad161a5b3184e9bd4a9db61cf25c90abceb4ec1c2cd7b95bb8b18698",
+    "generation_fingerprint": "sha256:d35b0a1b3e7ac45955f5c92d24e65baae5fa897e64a29d02eb5739e944bb3c7a",
+    "historical_baseline": "bc94034f568b3f9b20cc87f644aabe82a8949a14",
+    "issue": 289,
+    "reference_paths": [
+      "benchmarks/baseline-v1/ground-truth.json",
+      "benchmarks/search-intent-v2/evidence-queries.json",
+      "benchmarks/historical-rebaseline/artifacts/master-00031d2-v1/manifest.json"
+    ],
+    "runtime": {
+      "accelerator": "AMD Radeon RX 7800 XT",
+      "cloud": false,
+      "flash_attention": true,
+      "kv_cache": "q8_0",
+      "library": "ROCm",
+      "model_blob_bytes": 522640096,
+      "ollama_parallel": 1,
+      "ollama_version": "0.40.8",
+      "operating_system": "Windows"
+    }
+  },
+  "evaluation": {
+    "archive_manifest_sha256": "sha256:74d8fb6ab4c2c02004402e17e9d3407ba91896de8605c54ee2de2a6beb77dafa",
+    "control_replay_exact_order": true,
+    "evaluator_sha256": "sha256:9fa916315a9215a944c38987d39040425b1d9c7f514c28ef0ab6e826a090a0e7",
+    "generation_fingerprint": "sha256:d35b0a1b3e7ac45955f5c92d24e65baae5fa897e64a29d02eb5739e944bb3c7a",
+    "producer_commit": "00031d2c65a45e2326d49c71df5fd09f2cd4228e",
+    "protocol_sha256": "sha256:43ffddeb3c8df2e05ab19d3c493d6561dbca24f3a520cc9e955ea4eafb1cd485",
+    "snapshot": {
+      "corpus_checksum": "c651ddd6b21ba679c5c54c003b3cafaf1be66aa9d6b6a245a517535c9e98af2c",
+      "document_count": 9002,
+      "indexing_fingerprint": "sha256:04c45f36036ce327b1d1b4bd565fb4a47934ba2e037c57d33509e17b96b44808",
+      "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+      "repository": "oalangomes/NeuroTrack_MS",
+      "revision": "74ce3244956a65baed61f1dae6f498cb2be4f3b7",
+      "semantic_corpus_digest": "v1:sha256:22443b54c3a6daf70212a08d4cbb1828ea4ec9d7df3b96acd9a225dce35225fa"
+    }
+  },
+  "generation": {
+    "batch_size": 16,
+    "generation_fingerprint": "sha256:d35b0a1b3e7ac45955f5c92d24e65baae5fa897e64a29d02eb5739e944bb3c7a",
+    "generator_sha256": "sha256:c7a4ee02d9743a676acc1ef2cd24e8413bd9e10234ba8807caef7a3ee2dd8e91",
+    "max_claims_per_batch": 3,
+    "max_excerpt_chars": 420,
+    "min_words": 8,
+    "model": {
+      "details": {
+        "context_length": 40960,
+        "embedding_length": 1024,
+        "families": [
+          "qwen3"
+        ],
+        "family": "qwen3",
+        "format": "gguf",
+        "parameter_size": "751.63M",
+        "parent_model": "",
+        "quantization_level": "Q4_K_M",
+        "runner": "ggml"
+      },
+      "digest": "7df6b6e09427a769808717c0a93cadc4ae99ed4eb8bf5ca557c90846becea435",
+      "name": "qwen3:0.6b",
+      "size": 522653767
+    },
+    "ollama_version": "0.40.8",
+    "options": {
+      "num_ctx": 4096,
+      "num_predict": 192,
+      "num_thread": 6,
+      "seed": 289,
+      "temperature": 0
+    },
+    "prompt_fingerprint": "sha256:d7159805ad642469076dbe891b4581efebedcd04a299a00c76482be061e8d428",
+    "schema_version": 1,
+    "snapshot": {
+      "corpus_checksum": "c651ddd6b21ba679c5c54c003b3cafaf1be66aa9d6b6a245a517535c9e98af2c",
+      "document_count": 9002,
+      "indexing_fingerprint": "sha256:04c45f36036ce327b1d1b4bd565fb4a47934ba2e037c57d33509e17b96b44808",
+      "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+      "repository": "oalangomes/NeuroTrack_MS",
+      "revision": "74ce3244956a65baed61f1dae6f498cb2be4f3b7",
+      "semantic_corpus_digest": "v1:sha256:22443b54c3a6daf70212a08d4cbb1828ea4ec9d7df3b96acd9a225dce35225fa"
+    },
+    "snapshot_sha256": "sha256:fb8d99a2ad161a5b3184e9bd4a9db61cf25c90abceb4ec1c2cd7b95bb8b18698",
+    "think": false
+  },
+  "issue": 289,
+  "pre_registration": "sha256:43ffddeb3c8df2e05ab19d3c493d6561dbca24f3a520cc9e955ea4eafb1cd485",
+  "private_artifact_sha256": {
+    "annotations.jsonl.gz": "sha256:452a8aa0de816002754048224d3f67c551dc1ad084ff996dd1c3b5a7399efffa",
+    "evidence-deltas-by-query.json": "sha256:ee0ab64f2a119b1228fc12547236f8fb1cf2ae95eb6fbd1a34cfd869a9a9fbac",
+    "holdout-coverage.json": "sha256:ceb2a73d5d2fed7d2ee8eac3c5eec22b78c352bc8978adc34441e776e547aa7c",
+    "holdout.json": "sha256:ba8516cbdeb394d6712b63dbf8a9bb96b7d4d8620bfaf5c0d0119a866e8061c5",
+    "quality-review.json": "sha256:be675b6261f9ba081f3f33fc16d2e9bf2f5f154a32243f3e9963e4bd8cecbf43",
+    "results-by-query.json": "sha256:c79e68ba9585b14a9d1143221d24f59a40a1fd0e1e29bfcc8df32c6a5873b9af"
+  },
+  "protocol": "fetchcore.semantic-enrichment-v1",
+  "public_aggregate_sha256": "sha256:fe8adc7baee4d23fcf7b903340fc23d90cd7e8702c70a6b645a4c7d665c7852b",
+  "run_date_local": "2026-12-11"
+}

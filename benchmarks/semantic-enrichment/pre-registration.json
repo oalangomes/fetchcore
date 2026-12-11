@@ -1,0 +1,16 @@
+{
+  "protocol": "fetchcore.semantic-enrichment-v1",
+  "historical_baseline_commit": "bc94034f568b3f9b20cc87f644aabe82a8949a14",
+  "producer_commit": "00031d2c65a45e2326d49c71df5fd09f2cd4228e",
+  "holdout_sha256": "sha256:ba8516cbdeb394d6712b63dbf8a9bb96b7d4d8620bfaf5c0d0119a866e8061c5",
+  "holdout_frozen_at": "2026-12-11T10:31:15-03:00",
+  "holdout_queries": 6,
+  "k": 20,
+  "sub_cutoffs": [5, 10],
+  "repetitions": 20,
+  "searchable_classes": ["observed", "interpretation"],
+  "quality_sample_per_knowledge_type": 3,
+  "quality_sample_seed": "semantic-enrichment-289",
+  "minimum_historical_net_requirements": 3,
+  "minimum_holdout_net_requirements": 1
+}
