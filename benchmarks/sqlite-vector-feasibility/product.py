@@ -90,7 +90,7 @@ async def verify_mcp(args, config, cases, k, kinds, expected):
                 "intent": case.intent.to_mapping(), "limit": k, "knowledge_types": list(kinds),
             })
             wall = (perf_counter() - start) * 1000
-            require(not response.isError, "installed MCP search failed")
+            require(not getattr(response, "is_error", getattr(response, "isError", False)), "installed MCP search failed")
             body = getattr(response, "structuredContent", None) or getattr(response, "structured_content", None)
             if body is None:
                 body = json.loads(response.content[0].text)

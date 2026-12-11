@@ -408,3 +408,15 @@ def test_existing_git_provider_relative_local_source_remains_reusable(tmp_path, 
         revision = first.revision
     with provider.materialize(request) as second:
         assert second.revision == revision
+
+
+def test_windows_local_disk_path_validation() -> None:
+    from fetchcore.repository.registry import _local_source_text
+
+    assert _local_source_text(r"C:\work\tree", windows=True) == "C:/work/tree"
+    assert _local_source_text("C:/work/tree", windows=True) == "C:/work/tree"
+    for value in (r"C:\work\..\elsewhere", "C:/work/.. /elsewhere",
+                  r"\\server\share", r"\\?\C:\work", "C:work", "C:/work/tree:stream"):
+        with pytest.raises(RepositoryRegistryError) as error:
+            _local_source_text(value, windows=True)
+        assert error.value.category == "unsafe_source"
