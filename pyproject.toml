@@ -23,6 +23,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+sqlite-vector = [
+  "sqlite-vec==0.1.9",
+]
 structure = [
   "tree-sitter-language-pack>=0.13,<1",
 ]

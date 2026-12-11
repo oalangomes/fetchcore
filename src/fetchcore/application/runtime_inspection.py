@@ -286,6 +286,14 @@ class RuntimeInspectionService:
                     backend_id=self.config.backend,
                     backend_name=self.config.backend,
                 )
+                if self.config.backend == "sqlite":
+                    from fetchcore.adapters.retrieval.sqlite.vectors import encode_vector
+
+                    vectors = embedding_provider.embed(("fetchcore embedding probe",))
+                    if len(vectors) != 1:
+                        raise KnowledgeSearchError("SQLite embedding probe returned an invalid count",
+                                                   category="embedding_protocol_error")
+                    encode_vector(vectors[0])
             except (KnowledgeSearchError, OSError, ValueError) as exc:
                 checks.append(RuntimeCheck(
                     "embedding_provider", "failed", _error_category(exc),
@@ -330,8 +338,6 @@ class RuntimeInspectionService:
         return inspect_readiness(self).to_mapping()
 
     def _required_embedding(self) -> EmbeddingConfig | None:
-        if self.config.backend == "sqlite":
-            return None
         if self.config.retrieval is not None and self.config.retrieval.dense.enabled:
             return self.config.retrieval.dense.embedding
         if self.config.backend == "qdrant-vector" and self.config.retrieval is None:
@@ -399,14 +405,32 @@ class RuntimeInspectionService:
                 RuntimeCheck("schema_compatibility", "not_checked"),
             )
         schema = RuntimeCheck("schema_compatibility", "not_checked")
+        extension: tuple[RuntimeCheck, ...] = ()
+        vector_mode = self.config.retrieval is not None and self.config.retrieval.mode != "lexical"
+        if vector_mode:
+            from fetchcore.adapters.retrieval.sqlite.vectors import probe_vector_extension
+
+            try:
+                vec_version = probe_vector_extension()
+            except (KnowledgeSearchError, OSError, ValueError) as exc:
+                reason = _error_category(exc)
+                return (
+                    RuntimeCheck("backend_connectivity", "ok", version=version),
+                    RuntimeCheck("sqlite_vector_extension", "failed", reason),
+                    RuntimeCheck("schema_compatibility", "not_checked", reason),
+                )
+            extension = (RuntimeCheck("sqlite_vector_extension", "ok", version=vec_version),)
         if self.config.repository is not None:
             try:
                 context = build_index_context(
                     workspace=self.config.workspace, repository=self.config.repository,
                     branch=self.config.branch, revision=self.config.revision, backend="sqlite",
                     backend_settings=dict(self.config.backend_settings), source_scope=self.config.source_scope,
+                    retrieval=self.config.retrieval, providers=self.providers,
                 )
                 context.store.load_snapshot(self.config.repository)
+                if vector_mode:
+                    context.store.validate_schema(require_vectors=True)
             except (KnowledgeSearchError, OSError, ValueError) as exc:
                 category = _error_category(exc)
                 schema = RuntimeCheck(
@@ -414,7 +438,7 @@ class RuntimeInspectionService:
                 )
             else:
                 schema = RuntimeCheck("schema_compatibility", "ok")
-        return (RuntimeCheck("backend_connectivity", "ok", version=version), schema)
+        return (RuntimeCheck("backend_connectivity", "ok", version=version), schema, *extension)
 
     def _probe_health(self, health: Callable[[], object]) -> tuple[RuntimeCheck, ...]:
         try:
