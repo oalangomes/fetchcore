@@ -48,6 +48,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Reproduce automatic route and persistence maps | [Automatic Knowledge Mapping benchmark](benchmarks/automatic-knowledge-mapping.md) |
 | Review structural coverage and bounded impact cost | [Bounded Impact Analysis qualification](benchmarks/bounded-impact-analysis.md) |
 | Review embedded SQLite qualification | [SQLite v1 evaluation](benchmarks/results/embedded-sqlite-v1.md) and [frozen SQLite Vector v2 baseline](../benchmarks/sqlite-vector-feasibility/product-baseline.md) |
+| Review local multi-repository fusion | [Federated retrieval pilot](benchmarks/federated-retrieval.md) |
 | Inspect evidence recall, line yield and acquisition cost | [SolrCloud evidence-efficiency baseline](benchmarks/results/evidence-context-yield.md) |
 | Compare payload volume and retained evidence on fixed candidates | [Evidence payload efficiency](benchmarks/results/evidence-payload-efficiency.md) |
 | Verify incremental canonical indexing | [M1 OpenAPI baseline](benchmarks/incremental-canonical-m1.md) and [M2/M3 equivalence and resolver measurements](benchmarks/incremental-canonical-m2-m3.md) |
