@@ -38,6 +38,12 @@
       "purpose": "controlled paired query representation"
     },
     {
+      "id": "semantic-enrichment",
+      "classification": "controlled_experiment",
+      "protocol": "fetchcore.semantic-enrichment-v1",
+      "purpose": "paired SQLite lexical retrieval with local evidence-linked annotations"
+    },
+    {
       "id": "targeted-exact",
       "classification": "controlled_experiment",
       "protocol": "experiment-local",
