@@ -1,0 +1,36 @@
+{
+  "aggregate_sha256": "8d79f1c7482f93990d3289b60ebcb3ae977802673217dcdb8484116565d7ddce",
+  "attested_query_counts": {
+    "fetchcore": 4,
+    "neurotrack": 20,
+    "retrievalgate": 3
+  },
+  "candidate": "sqlite-vec==0.1.9",
+  "decision": "PROMOTE",
+  "frozen_aggregate_sha256": "6b7ba33814202c4059f5625235dcc148c13684f5521c947e8f82a99dc0725f69",
+  "frozen_head": "d706ba2444b215458450935e36de8875ec6123b0",
+  "frozen_manifest_sha256": "32b459b27f341fe9d36f0cfa3803d0d7cfe946aeac50f7105274e9130d461cc2",
+  "frozen_pr": 292,
+  "frozen_protocol_sha256": "90aace0a833081064e87c09b6e3de6b127ebb51f526464a5c9158e4a6eac26f6",
+  "harness_commit": "f01790947b37e6d0f64743c041d60fb25e8175d9",
+  "harness_sha256": {
+    "README.md": "9a4c640d1c3db886b8ce3ef7625161b304cf99a5afc05a7db0e1ec043b003db2",
+    "lifecycle_vec0.py": "5f7fd3ebc7c9e3370079ddc413ca119d7b75f65b88a7ee73c083a350018a0508",
+    "qualify.py": "f2b2e06ce188f9e54e909362328c54a7191f2be75dcad24249f87546b9e6e4b1",
+    "vec0.py": "fd0814f277d752d51bb115a09e1996780b1fa9fceb5d872b2a9be7be9ebdb6b3"
+  },
+  "platform": "WSL Linux x86-64",
+  "preregistration_commits": [
+    "afc08cb030536eda9eda338e2a07ddad185631f8",
+    "2e086fad7feb47140950f8a207a5b67130ed7c0a"
+  ],
+  "qualified_chunk_size": 64,
+  "run_date_local": "2026-12-11",
+  "runtime": {
+    "python": "3.15.3",
+    "query_providers_in_timing": 0,
+    "sqlite": "3.55.0"
+  },
+  "schema_version": 1,
+  "wheel_sha256": "1515727990b49e79bcaf75fdee2ffc7d461f8b66905013231251f1c8938e7786"
+}
