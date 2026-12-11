@@ -1,0 +1,564 @@
+{
+  "corpus": {
+    "corpus_id": "fetchcore-operational-v31-3bad35e",
+    "repository": "oalangomes/fetchcore",
+    "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe"
+  },
+  "delta_revision": "26d6d83e9170ec5fe5ebc149f46ae8cba0bce3f8",
+  "producer": {
+    "constraints_sha256": "sha256:fb877fed75693b22786c4d455ea89998eef41318d00dbecd41e040c843a8d8ca",
+    "dependencies": {
+      "PyYAML": "6.0.4",
+      "click": "8.5.1",
+      "tree-sitter": "0.27.0",
+      "tree-sitter-c-sharp": "0.24.0",
+      "tree-sitter-embedded-template": "0.25.0",
+      "tree-sitter-language-pack": "0.13.0",
+      "tree-sitter-yaml": "0.7.2"
+    },
+    "indexing_contract_version": "31",
+    "machine": "x86_64",
+    "platform": "Linux",
+    "python": "3.15.3",
+    "sqlite": "3.55.0"
+  },
+  "schema_version": 1,
+  "structure": {
+    "solr": {
+      "relation": {
+        "matched": 1,
+        "ms": 21.133,
+        "response": {
+          "coverage": [
+            {
+              "capability": "calls_observed",
+              "producers": [
+                {
+                  "capabilities": [
+                    "declarations",
+                    "imports",
+                    "calls_observed",
+                    "references_observed",
+                    "tests_observed",
+                    "cross_file_resolution"
+                  ],
+                  "language": "python",
+                  "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+                  "version": "3"
+                }
+              ],
+              "sources": 1,
+              "status": "supported",
+              "supported_sources": 1,
+              "unknown_sources": 0
+            },
+            {
+              "capability": "cross_file_resolution",
+              "producers": [
+                {
+                  "capabilities": [
+                    "declarations",
+                    "imports",
+                    "calls_observed",
+                    "references_observed",
+                    "tests_observed",
+                    "cross_file_resolution"
+                  ],
+                  "language": "python",
+                  "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+                  "version": "3"
+                }
+              ],
+              "sources": 1,
+              "status": "supported",
+              "supported_sources": 1,
+              "unknown_sources": 0
+            }
+          ],
+          "limit_reached": false,
+          "repository": "oalangomes/fetchcore",
+          "results": [
+            {
+              "checksum": "sha256:839bf89ce7416658360870e381541c60e768db6314ef22fc63b0b7798fcec940",
+              "direction": "outgoing",
+              "evidence_basis": "import-binding-and-canonical-declaration",
+              "extraction": {
+                "capabilities": [
+                  "declarations",
+                  "imports",
+                  "calls_observed",
+                  "references_observed",
+                  "tests_observed",
+                  "cross_file_resolution"
+                ],
+                "language": "python",
+                "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+                "version": "3"
+              },
+              "kind": "calls",
+              "line": 99,
+              "line_end": 99,
+              "path": "src/fetchcore/application/repository_serving.py",
+              "repository": "oalangomes/fetchcore",
+              "resolution": "exact-unique",
+              "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+              "source_identity": "symbol:v1:sha256:304bcc784f290a747892c8c562959b70ff8659dc5b2a0b65bdae543c9686e62d",
+              "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/application/repository_serving.py",
+              "status": "resolved",
+              "subtype": null,
+              "target": "SourceReadRequest",
+              "target_checksum": "sha256:10293ff62ac8a53efb507a70cd7a66f3730684674cce784ac6c5a653ee92f83b",
+              "target_document_id": "kdoc_3293321b87671904b17c2c0bcbb61a44528167586d165c81caf2ad897614755f",
+              "target_identity": "symbol:v1:sha256:8e8fbf6a69f87b00ded14870295ee93b800b86bfe0f4369e681315ecad876547",
+              "target_path": "src/fetchcore/application/service.py",
+              "target_revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+              "target_source_ref": "repository://oalangomes/fetchcore/src/fetchcore/application/service.py"
+            }
+          ],
+          "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "scan_complete": true,
+          "scan_diagnostics": [],
+          "status": "success"
+        }
+      },
+      "source": {
+        "ms": 0.32,
+        "response": {
+          "line_end": 99,
+          "line_start": 99,
+          "path": "src/fetchcore/application/repository_serving.py",
+          "repository": "oalangomes/fetchcore",
+          "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/application/repository_serving.py",
+          "total_lines": 256,
+          "truncated": true
+        }
+      },
+      "symbol": {
+        "ms": 21.548,
+        "response": {
+          "coverage": [
+            {
+              "capability": "declarations",
+              "producers": [
+                {
+                  "capabilities": [
+                    "declarations",
+                    "imports",
+                    "calls_observed",
+                    "references_observed",
+                    "tests_observed",
+                    "cross_file_resolution"
+                  ],
+                  "language": "python",
+                  "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+                  "version": "3"
+                }
+              ],
+              "sources": 1,
+              "status": "supported",
+              "supported_sources": 1,
+              "unknown_sources": 0
+            }
+          ],
+          "limit_reached": true,
+          "repository": "oalangomes/fetchcore",
+          "results": [
+            {
+              "checksum": "sha256:839bf89ce7416658360870e381541c60e768db6314ef22fc63b0b7798fcec940",
+              "document_id": "kdoc_0dfde88cf76c0aba97ab71f5f1808da7dbd37dc70100e1c6c35c1913f49a4474",
+              "extraction": {
+                "capabilities": [
+                  "declarations",
+                  "imports",
+                  "calls_observed",
+                  "references_observed",
+                  "tests_observed",
+                  "cross_file_resolution"
+                ],
+                "language": "python",
+                "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+                "version": "3"
+              },
+              "identity": "symbol:v1:sha256:304bcc784f290a747892c8c562959b70ff8659dc5b2a0b65bdae543c9686e62d",
+              "kind": "method",
+              "language": "python",
+              "line_end": 104,
+              "line_start": 95,
+              "name": "get_related",
+              "parent_identity": "symbol:v1:sha256:98d85b887f9bfb470c557ef79c9e768a9843136d4dd5d4088ca2f5a6a99f8e43",
+              "path": "src/fetchcore/application/repository_serving.py",
+              "qualified_name": "fetchcore.application.repository_serving.RepositoryRetrievalApplicationService.get_related",
+              "repository": "oalangomes/fetchcore",
+              "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+              "signature": "def get_related(self, request)",
+              "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/application/repository_serving.py"
+            }
+          ],
+          "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "scan_complete": true,
+          "scan_diagnostics": [],
+          "status": "success"
+        }
+      }
+    },
+    "sqlite": {
+      "relation": {
+        "matched": 1,
+        "ms": 52.527,
+        "response": {
+          "coverage": [
+            {
+              "capability": "calls_observed",
+              "producers": [
+                {
+                  "capabilities": [
+                    "declarations",
+                    "imports",
+                    "calls_observed",
+                    "references_observed",
+                    "tests_observed",
+                    "cross_file_resolution"
+                  ],
+                  "language": "python",
+                  "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+                  "version": "3"
+                }
+              ],
+              "sources": 1,
+              "status": "supported",
+              "supported_sources": 1,
+              "unknown_sources": 0
+            },
+            {
+              "capability": "cross_file_resolution",
+              "producers": [
+                {
+                  "capabilities": [
+                    "declarations",
+                    "imports",
+                    "calls_observed",
+                    "references_observed",
+                    "tests_observed",
+                    "cross_file_resolution"
+                  ],
+                  "language": "python",
+                  "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+                  "version": "3"
+                }
+              ],
+              "sources": 1,
+              "status": "supported",
+              "supported_sources": 1,
+              "unknown_sources": 0
+            }
+          ],
+          "limit_reached": false,
+          "repository": "oalangomes/fetchcore",
+          "results": [
+            {
+              "checksum": "sha256:839bf89ce7416658360870e381541c60e768db6314ef22fc63b0b7798fcec940",
+              "direction": "outgoing",
+              "evidence_basis": "import-binding-and-canonical-declaration",
+              "extraction": {
+                "capabilities": [
+                  "declarations",
+                  "imports",
+                  "calls_observed",
+                  "references_observed",
+                  "tests_observed",
+                  "cross_file_resolution"
+                ],
+                "language": "python",
+                "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+                "version": "3"
+              },
+              "kind": "calls",
+              "line": 99,
+              "line_end": 99,
+              "path": "src/fetchcore/application/repository_serving.py",
+              "repository": "oalangomes/fetchcore",
+              "resolution": "exact-unique",
+              "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+              "source_identity": "symbol:v1:sha256:304bcc784f290a747892c8c562959b70ff8659dc5b2a0b65bdae543c9686e62d",
+              "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/application/repository_serving.py",
+              "status": "resolved",
+              "subtype": null,
+              "target": "SourceReadRequest",
+              "target_checksum": "sha256:10293ff62ac8a53efb507a70cd7a66f3730684674cce784ac6c5a653ee92f83b",
+              "target_document_id": "kdoc_3293321b87671904b17c2c0bcbb61a44528167586d165c81caf2ad897614755f",
+              "target_identity": "symbol:v1:sha256:8e8fbf6a69f87b00ded14870295ee93b800b86bfe0f4369e681315ecad876547",
+              "target_path": "src/fetchcore/application/service.py",
+              "target_revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+              "target_source_ref": "repository://oalangomes/fetchcore/src/fetchcore/application/service.py"
+            }
+          ],
+          "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "scan_complete": true,
+          "scan_diagnostics": [],
+          "status": "success"
+        }
+      },
+      "source": {
+        "ms": 33.035,
+        "response": {
+          "line_end": 99,
+          "line_start": 99,
+          "path": "src/fetchcore/application/repository_serving.py",
+          "repository": "oalangomes/fetchcore",
+          "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/application/repository_serving.py",
+          "total_lines": 256,
+          "truncated": true
+        }
+      },
+      "symbol": {
+        "ms": 44.577,
+        "response": {
+          "coverage": [
+            {
+              "capability": "declarations",
+              "producers": [
+                {
+                  "capabilities": [
+                    "declarations",
+                    "imports",
+                    "calls_observed",
+                    "references_observed",
+                    "tests_observed",
+                    "cross_file_resolution"
+                  ],
+                  "language": "python",
+                  "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+                  "version": "3"
+                }
+              ],
+              "sources": 1,
+              "status": "supported",
+              "supported_sources": 1,
+              "unknown_sources": 0
+            }
+          ],
+          "limit_reached": true,
+          "repository": "oalangomes/fetchcore",
+          "results": [
+            {
+              "checksum": "sha256:839bf89ce7416658360870e381541c60e768db6314ef22fc63b0b7798fcec940",
+              "document_id": "kdoc_0dfde88cf76c0aba97ab71f5f1808da7dbd37dc70100e1c6c35c1913f49a4474",
+              "extraction": {
+                "capabilities": [
+                  "declarations",
+                  "imports",
+                  "calls_observed",
+                  "references_observed",
+                  "tests_observed",
+                  "cross_file_resolution"
+                ],
+                "language": "python",
+                "producer": "fetchcore.repository.structure.PythonStructuralExtractor",
+                "version": "3"
+              },
+              "identity": "symbol:v1:sha256:304bcc784f290a747892c8c562959b70ff8659dc5b2a0b65bdae543c9686e62d",
+              "kind": "method",
+              "language": "python",
+              "line_end": 104,
+              "line_start": 95,
+              "name": "get_related",
+              "parent_identity": "symbol:v1:sha256:98d85b887f9bfb470c557ef79c9e768a9843136d4dd5d4088ca2f5a6a99f8e43",
+              "path": "src/fetchcore/application/repository_serving.py",
+              "qualified_name": "fetchcore.application.repository_serving.RepositoryRetrievalApplicationService.get_related",
+              "repository": "oalangomes/fetchcore",
+              "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+              "signature": "def get_related(self, request)",
+              "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/application/repository_serving.py"
+            }
+          ],
+          "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "scan_complete": true,
+          "scan_diagnostics": [],
+          "status": "success"
+        }
+      }
+    }
+  },
+  "sync": {
+    "solr": {
+      "noop_ms": 9093.189,
+      "result": {
+        "added": 1,
+        "deleted": 0,
+        "discovery": {
+          "base_revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "changed_paths": 1,
+          "current_revision": "26d6d83e9170ec5fe5ebc149f46ae8cba0bce3f8",
+          "discovery_duration_ms": 21,
+          "git_diff_duration_ms": 8,
+          "mode": "git-delta",
+          "reason": "safe_git_delta",
+          "removed_paths": 0,
+          "targeted_paths": 1
+        },
+        "duration_ms": 8603,
+        "indexing_duration_ms": 1939,
+        "mode": "incremental",
+        "noop": false,
+        "snapshot": {
+          "branch": null,
+          "canonical_payload": "{\"indexing_fingerprint\":\"sha256:23d9f02cabf615d846c16af02e19013cae3c71fb8d5883dd81d0862d03827697\",\"semantic_corpus_digest\":\"v1:sha256:688a3d6c96a92f9340eb4f28f4a5583d2bfb8daf083845e6d1ea5a9f59a1bff3\",\"structural_coverage\":\"{\\\"\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":null,\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":8,\\\"supported\\\":{\\\"calls_observed\\\":0,\\\"cross_file_resolution\\\":0,\\\"declarations\\\":0,\\\"imports\\\":0,\\\"inheritance\\\":0,\\\"references_observed\\\":0,\\\"source_only\\\":8,\\\"tests_observed\\\":0},\\\"unknown\\\":0},\\\"*\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":null,\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"},{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"dockerfile\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"},{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\"],\\\"language\\\":\\\"go\\\",\\\"producer\\\":\\\"fetchcore.repository.extractors.languages.go.GoStructuralExtractor\\\",\\\"version\\\":\\\"2\\\"},{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\"],\\\"language\\\":\\\"html\\\",\\\"producer\\\":\\\"fetchcore.repository.html.HtmlStructuralExtractor\\\",\\\"version\\\":\\\"1\\\"},{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\",\\\"calls_observed\\\",\\\"references_observed\\\",\\\"tests_observed\\\",\\\"cross_file_resolution\\\"],\\\"language\\\":\\\"javascript\\\",\\\"producer\\\":\\\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\\\",\\\"version\\\":\\\"1\\\"},{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"json\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"},{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"makefile\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"},{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"markdown\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"},{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\",\\\"calls_observed\\\",\\\"references_observed\\\",\\\"tests_observed\\\",\\\"cross_file_resolution\\\"],\\\"language\\\":\\\"python\\\",\\\"producer\\\":\\\"fetchcore.repository.structure.PythonStructuralExtractor\\\",\\\"version\\\":\\\"3\\\"},{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\"],\\\"language\\\":\\\"shell\\\",\\\"producer\\\":\\\"fetchcore.repository.shell.ShellStructuralExtractor\\\",\\\"version\\\":\\\"1\\\"},{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"toml\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"},{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\",\\\"calls_observed\\\",\\\"references_observed\\\",\\\"tests_observed\\\",\\\"cross_file_resolution\\\"],\\\"language\\\":\\\"typescript\\\",\\\"producer\\\":\\\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\\\",\\\"version\\\":\\\"1\\\"},{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"xml\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"},{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"yaml\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":705,\\\"supported\\\":{\\\"calls_observed\\\":414,\\\"cross_file_resolution\\\":414,\\\"declarations\\\":419,\\\"imports\\\":419,\\\"inheritance\\\":0,\\\"references_observed\\\":414,\\\"source_only\\\":286,\\\"tests_observed\\\":414},\\\"unknown\\\":0},\\\"dockerfile\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"dockerfile\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":2,\\\"supported\\\":{\\\"calls_observed\\\":0,\\\"cross_file_resolution\\\":0,\\\"declarations\\\":0,\\\"imports\\\":0,\\\"inheritance\\\":0,\\\"references_observed\\\":0,\\\"source_only\\\":2,\\\"tests_observed\\\":0},\\\"unknown\\\":0},\\\"go\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\"],\\\"language\\\":\\\"go\\\",\\\"producer\\\":\\\"fetchcore.repository.extractors.languages.go.GoStructuralExtractor\\\",\\\"version\\\":\\\"2\\\"}],\\\"sources\\\":1,\\\"supported\\\":{\\\"calls_observed\\\":0,\\\"cross_file_resolution\\\":0,\\\"declarations\\\":1,\\\"imports\\\":1,\\\"inheritance\\\":0,\\\"references_observed\\\":0,\\\"source_only\\\":0,\\\"tests_observed\\\":0},\\\"unknown\\\":0},\\\"html\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\"],\\\"language\\\":\\\"html\\\",\\\"producer\\\":\\\"fetchcore.repository.html.HtmlStructuralExtractor\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":1,\\\"supported\\\":{\\\"calls_observed\\\":0,\\\"cross_file_resolution\\\":0,\\\"declarations\\\":1,\\\"imports\\\":1,\\\"inheritance\\\":0,\\\"references_observed\\\":0,\\\"source_only\\\":0,\\\"tests_observed\\\":0},\\\"unknown\\\":0},\\\"javascript\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\",\\\"calls_observed\\\",\\\"references_observed\\\",\\\"tests_observed\\\",\\\"cross_file_resolution\\\"],\\\"language\\\":\\\"javascript\\\",\\\"producer\\\":\\\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":3,\\\"supported\\\":{\\\"calls_observed\\\":3,\\\"cross_file_resolution\\\":3,\\\"declarations\\\":3,\\\"imports\\\":3,\\\"inheritance\\\":0,\\\"references_observed\\\":3,\\\"source_only\\\":0,\\\"tests_observed\\\":3},\\\"unknown\\\":0},\\\"json\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"json\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":72,\\\"supported\\\":{\\\"calls_observed\\\":0,\\\"cross_file_resolution\\\":0,\\\"declarations\\\":0,\\\"imports\\\":0,\\\"inheritance\\\":0,\\\"references_observed\\\":0,\\\"source_only\\\":72,\\\"tests_observed\\\":0},\\\"unknown\\\":0},\\\"makefile\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"makefile\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":1,\\\"supported\\\":{\\\"calls_observed\\\":0,\\\"cross_file_resolution\\\":0,\\\"declarations\\\":0,\\\"imports\\\":0,\\\"inheritance\\\":0,\\\"references_observed\\\":0,\\\"source_only\\\":1,\\\"tests_observed\\\":0},\\\"unknown\\\":0},\\\"markdown\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"markdown\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":161,\\\"supported\\\":{\\\"calls_observed\\\":0,\\\"cross_file_resolution\\\":0,\\\"declarations\\\":0,\\\"imports\\\":0,\\\"inheritance\\\":0,\\\"references_observed\\\":0,\\\"source_only\\\":161,\\\"tests_observed\\\":0},\\\"unknown\\\":0},\\\"python\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\",\\\"calls_observed\\\",\\\"references_observed\\\",\\\"tests_observed\\\",\\\"cross_file_resolution\\\"],\\\"language\\\":\\\"python\\\",\\\"producer\\\":\\\"fetchcore.repository.structure.PythonStructuralExtractor\\\",\\\"version\\\":\\\"3\\\"}],\\\"sources\\\":382,\\\"supported\\\":{\\\"calls_observed\\\":382,\\\"cross_file_resolution\\\":382,\\\"declarations\\\":382,\\\"imports\\\":382,\\\"inheritance\\\":0,\\\"references_observed\\\":382,\\\"source_only\\\":0,\\\"tests_observed\\\":382},\\\"unknown\\\":0},\\\"shell\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\"],\\\"language\\\":\\\"shell\\\",\\\"producer\\\":\\\"fetchcore.repository.shell.ShellStructuralExtractor\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":3,\\\"supported\\\":{\\\"calls_observed\\\":0,\\\"cross_file_resolution\\\":0,\\\"declarations\\\":3,\\\"imports\\\":3,\\\"inheritance\\\":0,\\\"references_observed\\\":0,\\\"source_only\\\":0,\\\"tests_observed\\\":0},\\\"unknown\\\":0},\\\"toml\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"toml\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":1,\\\"supported\\\":{\\\"calls_observed\\\":0,\\\"cross_file_resolution\\\":0,\\\"declarations\\\":0,\\\"imports\\\":0,\\\"inheritance\\\":0,\\\"references_observed\\\":0,\\\"source_only\\\":1,\\\"tests_observed\\\":0},\\\"unknown\\\":0},\\\"typescript\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"declarations\\\",\\\"imports\\\",\\\"calls_observed\\\",\\\"references_observed\\\",\\\"tests_observed\\\",\\\"cross_file_resolution\\\"],\\\"language\\\":\\\"typescript\\\",\\\"producer\\\":\\\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":29,\\\"supported\\\":{\\\"calls_observed\\\":29,\\\"cross_file_resolution\\\":29,\\\"declarations\\\":29,\\\"imports\\\":29,\\\"inheritance\\\":0,\\\"references_observed\\\":29,\\\"source_only\\\":0,\\\"tests_observed\\\":29},\\\"unknown\\\":0},\\\"xml\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"xml\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":6,\\\"supported\\\":{\\\"calls_observed\\\":0,\\\"cross_file_resolution\\\":0,\\\"declarations\\\":0,\\\"imports\\\":0,\\\"inheritance\\\":0,\\\"references_observed\\\":0,\\\"source_only\\\":6,\\\"tests_observed\\\":0},\\\"unknown\\\":0},\\\"yaml\\\":{\\\"producers\\\":[{\\\"capabilities\\\":[\\\"source_only\\\"],\\\"language\\\":\\\"yaml\\\",\\\"producer\\\":\\\"fetchcore.source\\\",\\\"version\\\":\\\"1\\\"}],\\\"sources\\\":35,\\\"supported\\\":{\\\"calls_observed\\\":0,\\\"cross_file_resolution\\\":0,\\\"declarations\\\":0,\\\"imports\\\":0,\\\"inheritance\\\":0,\\\"references_observed\\\":0,\\\"source_only\\\":35,\\\"tests_observed\\\":0},\\\"unknown\\\":0}}\"}",
+          "corpus_checksum": "3e11b062571108db1b07134a2dbe6bea763a598a08b2c2fd4b3665908be531dd",
+          "document_count": 6430,
+          "id": "snapshot:635ab7352c2850f2799011b9af00283071581a772d362896d774f1b844f3d8df",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "record_kind": "snapshot",
+          "repository": "oalangomes/fetchcore",
+          "snapshot_indexed_at": "2026-12-11T12:14:32.690482+00:00",
+          "snapshot_revision": "26d6d83e9170ec5fe5ebc149f46ae8cba0bce3f8",
+          "snapshot_status": "ready"
+        },
+        "stage_timings_ms": {
+          "canonical_delta_index_ms": 1939,
+          "persistence_call_ms": 8603,
+          "previous_documents_load_ms": 3989,
+          "snapshot_load_ms": 2
+        },
+        "telemetry": {
+          "backend_deletes": 0,
+          "backend_writes": 4,
+          "duration_ms": 8603,
+          "embedding_cache_capacity_entries": 0,
+          "embedding_cache_corrupt_entries": 0,
+          "embedding_cache_evictions": 0,
+          "embedding_cache_hits": 0,
+          "embedding_cache_incompatible_entries": 0,
+          "embedding_cache_invalid_entries": 0,
+          "embedding_cache_lookup_ms": 0,
+          "embedding_cache_lookups_over_capacity": 0,
+          "embedding_cache_misses": 0,
+          "embedding_cache_unavailable": 0,
+          "embedding_cache_write_ms": 0,
+          "embedding_duration_ms": 0,
+          "embedding_inputs": 0,
+          "embedding_inputs_deduplicated": 0,
+          "embedding_requests": 0,
+          "embedding_throughput_vectors_per_second": null,
+          "embedding_vectors": 0,
+          "embedding_vectors_generated": 0,
+          "embedding_vectors_reused": 0,
+          "embedding_vectors_reused_from_projection": 0
+        },
+        "unchanged": 6426,
+        "updated": 3
+      },
+      "snapshot": {
+        "branch": null,
+        "corpus_checksum": "3e11b062571108db1b07134a2dbe6bea763a598a08b2c2fd4b3665908be531dd",
+        "document_count": 6430,
+        "embedding_deployment": null,
+        "embedding_model": null,
+        "embedding_provider": null,
+        "embedding_serializer_fingerprint": null,
+        "embedding_serializer_mode": null,
+        "embedding_serializer_version": null,
+        "indexed_at": "2026-12-11T12:14:32.690482+00:00",
+        "indexing_fingerprint": "sha256:23d9f02cabf615d846c16af02e19013cae3c71fb8d5883dd81d0862d03827697",
+        "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+        "projection_version": "3",
+        "repository": "oalangomes/fetchcore",
+        "revision": "26d6d83e9170ec5fe5ebc149f46ae8cba0bce3f8",
+        "semantic_corpus_digest": "v1:sha256:688a3d6c96a92f9340eb4f28f4a5583d2bfb8daf083845e6d1ea5a9f59a1bff3",
+        "status": "ready",
+        "structural_coverage": "{\"\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":8,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":8,\"tests_observed\":0},\"unknown\":0},\"*\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":null,\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"dockerfile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"go\",\"producer\":\"fetchcore.repository.extractors.languages.go.GoStructuralExtractor\",\"version\":\"2\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"html\",\"producer\":\"fetchcore.repository.html.HtmlStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"javascript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"json\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"makefile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"python\",\"producer\":\"fetchcore.repository.structure.PythonStructuralExtractor\",\"version\":\"3\"},{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"shell\",\"producer\":\"fetchcore.repository.shell.ShellStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"toml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"typescript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"xml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"},{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":705,\"supported\":{\"calls_observed\":414,\"cross_file_resolution\":414,\"declarations\":419,\"imports\":419,\"inheritance\":0,\"references_observed\":414,\"source_only\":286,\"tests_observed\":414},\"unknown\":0},\"dockerfile\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"dockerfile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":2,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":2,\"tests_observed\":0},\"unknown\":0},\"go\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"go\",\"producer\":\"fetchcore.repository.extractors.languages.go.GoStructuralExtractor\",\"version\":\"2\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":1,\"imports\":1,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"html\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"html\",\"producer\":\"fetchcore.repository.html.HtmlStructuralExtractor\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":1,\"imports\":1,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"javascript\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"javascript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":3,\"cross_file_resolution\":3,\"declarations\":3,\"imports\":3,\"inheritance\":0,\"references_observed\":3,\"source_only\":0,\"tests_observed\":3},\"unknown\":0},\"json\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"json\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":72,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":72,\"tests_observed\":0},\"unknown\":0},\"makefile\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"makefile\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"markdown\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"markdown\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":161,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":161,\"tests_observed\":0},\"unknown\":0},\"python\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"python\",\"producer\":\"fetchcore.repository.structure.PythonStructuralExtractor\",\"version\":\"3\"}],\"sources\":382,\"supported\":{\"calls_observed\":382,\"cross_file_resolution\":382,\"declarations\":382,\"imports\":382,\"inheritance\":0,\"references_observed\":382,\"source_only\":0,\"tests_observed\":382},\"unknown\":0},\"shell\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\"],\"language\":\"shell\",\"producer\":\"fetchcore.repository.shell.ShellStructuralExtractor\",\"version\":\"1\"}],\"sources\":3,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":3,\"imports\":3,\"inheritance\":0,\"references_observed\":0,\"source_only\":0,\"tests_observed\":0},\"unknown\":0},\"toml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"toml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":1,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":1,\"tests_observed\":0},\"unknown\":0},\"typescript\":{\"producers\":[{\"capabilities\":[\"declarations\",\"imports\",\"calls_observed\",\"references_observed\",\"tests_observed\",\"cross_file_resolution\"],\"language\":\"typescript\",\"producer\":\"fetchcore.repository.structure.JavaScriptTypeScriptStructuralExtractor\",\"version\":\"1\"}],\"sources\":29,\"supported\":{\"calls_observed\":29,\"cross_file_resolution\":29,\"declarations\":29,\"imports\":29,\"inheritance\":0,\"references_observed\":29,\"source_only\":0,\"tests_observed\":29},\"unknown\":0},\"xml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"xml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":6,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":6,\"tests_observed\":0},\"unknown\":0},\"yaml\":{\"producers\":[{\"capabilities\":[\"source_only\"],\"language\":\"yaml\",\"producer\":\"fetchcore.source\",\"version\":\"1\"}],\"sources\":35,\"supported\":{\"calls_observed\":0,\"cross_file_resolution\":0,\"declarations\":0,\"imports\":0,\"inheritance\":0,\"references_observed\":0,\"source_only\":35,\"tests_observed\":0},\"unknown\":0}}",
+        "vector_dimensions": null
+      },
+      "sync_ms": 14638.551
+    },
+    "sqlite": {
+      "noop_ms": 6679.398,
+      "result": {
+        "discovery": {
+          "base_revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "changed_paths": 1,
+          "current_revision": "26d6d83e9170ec5fe5ebc149f46ae8cba0bce3f8",
+          "discovery_duration_ms": 29,
+          "git_diff_duration_ms": 10,
+          "mode": "git-delta",
+          "reason": "safe_git_delta",
+          "removed_paths": 0,
+          "targeted_paths": 1
+        },
+        "execution": {
+          "added": 1,
+          "deleted": 0,
+          "document_count": 6430,
+          "noop": false,
+          "snapshot": {
+            "branch": null,
+            "corpus_checksum": "3e11b062571108db1b07134a2dbe6bea763a598a08b2c2fd4b3665908be531dd",
+            "document_count": 6430,
+            "indexed_at": "2026-12-11T12:14:13.021443+00:00",
+            "indexing_fingerprint": "sha256:23d9f02cabf615d846c16af02e19013cae3c71fb8d5883dd81d0862d03827697",
+            "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+            "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+            "projection_version": "3",
+            "repository": "oalangomes/fetchcore",
+            "revision": "26d6d83e9170ec5fe5ebc149f46ae8cba0bce3f8",
+            "semantic_corpus_digest": "v1:sha256:688a3d6c96a92f9340eb4f28f4a5583d2bfb8daf083845e6d1ea5a9f59a1bff3",
+            "status": "ready"
+          },
+          "stage_timings_ms": {
+            "canonical_delta_index_ms": 2391,
+            "persistence_call_ms": 1244,
+            "snapshot_load_ms": 4577
+          },
+          "updated": 3
+        },
+        "incremental_possible": true,
+        "indexing_fingerprint": "sha256:23d9f02cabf615d846c16af02e19013cae3c71fb8d5883dd81d0862d03827697",
+        "mode": "incremental",
+        "previous_currentness": "stale",
+        "previous_indexed_revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+        "projection_compatible": true,
+        "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+        "reason": "canonical_changes",
+        "schema_compatible": true,
+        "snapshot": {
+          "branch": null,
+          "corpus_checksum": "8620a9dfedcf42152a67e0daf127d81e7318355efdbb7774d05df2963299922d",
+          "document_count": 6429,
+          "indexed_at": "2026-12-11T12:13:26.682099+00:00",
+          "indexing_fingerprint": "sha256:23d9f02cabf615d846c16af02e19013cae3c71fb8d5883dd81d0862d03827697",
+          "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+          "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+          "projection_version": "3",
+          "repository": "oalangomes/fetchcore",
+          "revision": "3bad35ece268c0e8c74bef799f5640ca04dc2fbe",
+          "semantic_corpus_digest": "v1:sha256:9a9795b011c742b2a22b15448c5e4cdf0860ab9067844899eec6b3023b603184",
+          "status": "ready"
+        },
+        "snapshot_indexing_fingerprint": "sha256:23d9f02cabf615d846c16af02e19013cae3c71fb8d5883dd81d0862d03827697",
+        "snapshot_projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+        "stage_timings_ms": {
+          "canonical_delta_index_ms": 2391,
+          "persistence_call_ms": 1244,
+          "snapshot_load_ms": 4577
+        }
+      },
+      "snapshot": {
+        "branch": null,
+        "corpus_checksum": "3e11b062571108db1b07134a2dbe6bea763a598a08b2c2fd4b3665908be531dd",
+        "document_count": 6430,
+        "indexed_at": "2026-12-11T12:14:13.021443+00:00",
+        "indexing_fingerprint": "sha256:23d9f02cabf615d846c16af02e19013cae3c71fb8d5883dd81d0862d03827697",
+        "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+        "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+        "projection_version": "3",
+        "repository": "oalangomes/fetchcore",
+        "revision": "26d6d83e9170ec5fe5ebc149f46ae8cba0bce3f8",
+        "semantic_corpus_digest": "v1:sha256:688a3d6c96a92f9340eb4f28f4a5583d2bfb8daf083845e6d1ea5a9f59a1bff3",
+        "status": "ready"
+      },
+      "sync_ms": 8285.373
+    }
+  }
+}
