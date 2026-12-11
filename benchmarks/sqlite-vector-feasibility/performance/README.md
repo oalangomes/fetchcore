@@ -11,3 +11,7 @@ Baseline congelada na [PR #292](https://github.com/oalangomes/fetchcore/pull/292
 5. Demonstrar integridade da geração, filtros restritivos, reabertura, publicação atômica, delta/rebuild, rollback, rejeição de fingerprint e instalação fixada. Medir o espaço adicional do candidato sem manter uma projeção escalar duplicada e o RSS incremental em processo novo.
 
 A primeira alternativa que cumprir todos os gates encerra a investigação. Aquisição p95 até 80 ms, híbrido p95 até 150 ms e p99 até 250 ms, recall médio de pelo menos 0,99 em K=20 e K=80, gates de qualidade e integridade de #291, espaço até duas vezes os vetores brutos, até 256 MiB de RSS adicional e um wheel fixado sem etapa de compilação. Se a primeira alternativa falhar, avaliar o caminho exato SIMD antes de considerar Vec1/ANN. PROMOTE qualifica somente a configuração medida. DEFER cabe quando integridade, evidência ou custo operacional impedem a qualificação. REJECT cabe quando o benefício de recuperação desaparece.
+
+## Variação do tamanho dos blocos
+
+A primeira execução com o padrão de 1.024 posições por bloco atendeu latência e qualidade, mas excedeu o teto de escala do armazenamento no RetrievalGate. A próxima medição altera apenas `chunk_size` para 64 posições, em todos os corpora. A escolha limita a alocação ociosa na projeção de 155 vetores. Os limites originais e o perfil escalar congelado continuam valendo.
