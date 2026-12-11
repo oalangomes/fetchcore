@@ -61,7 +61,7 @@ def test_worked_calls_use_real_tools_and_arguments(tmp_path: Path) -> None:
 
 def test_policy_version_fingerprint_and_single_source() -> None:
     skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-    assert "Policy version: **1.2.0**" in skill
+    assert "Policy version: **1.3.0**" in skill
     manifest = (SKILL / "POLICY.sha256").read_bytes()
     lines = manifest.decode("utf-8").splitlines()
     assert len(lines) == len(CANONICAL_FILES)
@@ -70,7 +70,7 @@ def test_policy_version_fingerprint_and_single_source() -> None:
         assert recorded_path == relative
         assert digest == hashlib.sha256((SKILL / relative).read_bytes()).hexdigest()
     assert hashlib.sha256(manifest).hexdigest() == (
-        "8c274460147235ba7e46ce216e813cce2fd4462051eeb43be2433eab90c60f3c"
+        "3fb1771185bcf23da8c09dc2cda27345ca0b17b4420ffe76bec4c9ccf5671512"
     )
     for root in (".agents/skills", ".github/skills"):
         installed = ROOT / root / "fetchcore-retrieval"

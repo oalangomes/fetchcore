@@ -32,7 +32,7 @@ test -L "$skill" && readlink -f "$skill"
 )
 ```
 
-Expect version **1.2.0** in `SKILL.md` and manifest digest `sha256:8c274460147235ba7e46ce216e813cce2fd4462051eeb43be2433eab90c60f3c`. For the Windows desktop with a WSL executable, open the project using Remote WSL and resolve both the link and the executable in WSL. A Windows checkout that represents Git symlinks as plain text cannot discover the directory through that file. Use a WSL checkout with real symlinks for the validated route.
+Expect version **1.3.0** in `SKILL.md` and manifest digest `sha256:3fb1771185bcf23da8c09dc2cda27345ca0b17b4420ffe76bec4c9ccf5671512`. For the Windows desktop with a WSL executable, open the project using Remote WSL and resolve both the link and the executable in WSL. A Windows checkout that represents Git symlinks as plain text cannot discover the directory through that file. Use a WSL checkout with real symlinks for the validated route.
 
 ## Configure an existing stdio runtime
 

@@ -46,6 +46,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Explore benchmarks, acquisition tests and studies | [Experiment convention](benchmarks/protocol.md), [baseline v1 protocol](benchmarks/baseline-v1.md), [Markdown acceptance test](../tests/acceptance/acquisition/markdown/README.md), [Local-relations acceptance test](../tests/acceptance/acquisition/local-relations/README.md), [SearchIntent v2 experiment](benchmarks/search-intent-v2.md), and [repository-learning consumer study](../studies/repository-learning/STUDY.md) |
 | Review bounded structural lookup cost | [Structural lookup acquisition check](benchmarks/structural-lookup-2026-11-07.md) |
 | Reproduce automatic route and persistence maps | [Automatic Knowledge Mapping benchmark](benchmarks/automatic-knowledge-mapping.md) |
+| Review structural coverage and bounded impact cost | [Bounded Impact Analysis qualification](benchmarks/bounded-impact-analysis.md) |
 | Review embedded SQLite qualification | [SQLite v1 evaluation](benchmarks/results/embedded-sqlite-v1.md) and [frozen SQLite Vector v2 baseline](../benchmarks/sqlite-vector-feasibility/product-baseline.md) |
 | Inspect evidence recall, line yield and acquisition cost | [SolrCloud evidence-efficiency baseline](benchmarks/results/evidence-context-yield.md) |
 | Compare payload volume and retained evidence on fixed candidates | [Evidence payload efficiency](benchmarks/results/evidence-payload-efficiency.md) |
