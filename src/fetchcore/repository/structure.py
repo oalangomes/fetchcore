@@ -14,7 +14,9 @@ from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
 from typing import Protocol
 
+from fetchcore.repository.calls import CallEvidence
 from fetchcore.repository.indexing import SymbolExtractor, SymbolSpan
+from fetchcore.repository.python_local_calls import extract_python_local_calls
 from fetchcore.repository.lexical import (
     analyze_lexical_source,
     mask_c_like_non_code,
@@ -69,6 +71,7 @@ class SourceStructure:
     exports: tuple[str, ...] = ()
     symbols: tuple[StructuralSymbolSpan, ...] = ()
     chunk_symbols: tuple[StructuralSymbolSpan, ...] = ()
+    python_local_calls: tuple[CallEvidence, ...] = ()
 
     def to_mapping(self) -> dict[str, object]:
         """Serialize this source-level structural observation."""
@@ -102,7 +105,7 @@ class StructuralExtractor(SymbolExtractor, Protocol):
 class PythonStructuralExtractor:
     """Extract Python declarations with the standard-library AST."""
 
-    indexing_contract_version = "3"
+    indexing_contract_version = "4"
     structural_capabilities = (
         "declarations", "imports", "calls_observed", "references_observed", "tests_observed",
     )
@@ -170,6 +173,7 @@ class PythonStructuralExtractor:
             exports=tuple(sorted(exports)),
             symbols=_ordered_symbols(symbols),
             chunk_symbols=_ordered_symbols(chunks),
+            python_local_calls=extract_python_local_calls(tree, content, module),
         )
 
 

@@ -27,13 +27,15 @@ RELATION_CAPABILITIES: dict[str, StructuralCapability] = {
 
 @dataclass(frozen=True)
 class FindSymbolRequest:
-    name: str
+    name: str | None
     repository: str | None = None
     revision: str | None = None
     language: str | None = None
     kind: str | None = None
     path: str | None = None
     limit: int = 20
+    line_start: int | None = None
+    line_end: int | None = None
 
 
 @dataclass(frozen=True)
@@ -72,13 +74,23 @@ class NavigationResult:
 
 def validate_navigation_request(request: FindSymbolRequest | GetRelatedRequest) -> None:
     value = request.name if isinstance(request, FindSymbolRequest) else request.source
-    if not value.strip():
-        raise StructuralNavigationError("navigation identifier must not be empty",
+    if (value is not None and not value.strip()) or (
+        isinstance(request, FindSymbolRequest) and value is None and not request.path
+    ):
+        raise StructuralNavigationError("navigation requires an identifier or an exact path",
                                         category="schema_mismatch")
     if type(request.limit) is not int or not 1 <= request.limit <= 100:
         raise StructuralNavigationError("navigation limit must be between 1 and 100",
                                         category="schema_mismatch")
-    if isinstance(request, GetRelatedRequest):
+    if isinstance(request, FindSymbolRequest):
+        first, last = request.line_start, request.line_end
+        if (first is not None or last is not None) and (
+            not request.path or type(first) is not int or type(last) is not int
+            or not 1 <= first <= last
+        ):
+            raise StructuralNavigationError("navigation span requires a path and valid line bounds",
+                                            category="schema_mismatch")
+    else:
         if request.direction not in {"outgoing", "incoming"} or type(request.depth) is not int or request.depth != 1:
             raise StructuralNavigationError("only depth-one outgoing or incoming navigation is supported",
                                             category="unsupported_capability")
@@ -128,12 +140,14 @@ class RepositoryKnowledgeNavigationService:
 
     def find_symbol(
         self,
-        name: str,
+        name: str | None,
         *,
         language: str | None = None,
         kind: str | None = None,
         path: str | None = None,
         limit: int = 20,
+        line_start: int | None = None,
+        line_end: int | None = None,
     ) -> tuple[SymbolDefinition, ...]:
         """Return exact symbol observations without choosing among homonyms."""
 
@@ -144,6 +158,8 @@ class RepositoryKnowledgeNavigationService:
             kind=kind,
             path=path,
             limit=limit,
+            line_start=line_start,
+            line_end=line_end,
         )
 
     def capabilities(

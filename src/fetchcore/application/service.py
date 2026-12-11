@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from contextlib import AbstractContextManager, ExitStack, nullcontext
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
 import hashlib
 import time
 from dataclasses import dataclass, field, replace
@@ -16,6 +16,7 @@ from fetchcore.retrieval.source_ref import (
 )
 from fetchcore.repository.api_artifact_policy import blocked_api_artifact_kind
 from .targeted import search_with_targeted
+from .impact import AnalyzeImpactRequest, ChangedPath, ImpactAnalysisResult, ImpactSnapshot, collect_impact
 from .navigation import (
     FindSymbolRequest, GetRelatedRequest, NavigationResult,
     RELATION_CAPABILITIES, RepositoryKnowledgeNavigationService,
@@ -27,12 +28,13 @@ from .graph_navigation import (
 )
 from fetchcore.repository.navigation import NavigationDirection, RelatedEvidence, StructuralNavigationError, SymbolDefinition
 from fetchcore.repository.indexing import KnowledgeDocument
+from fetchcore.repository.incremental import committed_repository_paths
 from fetchcore.repository.route_entities import RouteRegistration, registered_routes, route_proofs_match
 from fetchcore.repository.table_entities import mapped_storage
 from fetchcore.knowledge.graph_projection import ROUTE_GRAPH_PROJECTION_VERSION
 from fetchcore.repository.structure_lookup import structural_coverage_from_summary
 from fetchcore.knowledge.structure import StructuralCapability, StructuralCoverage
-from fetchcore.application.index_store import OperationalIndexStore
+from fetchcore.application.index_store import IndexSnapshot, OperationalIndexStore
 from fetchcore.application.index_store import StructuralSelector
 from fetchcore.repository.sources import LocalWorkspaceSourceProvider, RepositorySourceRequest
 from fetchcore.retrieval.contracts import (
@@ -101,6 +103,19 @@ class RepositoryBinding:
             raise ValueError("repository binding requires repository")
         if not self.backend.strip():
             raise ValueError("repository binding requires backend")
+
+
+@dataclass(frozen=True)
+class _NavigationView:
+    store: OperationalIndexStore
+    snapshot: IndexSnapshot
+    indexing_fingerprint: str
+
+
+def _same_snapshot(left: IndexSnapshot, right: IndexSnapshot) -> bool:
+    fields = ("repository", "branch", "revision", "corpus_checksum", "semantic_corpus_digest",
+              "projection_fingerprint", "indexing_fingerprint")
+    return all(getattr(left, field, None) == getattr(right, field, None) for field in fields)
 
 
 @dataclass(frozen=True)
@@ -242,6 +257,97 @@ class RetrievalApplicationService:
     def get_related(self, request: GetRelatedRequest) -> NavigationResult:
         """Read bounded directed observations by logical identity or source_ref."""
         return self._navigate(request)
+
+    def analyze_impact(
+        self, request: AnalyzeImpactRequest, *,
+        base_service: RetrievalApplicationService | None = None,
+    ) -> ImpactAnalysisResult:
+        """Return bounded potential impacts from the selected canonical snapshots."""
+        try:
+            request.validate()
+            binding = self._binding(request.repository)
+            changes = request.changes
+            if not changes:
+                assert request.base_revision is not None and request.target_revision is not None
+                paths = committed_repository_paths(
+                    binding.workspace, request.base_revision, request.target_revision,
+                )
+                if paths is None:
+                    raise KnowledgeSearchError("Git comparison is unavailable", category="diff_unavailable")
+                changed, before = paths
+                changes = (
+                    *(ChangedPath(path) for path in changed if _path_allowed(
+                        path, binding.repository, binding.repository_paths,
+                    )),
+                    *(ChangedPath(path, side="before") for path in before
+                      if _path_allowed(path, binding.repository, binding.repository_paths)),
+                )
+            elif any(not _path_allowed(change.path, binding.repository, binding.repository_paths)
+                     for change in changes):
+                raise KnowledgeSearchError("changed path is outside the authorized scope",
+                                           category="unauthorized_source")
+
+            with ExitStack() as stack:
+                view = stack.enter_context(self._impact_view(binding))
+                target = self._impact_snapshot(binding, view, request.target_revision)
+                prior_view = None
+                prior = None
+                if request.base_revision == target.revision:
+                    base_service, prior_view, prior = self, view, target
+                elif base_service is not None and request.base_revision is not None:
+                    base_binding = base_service._binding(binding.repository)
+                    if (base_binding.repository_paths != binding.repository_paths
+                            or base_binding.knowledge_types != binding.knowledge_types):
+                        raise KnowledgeSearchError("base scope does not match target scope",
+                                                   category="unauthorized_source")
+                    prior_view = stack.enter_context(base_service._impact_view(base_binding))
+                    prior = self._impact_snapshot(base_binding, prior_view, request.base_revision)
+
+                def target_lookup(item: FindSymbolRequest | GetRelatedRequest) -> NavigationResult:
+                    return self._navigate(item, view=view)
+
+                def base_lookup(item: FindSymbolRequest | GetRelatedRequest) -> NavigationResult:
+                    assert base_service is not None and prior_view is not None
+                    return base_service._navigate(item, view=prior_view)
+
+                result = collect_impact(
+                    request, changes, target, target_lookup, base=prior,
+                    base_lookup=base_lookup if prior_view is not None else None,
+                )
+            return result
+        except KnowledgeSearchError:
+            raise
+        except (StructuralNavigationError, ValueError) as exc:
+            raise KnowledgeSearchError(str(exc), category=getattr(exc, "category", "schema_mismatch")) from exc
+
+    @contextmanager
+    def _impact_view(self, binding: RepositoryBinding) -> Iterator[_NavigationView]:
+        from .index_operations import prepare_repository_index_runtime
+
+        runtime = prepare_repository_index_runtime(
+            binding.workspace, repository=binding.repository, branch=None, revision=None,
+        )
+        with self._structural_read(binding) as store:
+            snapshot = store.load_snapshot(binding.repository)
+            view = _NavigationView(store, snapshot, runtime.fingerprint)
+            yield view
+            if not _same_snapshot(snapshot, store.load_snapshot(binding.repository)):
+                raise KnowledgeSearchError("impact snapshot changed during analysis",
+                                           category="snapshot_revision_mismatch")
+
+    @staticmethod
+    def _impact_snapshot(
+        binding: RepositoryBinding, view: _NavigationView, revision: str | None,
+    ) -> ImpactSnapshot:
+        snapshot = view.snapshot
+        require_snapshot_branch(binding.branch, snapshot.branch)
+        if snapshot.repository != binding.repository or getattr(snapshot, "indexing_fingerprint", None) != view.indexing_fingerprint:
+            raise KnowledgeSearchError("impact snapshot indexing contract is incompatible",
+                                       category="schema_mismatch")
+        if any(pin is not None and pin != snapshot.revision for pin in (binding.revision, revision)):
+            raise KnowledgeSearchError("impact revision does not match the authorized snapshot",
+                                       category="source_revision_mismatch")
+        return ImpactSnapshot(snapshot.revision, snapshot.corpus_checksum, snapshot.semantic_corpus_digest)
 
     def navigate_graph(self, request: NavigateGraphRequest) -> GraphNavigationResult:
         """Compose a bounded knowledge map from one exact canonical seed."""
@@ -497,7 +603,9 @@ class RetrievalApplicationService:
                     configset="fetchcore-graph-v1"),
         )
 
-    def _navigate(self, request: FindSymbolRequest | GetRelatedRequest) -> NavigationResult:
+    def _navigate(
+        self, request: FindSymbolRequest | GetRelatedRequest, *, view: _NavigationView | None = None,
+    ) -> NavigationResult:
         from .index_operations import prepare_repository_index_runtime
 
         stack = ExitStack()
@@ -511,14 +619,18 @@ class RetrievalApplicationService:
             if path is not None:
                 path = (parse_source_ref(path, (binding.repository,)).path if is_repository_source_ref(path)
                         else validate_repository_path(path, canonical=False))
-            runtime = prepare_repository_index_runtime(
-                binding.workspace, repository=binding.repository, branch=None, revision=None,
-            )
-            store = stack.enter_context(self._structural_read(binding))
-            snapshot = store.load_snapshot(binding.repository)
+            if view is None:
+                runtime = prepare_repository_index_runtime(
+                    binding.workspace, repository=binding.repository, branch=None, revision=None,
+                )
+                store = stack.enter_context(self._structural_read(binding))
+                snapshot = store.load_snapshot(binding.repository)
+                fingerprint = runtime.fingerprint
+            else:
+                store, snapshot, fingerprint = view.store, view.snapshot, view.indexing_fingerprint
             require_snapshot_branch(binding.branch, getattr(snapshot, "branch", None))
             observed_fingerprint = getattr(snapshot, "indexing_fingerprint", None)
-            if observed_fingerprint != runtime.fingerprint:
+            if observed_fingerprint != fingerprint:
                 raise KnowledgeSearchError(
                     "navigation snapshot indexing contract is incompatible",
                     category="schema_mismatch",
@@ -540,9 +652,10 @@ class RetrievalApplicationService:
             if isinstance(request, FindSymbolRequest):
                 if path is not None:
                     selectors = (("source_ref", format_source_ref(binding.repository, path)),)
-                elif request.name.startswith("symbol:v1:sha256:"):
+                elif request.name is not None and request.name.startswith("symbol:v1:sha256:"):
                     selectors = (("identity", request.name),)
                 else:
+                    assert request.name is not None
                     selectors = (("name", request.name), ("qualified_name", request.name))
             else:
                 assert source is not None
@@ -551,9 +664,10 @@ class RetrievalApplicationService:
                         "incoming navigation requires a symbol identity",
                         category="unsupported_capability",
                     )
-                selectors = (("identity", source),) if source.startswith(
+                selector: StructuralSelector = "identity" if source.startswith(
                     "symbol:v1:sha256:"
-                ) else (("source_ref", source),)
+                ) else "source_ref"
+                selectors = ((selector, source),)
             budget = max(128, request.limit * 4)
             pages = tuple(store.lookup_structural_documents(
                 binding.repository, snapshot.revision,
@@ -591,6 +705,7 @@ class RetrievalApplicationService:
                     results = navigation.find_symbol(
                         request.name, language=request.language, kind=request.kind,
                         path=path, limit=request.limit,
+                        line_start=request.line_start, line_end=request.line_end,
                     )
                 except StructuralNavigationError as exc:
                     if exc.category != "unsupported_capability":
@@ -695,13 +810,7 @@ class RetrievalApplicationService:
                 except StructuralNavigationError as exc:
                     if exc.category != "unsupported_capability":
                         raise
-            current = store.load_snapshot(binding.repository)
-            if (current.revision != snapshot.revision
-                    or current.corpus_checksum != snapshot.corpus_checksum
-                    or getattr(current, "semantic_corpus_digest", None)
-                    != getattr(snapshot, "semantic_corpus_digest", None)
-                    or getattr(current, "projection_fingerprint", None)
-                    != getattr(snapshot, "projection_fingerprint", None)):
+            if view is None and not _same_snapshot(snapshot, store.load_snapshot(binding.repository)):
                 raise KnowledgeSearchError(
                     "navigation snapshot changed during structural lookup",
                     category="snapshot_revision_mismatch",

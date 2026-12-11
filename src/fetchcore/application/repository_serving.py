@@ -19,6 +19,7 @@ from fetchcore.retrieval.source_ref import is_repository_source_ref, resolve_sou
 from .composition import BackendRegistry, EmbeddingProviderRegistry
 from .repositories import RepositoryApplicationService
 from .navigation import FindSymbolRequest, GetRelatedRequest, NavigationResult
+from .impact import AnalyzeImpactRequest, ImpactAnalysisResult
 from .graph_navigation import NavigateGraphRequest, GraphNavigationResult
 from .runtime_config import (
     FetchCoreRuntimeConfig,
@@ -116,6 +117,18 @@ class RepositoryRetrievalApplicationService:
             registered, materialize=True, expected_revision=request.revision,
         ) as service:
             return service.get_related(replace(request, repository=registered.repository))
+
+    def analyze_impact(
+        self, request: AnalyzeImpactRequest, *,
+        base_service: RetrievalApplicationService | None = None,
+    ) -> ImpactAnalysisResult:
+        registered = self._require_repository(request.repository)
+        with self._retrieval_service(
+            registered, materialize=True, expected_revision=request.target_revision,
+        ) as service:
+            return service.analyze_impact(
+                replace(request, repository=registered.repository), base_service=base_service,
+            )
 
     def navigate_graph(self, request: NavigateGraphRequest) -> GraphNavigationResult:
         registered = self._require_repository(request.repository)

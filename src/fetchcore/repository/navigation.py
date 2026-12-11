@@ -159,7 +159,7 @@ class RelatedEvidence:
 
 def find_symbol(
     documents: tuple[KnowledgeDocument, ...],
-    name: str,
+    name: str | None,
     *,
     repository: str | None = None,
     revision: str | None = None,
@@ -167,11 +167,13 @@ def find_symbol(
     kind: str | None = None,
     path: str | None = None,
     limit: int = 20,
+    line_start: int | None = None,
+    line_end: int | None = None,
 ) -> tuple[SymbolDefinition, ...]:
     """Return exact homonyms, never resolve ambiguity by choosing a candidate."""
 
-    if not name.strip():
-        raise ValueError("symbol name must not be empty")
+    if (name is None and path is None) or (name is not None and not name.strip()):
+        raise ValueError("symbol lookup requires an exact name or path")
     _validate_limit(limit)
     scoped = tuple(
         document for document in documents
@@ -183,12 +185,15 @@ def find_symbol(
     definitions: dict[tuple[str, str], SymbolDefinition] = {}
     for document in sorted(scoped, key=lambda item: (item.line_start, item.line_end, item.id)):
         for observed in _document_symbols(document):
-            if name.strip() not in {
+            if name is not None and name.strip() not in {
                 observed.name, observed.qualified_name or observed.name,
                 observed.identity.key if observed.identity else "",
             }:
                 continue
             if kind is not None and observed.kind != kind:
+                continue
+            if ((line_start is not None and observed.line_end < line_start)
+                    or (line_end is not None and observed.line_start > line_end)):
                 continue
             if observed.identity is None:
                 raise StructuralNavigationError(
@@ -517,7 +522,7 @@ def _resolution_status(value: str) -> ResolutionStatus:
     if value == "unsupported":
         return "unsupported"
     if value in {"syntax", "unresolved", "unknown", "legacy", "import_binding",
-                 "dynamic_import_binding"}:
+                 "dynamic_import_binding", "local_binding"}:
         return "unresolved"
     return "observed"
 
