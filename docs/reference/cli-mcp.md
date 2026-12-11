@@ -448,3 +448,36 @@ duplication diagnostics; it can cost substantially more than a scan and cannot
 be combined with `--path` or `--proposal`. None of these modes registers a
 repository, writes an index, embeds, or contacts a backend. A safe scan's
 eligible/read counts do not prove document extraction or retrieval quality.
+
+## Developer Local federation pilot
+
+The pilot uses registered local SQLite workspaces and their existing runtime profiles. Provide the eligible profiles as operator inputs. Select canonical IDs per request. The caller may use a subset of the eligible IDs.
+
+```bash
+fetchcore search-federated "capacity snapshot" --json \
+  --cache-root ./registry-cache --allowed-root ./workspaces \
+  --profile owner/app ./app-hybrid.yml --profile owner/platform ./platform-lexical.yml \
+  --repo owner/app --repo owner/platform
+```
+
+Start a separate MCP stdio endpoint for the same pilot with `fetchcore-mcp`, repeated `--federated-profile ID PATH`, and the same `--cache-root` and `--allowed-root` options. The endpoint exposes `search_federated` and `get_source`. Pass `repositories` and `query` to search. The optional `intent` accepts a SearchIntent v2 mapping and takes the place of `query`. The CLI equivalent is `--intent` with the JSON mapping.
+
+The SDK offers `federation_from_profiles(profiles, cache_root=..., allowed_roots=...)`,
+`FederatedSearchRequest(repositories, search=SearchRequest(...), budget=FederationBudget(...))`,
+and `FederatedRetrievalService.get_source(SourceReadRequest(...))`.
+
+| Budget | Default | Supported |
+| --- | ---: | --- |
+| Explicit repository selection | Required | 2–4 distinct canonical IDs |
+| Candidates per repository | 6 | 1–8 |
+| Fusion window | 24 | 1–24, must cover the sum of planned local budgets |
+| Returned hits | 10 | 1–12, bounded by the actual window |
+| Concurrent repository searches per request | 2 | At most two |
+
+Set the three candidate/result limits through CLI `--local-candidates`, `--fusion-window`, and `--limit`. In MCP they are `local_candidates`, `fusion_window` and `limit`. Each configured profile keeps its own retrieval mode. Internal lexical and dense work is subject to the backend's budgets. Backend candidate counts are reported when available.
+
+The new response schema is version 1. Each hit has identity `[repository, local_candidate_id]`, local rank, global rank, reciprocal rank and a nested SearchResult. Fusion orders by `1 / (60 + local_rank)` descending and breaks ties by canonical repository ID, then candidate ID. Each isolated rank list contributes independent candidates. Duplicate local IDs with matching source identity use the earliest rank and combine observations and query-match evidence. Conflicting identities fail that acquisition. The reciprocal rank is an ordering signal. Local scores retain their original meaning.
+
+Repository diagnostics include `ignored`, `searched`, `empty` or `failed`, observed truncation, candidate counts, snapshot metadata and query-translation observations. A healthy plan with no candidates returns `empty`. A plan with both completed and failed searches returns `partial` with any available hits, including when the completed searches are empty. If all planned searches fail, the SDK raises `KnowledgeSearchError` with category `federation_all_failed` and per-binding diagnostics. CLI reports this as an error with exit code 1. MCP returns a structured tool error. Unauthorized selections fail before searching any repository. There is no federated retry or alternative retrieval mode after a failed binding.
+
+For source reads, pass the hit's repository, `source_ref`, revision, and desired span. Use the full-file checksum in `result.metadata.source_checksum` as the source-read checksum when available. The CLI can reopen the hit using `fetchcore source` and the hit's original repository profile. A reference to one repository cannot be opened through a different binding. [Pilot evidence and reproducibility](../benchmarks/federated-retrieval.md).

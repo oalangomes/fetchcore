@@ -20,6 +20,12 @@
       "purpose": "read-only SolrCloud acquisition costs and offline reviewed evidence yield"
     },
     {
+      "id": "federated-retrieval",
+      "classification": "controlled_experiment",
+      "protocol": "fetchcore.federated-retrieval-v1",
+      "purpose": "controlled global fusion over four pinned Developer Local SQLite repositories"
+    },
+    {
       "id": "historical-rebaseline",
       "classification": "controlled_experiment",
       "protocol": "fetchcore.historical-rebaseline-v1",

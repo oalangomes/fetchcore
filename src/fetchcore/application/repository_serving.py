@@ -44,7 +44,7 @@ class RepositoryRetrievalApplicationService:
         *,
         backends: BackendRegistry | None = None,
         providers: EmbeddingProviderRegistry | None = None,
-        bind_repository: str | None = None,
+        bind_repository: str | RegisteredRepository | None = None,
     ) -> None:
         self._repositories = repositories
         self._runtime = runtime
@@ -52,7 +52,8 @@ class RepositoryRetrievalApplicationService:
         self._providers = providers
         self._bound: RegisteredRepository | None = None
         if bind_repository is not None:
-            registered = self._resolve_repository(bind_repository)
+            registered = (self._resolve_repository(bind_repository) if isinstance(bind_repository, str)
+                          else bind_repository)
             if registered.provider != "local-workspace" or registered.sync_branch is not None:
                 raise KnowledgeSearchError(
                     "registered serving requires a local workspace without a branch binding",

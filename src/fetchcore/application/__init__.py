@@ -48,3 +48,12 @@ from .impact import (
     ChangedPath as ChangedPath,
     ImpactAnalysisResult as ImpactAnalysisResult,
 )
+from .federation import (
+    FederatedBinding as FederatedBinding,
+    FederatedHit as FederatedHit,
+    FederatedRetrievalService as FederatedRetrievalService,
+    FederatedSearchRequest as FederatedSearchRequest,
+    FederatedSearchResponse as FederatedSearchResponse,
+    FederationBudget as FederationBudget,
+)
+from .federated_profiles import federation_from_profiles as federation_from_profiles
