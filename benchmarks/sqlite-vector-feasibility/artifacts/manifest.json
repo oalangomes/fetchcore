@@ -1,0 +1,53 @@
+{
+  "baseline_manifest_sha256": "74d8fb6ab4c2c02004402e17e9d3407ba91896de8605c54ee2de2a6beb77dafa",
+  "baseline_publication": "9b05b5a2568a8c3a1bf0e82fee4f7b7c41d3c82a",
+  "decision": "DEFER",
+  "embedding": {
+    "dimensions": 768,
+    "document_serializer": "Projection v3",
+    "metric": "cosine",
+    "model": "embeddinggemma",
+    "model_digest": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1",
+    "normalization": "unit-float32",
+    "provider": "ollama"
+  },
+  "harness_commit": "73b953d04e7550794a8179c4fccae02f5e999006",
+  "harness_sha256": {
+    "lifecycle.py": "25c86d9c51579a514651861e8bafd9a158d6c83021a28023420bfa3b22494110",
+    "projection.py": "c617858121c29d9e5988a6f65a15a95256a88d511d53f3bab23f2c9a81836419",
+    "protocol.json": "90aace0a833081064e87c09b6e3de6b127ebb51f526464a5c9158e4a6eac26f6",
+    "requirements-linux-x86_64.txt": "b5337bfd654a13f4ca7d00deba5612ef300641eb2349404f166edc8d7a9f7e79",
+    "run.py": "4b9ce7cba66541de57d50c22fbfc6a5626d2bebf3305dc10f1376c7f45322fc2"
+  },
+  "holdout_publication": "737d962dd9b6931033b2a7987d0a586d40a19031",
+  "preregistration_commit": "9d1513d13c36566dd998c18429b58de47213e3c0",
+  "private_artifact_handling": "Per-query rankings, vectors, snapshots and holdout remain in authorized local storage.",
+  "producer_commit": "00031d2c65a45e2326d49c71df5fd09f2cd4228e",
+  "protocol": "fetchcore.sqlite-vector-feasibility-v1",
+  "published_aggregate_sha256": "6b7ba33814202c4059f5625235dcc148c13684f5521c947e8f82a99dc0725f69",
+  "run_date_local": "2026-12-11",
+  "runtime": {
+    "ollama": "0.40.8 Windows loopback",
+    "platform": "WSL x86-64",
+    "python": "3.15.3",
+    "solr": "9.10.1",
+    "sqlite": "3.55.0",
+    "sqlite_vec": "0.1.9"
+  },
+  "schema_version": 1,
+  "solr_archive_copy_checksums": {
+    "fetchcore": {
+      "matched": 23,
+      "total": 23
+    },
+    "neurotrack": {
+      "matched": 23,
+      "total": 23
+    },
+    "retrievalgate": {
+      "matched": 23,
+      "total": 23
+    }
+  },
+  "sqlite_vec_linux_wheel_sha256": "1515727990b49e79bcaf75fdee2ffc7d461f8b66905013231251f1c8938e7786"
+}
