@@ -13,6 +13,9 @@ import yaml
 
 from fetchcore.application import (
     EmbeddingProviderRegistry,
+    FederatedSearchRequest,
+    FederatedSearchResponse,
+    FederationBudget,
     RepositoryRetrievalApplicationService,
     SearchRequest,
     SourceReadRequest,
@@ -21,6 +24,7 @@ from fetchcore.application import (
     AnalyzeImpactRequest,
     ChangedPath,
     ImpactAnalysisResult,
+    federation_from_profiles,
     load_runtime_config,
 )
 from fetchcore.application.indexing import (
@@ -30,7 +34,7 @@ from fetchcore.application.indexing import (
 )
 from fetchcore.application.index_operations import inspect_local_corpus
 from fetchcore.application.index_artifacts import IndexFailureDiagnostics
-from fetchcore.retrieval.contracts import KnowledgeSearchError, KnowledgeSearchResponse, SearchResult
+from fetchcore.retrieval.contracts import KnowledgeSearchError, KnowledgeSearchResponse, SearchIntent, SearchResult
 from fetchcore.retrieval.source_ref import parse_source_ref
 from fetchcore.repository.index_policy import RepositoryIndexPolicyError
 from fetchcore.application.repositories import RepositoryApplicationService
@@ -233,6 +237,52 @@ def search(
             allowed_roots=allowed_root,
         ),
     )
+
+
+@main.command("search-federated")
+@click.argument("query", default="")
+@click.option("--repo", "repositories", multiple=True, required=True, help="Select a canonical repository ID.")
+@click.option("--profile", "profiles", type=(str, click.Path(path_type=Path, dir_okay=False)),
+              multiple=True, required=True, help="Authorize a canonical repository ID and runtime YAML path.")
+@click.option("--cache-root", type=click.Path(path_type=Path, file_okay=False))
+@click.option("--allowed-root", multiple=True, type=click.Path(path_type=Path, file_okay=False))
+@click.option("--knowledge-type", "knowledge_types", multiple=True)
+@click.option("--intent", "intent_json", help="Supply a v2 SearchIntent as JSON.")
+@click.option("--local-candidates", type=int, default=6, show_default=True)
+@click.option("--fusion-window", type=int, default=24, show_default=True)
+@click.option("--limit", type=int, default=10, show_default=True)
+@click.option("--json", "as_json", is_flag=True, help="Emit structured diagnostics and complete evidence.")
+def search_federated(
+    query: str, repositories: tuple[str, ...], profiles: tuple[tuple[str, Path], ...],
+    cache_root: Path | None, allowed_root: tuple[Path, ...], knowledge_types: tuple[str, ...],
+    intent_json: str | None, local_candidates: int, fusion_window: int, limit: int, as_json: bool,
+) -> None:
+    """Search an explicitly selected set of registered Developer Local repositories."""
+    def execute() -> FederatedSearchResponse:
+        try:
+            intent = SearchIntent.from_mapping(json.loads(intent_json)) if intent_json is not None else None
+        except ValueError as exc:
+            raise KnowledgeSearchError("invalid search intent", category="schema_mismatch") from exc
+        return federation_from_profiles(
+            profiles, cache_root=cache_root, allowed_roots=allowed_root or None,
+        ).search(FederatedSearchRequest(
+            repositories, SearchRequest(query=query, intent=intent, knowledge_types=knowledge_types),
+            FederationBudget(local_candidates, fusion_window, limit),
+        ))
+
+    _run_repository_retrieval(
+        "search-federated", as_json, execute, FederatedSearchResponse.to_mapping,
+        _render_federated_search, include_error_metadata=True,
+    )
+
+
+def _render_federated_search(result: FederatedSearchResponse) -> None:
+    click.echo(f"search-federated: {result.status}")
+    for diagnostic in result.repositories:
+        category = f" ({diagnostic.category})" if diagnostic.category else ""
+        click.echo(f"{diagnostic.repository}: {diagnostic.status}{category}, {diagnostic.candidates_received} candidates")
+    for rank, hit in enumerate(result.results, 1):
+        click.echo(f"{rank}. {hit.repository} | {hit.result.source_ref} | local rank {hit.local_rank}")
 
 
 @main.command("source")
@@ -511,21 +561,26 @@ def _run_repository_retrieval(
     execute: Callable[[], _RetrievalResult],
     to_mapping: Callable[[_RetrievalResult], dict[str, object]],
     render: Callable[[_RetrievalResult], None],
+    *,
+    include_error_metadata: bool = False,
 ) -> None:
     try:
         result = execute()
     except (KnowledgeSearchError, RepositoryRegistryError, OSError, ValueError, yaml.YAMLError) as exc:
         category = getattr(exc, "category", "invalid_runtime_configuration")
+        metadata = exc.metadata if include_error_metadata and isinstance(exc, KnowledgeSearchError) else {}
         payload = {
             "operation": operation,
             "status": "failed",
-            "error": {"category": category},
+            "error": {"category": category, **metadata},
         }
         if as_json:
             click.echo(json.dumps(payload, sort_keys=True, indent=2))
         else:
             click.echo(f"{operation}: failed")
             click.echo(f"category={category}")
+            if metadata:
+                click.echo(json.dumps(metadata, sort_keys=True))
         raise click.exceptions.Exit(1) from exc
     if as_json:
         click.echo(json.dumps({

@@ -9,7 +9,10 @@ from typing import Annotated, TYPE_CHECKING, cast
 import click
 import yaml
 
-from fetchcore.application import RetrievalApplicationService, SearchRequest, SourceReadRequest
+from fetchcore.application import (
+    FederatedRetrievalService, FederatedSearchRequest, FederationBudget,
+    RetrievalApplicationService, SearchRequest, SourceReadRequest, federation_from_profiles,
+)
 from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest
 from fetchcore.application.impact import AnalyzeImpactRequest, ChangedPath
 from fetchcore.application.graph_navigation import GraphDirection, NavigateGraphRequest, RouteSelector
@@ -31,7 +34,7 @@ def service_from_environment() -> RetrievalApplicationService:
 
 
 def create_mcp_server(
-    service: RetrievalApplicationService | RepositoryRetrievalApplicationService,
+    service: RetrievalApplicationService | RepositoryRetrievalApplicationService | FederatedRetrievalService,
     *, impact_base: RetrievalApplicationService | None = None,
 ) -> "MCPServer":
     """Create the thin MCP transport adapter around a retrieval service."""
@@ -55,6 +58,70 @@ def create_mcp_server(
             "the MCP server does not make lifecycle or approval decisions."
         ),
     )
+
+    def get_source_tool(
+        source_ref: str,
+        repository: str | None = None,
+        revision: str | None = None,
+        line_start: int | None = None,
+        line_end: int | None = None,
+        context_lines: int = 0,
+        checksum: str | None = None,
+    ) -> dict[str, object]:
+        """Read bounded source; optional revision is an exact materialized precondition."""
+        try:
+            result = service.get_source(
+                SourceReadRequest(
+                    source_ref=source_ref,
+                    repository=repository,
+                    revision=revision,
+                    line_start=line_start,
+                    line_end=line_end,
+                    context_lines=context_lines,
+                    checksum=checksum,
+                )
+            )
+        except (KnowledgeSearchError, RepositoryRegistryError) as exc:
+            raise ToolError(f"FetchCore source read failed: {exc.category}") from exc
+        return result.to_mapping()
+
+    if isinstance(service, FederatedRetrievalService):
+        federation = service
+
+        @server.tool(name="search_federated")
+        def search_federated_tool(
+            repositories: list[str],
+            query: str = "",
+            intent: dict[str, object] | None = None,
+            knowledge_types: list[str] | None = None,
+            local_candidates: int = 6,
+            fusion_window: int = 24,
+            limit: int = 10,
+        ) -> CallToolResult:
+            """Search two to four explicitly selected authorized repositories."""
+            try:
+                response = federation.search(FederatedSearchRequest(
+                    tuple(repositories),
+                    SearchRequest(
+                        query=query, knowledge_types=tuple(knowledge_types or ()),
+                        intent=SearchIntent.from_mapping(intent) if intent is not None else None,
+                    ),
+                    FederationBudget(local_candidates, fusion_window, limit),
+                ))
+            except (KnowledgeSearchError, RepositoryRegistryError, ValueError) as exc:
+                category = getattr(exc, "category", "schema_mismatch")
+                metadata = exc.metadata if isinstance(exc, KnowledgeSearchError) else {}
+                payload: dict[str, object] = {"status": "failed", "error": {"category": category, **metadata}}
+            else:
+                payload = response.to_mapping()
+            return CallToolResult(
+                content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))],
+                structured_content=payload,
+                is_error=payload["status"] == "failed",
+            )
+
+        server.tool(name="get_source")(get_source_tool)
+        return server
 
     @server.tool(name="search")
     def search_tool(
@@ -187,49 +254,31 @@ def create_mcp_server(
             structured_content=payload,
         )
 
-    @server.tool(name="get_source")
-    def get_source_tool(
-        source_ref: str,
-        repository: str | None = None,
-        revision: str | None = None,
-        line_start: int | None = None,
-        line_end: int | None = None,
-        context_lines: int = 0,
-        checksum: str | None = None,
-    ) -> dict[str, object]:
-        """Read bounded source; optional revision is an exact materialized precondition."""
-        try:
-            result = service.get_source(
-                SourceReadRequest(
-                    source_ref=source_ref,
-                    repository=repository,
-                    revision=revision,
-                    line_start=line_start,
-                    line_end=line_end,
-                    context_lines=context_lines,
-                    checksum=checksum,
-                )
-            )
-        except (KnowledgeSearchError, RepositoryRegistryError) as exc:
-            raise ToolError(f"FetchCore source read failed: {exc.category}") from exc
-        return result.to_mapping()
-
+    server.tool(name="get_source")(get_source_tool)
     return server
 
 
 @click.command()
 @click.option("--repo", "repository", help="Bind one registered local workspace by identity or unique name.")
 @click.option("--config", "config_path", type=click.Path(path_type=Path, dir_okay=False))
+@click.option("--federated-profile", "profiles", type=(str, click.Path(path_type=Path, dir_okay=False)),
+              multiple=True, help="Authorize a registered repository ID and runtime YAML for federation.")
 @click.option("--cache-root", type=click.Path(path_type=Path, file_okay=False))
 @click.option("--allowed-root", multiple=True, type=click.Path(path_type=Path, file_okay=False),
               help="Authorize workspaces within this root. Defaults to the process working directory.")
 def main(repository: str | None, config_path: Path | None, cache_root: Path | None,
-         allowed_root: tuple[Path, ...]) -> None:
+         allowed_root: tuple[Path, ...], profiles: tuple[tuple[str, Path], ...]) -> None:
     """Run the FetchCore MCP server over stdio."""
-    if repository is None and (cache_root is not None or allowed_root):
-        raise click.UsageError("--cache-root and --allowed-root require --repo")
+    if profiles and (repository is not None or config_path is not None):
+        raise click.UsageError("--federated-profile cannot be combined with --repo or --config")
+    if not profiles and repository is None and (cache_root is not None or allowed_root):
+        raise click.UsageError("--cache-root and --allowed-root require --repo or --federated-profile")
     try:
-        if repository is None:
+        if profiles:
+            server = create_mcp_server(federation_from_profiles(
+                profiles, cache_root=cache_root, allowed_roots=allowed_root or None,
+            ))
+        elif repository is None:
             server = (_environment_mcp() if config_path is None else create_mcp_server(
                 service_from_runtime_config(load_runtime_config(path=config_path))
             ))
