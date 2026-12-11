@@ -18,4 +18,12 @@ Inspect each adapter's `retrieval_capabilities` for exact mode support. An unsup
 
 The intent capability decomposition uses `canonical_query`, `structured_anchors`, and `boolean_expressions`; acquisition flags (`lexical`, `dense`, `hybrid`, `reranking`, `ltr`) are unchanged. All default to `False`. This replaces the unmerged v2 `lexical_requirements` field: adapters implementing that draft must declare anchors and boolean expressions separately. No persisted projection or embedding identity changes.
 
-`targeted_lookup` independently advertises bounded exact acquisition before broad channels. Local, Solr and OpenSearch implement this optional port; Qdrant reports it unavailable. See [targeted retrieval](../concepts/targeted-retrieval.md) for policy, scope and explicit fallback.
+`targeted_lookup` independently advertises bounded exact acquisition before broad channels. Local, SQLite, Solr and OpenSearch implement this optional port. Qdrant reports it unavailable. See [targeted retrieval](../concepts/targeted-retrieval.md) for policy, scope and explicit fallback.
+
+## SQLite
+
+Select backend `sqlite` to use the same persisted adapter through SDK, CLI and stdio MCP. Its default mode is lexical. FTS5/BM25, exact targeted lookup, `find_symbol` and one-hop `get_related` work with SQLite alone.
+
+Dense and hybrid/RRF require the `sqlite-vector` extra, a compatible embedding provider configuration and an explicit index rebuild to publish the vector projection. The exact acquisition path applies required scope filters before the cutoff and orders distance ties by canonical document ID. A compatible sync publishes lexical and vector changes in one transaction and reuses unchanged embeddings. See the [configuration and lifecycle guide](../guides/developer-local-sqlite.md#enable-dense-or-hybrid-retrieval) and the [frozen product baseline](../../benchmarks/sqlite-vector-feasibility/product-baseline.md).
+
+The global default backend is `local-semantic`. The [OPERATIONAL profile](../operations/operational-closure-2026-12-08.md) uses SolrCloud hybrid. Multi-repository registration is available. Each bound retrieval request uses one repository. Federated ranking and fusion are planned.

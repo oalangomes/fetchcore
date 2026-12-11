@@ -53,7 +53,8 @@
       "id": "sqlite-vector-feasibility",
       "classification": "controlled_experiment",
       "protocol": "fetchcore.sqlite-vector-feasibility-v1",
-      "purpose": "paired embedded exact vector and RRF feasibility against pinned lexical and Solr references"
+      "purpose": "paired embedded exact vector and RRF feasibility against pinned lexical and Solr references",
+      "frozen_product_baseline": "sqlite-vector-feasibility/product-baseline.md"
     },
     {
       "id": "typed-knowledge-retrieval",
