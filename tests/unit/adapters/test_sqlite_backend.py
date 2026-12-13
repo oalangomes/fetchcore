@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -17,7 +18,7 @@ from fetchcore.application.indexing import RepositoryIndexApplicationService, bu
 from fetchcore.application.navigation import FindSymbolRequest, GetRelatedRequest
 from fetchcore.application.repositories import RepositoryApplicationService
 from fetchcore.application.repository_serving import RepositoryRetrievalApplicationService
-from fetchcore.application.runtime_config import FetchCoreRuntimeConfig
+from fetchcore.application.runtime_config import FetchCoreRuntimeConfig, service_from_runtime_config
 from fetchcore.application.runtime_inspection import RuntimeInspectionService
 from fetchcore.application.service import SearchRequest, SourceReadRequest
 from fetchcore.repository.registry import RepositoryRegistryError
@@ -145,6 +146,136 @@ def test_boolean_exact_scope_and_literal_fts_syntax(fixture) -> None:
                 repositories, unsupported, bind_repository=config.repository,
             ).search(SearchRequest(query="alpha"))
         assert error.value.category == "unsupported_capability"
+
+
+@pytest.mark.parametrize("mode", ["lexical", "dense", "hybrid"])
+def test_path_scoped_chunks_through_serving(fixture, mode: str) -> None:
+    repo, repositories, lexical_config = fixture
+    repository = lexical_config.repository
+    assert repository is not None
+    parts = ["def alpha():\n    return 'alpha'\n", "def beta():\n    return 'alpha beta'\n",
+             "def gamma():\n    return 'alpha gamma'\n"]
+    source = repo / "service.py"
+    source.write_text("\n\n".join(parts), encoding="utf-8")
+    (repo / "nested").mkdir()
+    (repo / "nested" / "service.py").write_text(parts[0], encoding="utf-8")
+    (repo / "distractor.py").write_text(
+        "\n\n".join(f"def distractor_{i}():\n    return 'alpha beta gamma'\n" for i in range(81)),
+        encoding="utf-8",
+    )
+    calls: list[tuple[str, ...]] = []
+
+    class Provider:
+        provider_id = "ollama"
+        model_id = "embeddinggemma"
+        document_cache_fingerprint = "scoped-test-provider"
+
+        def embed(self, texts: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+            calls.append(texts)
+            # Unscoped dense ranking would fill the whole window before reaching the target.
+            return tuple(
+                ((0.0, 1.0) if text == "alpha beta gamma"
+                 or ("distractor.py" in text and "distractor_80" not in text) else (1.0, 0.0))
+                + (0.0,) * 766 for text in texts
+            )
+
+    providers = EmbeddingProviderRegistry({"ollama": lambda _embedding, _settings: Provider()})
+    config = lexical_config
+    if mode != "lexical":
+        pytest.importorskip("sqlite_vec")
+        config = replace(config, retrieval=RetrievalConfig.from_mapping({
+            "dense": {"enabled": True, "embedding": {"deployment_identity": "sha256:" + "1" * 64}},
+            "hybrid": {"enabled": mode == "hybrid"},
+        }))
+    writer = RepositoryIndexApplicationService(
+        repositories, backend="sqlite", backend_settings=config.backend_settings,
+        retrieval=config.retrieval, providers=providers,
+    )
+    writer.run("rebuild", repository)
+    before = _store(config).load_snapshot(repository)
+    reader = RepositoryRetrievalApplicationService(
+        repositories, config, bind_repository=repository, providers=providers,
+    )
+    calls.clear()
+
+    def search(path: str, *, text: str = "", limit: int = 10, kind: str = "path"):
+        return reader.search(SearchRequest(
+            intent=SearchIntent(canonical_query=text, anchors=(Anchor(kind, path),)), limit=limit,
+        ))
+
+    single = search("alternate.py", text="irrelevant")
+    assert single.metadata["targeted"]["outcome"] == "exact_unique"
+    assert single.metadata["effective_channel"] == "targeted"
+    assert not calls
+    plural = search("service.py")
+    assert plural.metadata["targeted"]["outcome"] == "exact_ambiguous"
+    assert plural.metadata["effective_channel"] == "structured"
+    assert len(plural.results) == 3
+    assert not calls
+    assert not search("nested").results  # Directory prefixes never widen the exact anchor.
+    assert not search("absent.py").results
+    assert not calls
+    ref = plural.results[0].source_ref
+    ranked = search(ref, text="alpha beta gamma", kind="source_ref")
+    assert {hit.id for hit in ranked.results} == {hit.id for hit in plural.results}
+    assert ranked.metadata["effective_channel"] == mode
+    assert calls == ([] if mode == "lexical" else [("alpha beta gamma",)])
+    if mode == "hybrid":
+        assert all("lexical_rank" in hit.metadata and "dense_rank" in hit.metadata for hit in ranked.results)
+    for hit in ranked.results:
+        assert (hit.source, hit.source_ref, hit.revision) == ("service.py", ref, before.revision)
+        assert hit.line_start and hit.line_end and hit.checksum
+        assert hit.metadata["source_checksum"] == f"sha256:{sha256(source.read_bytes()).hexdigest()}"
+        read = reader.get_source(SourceReadRequest(
+            hit.source_ref, revision=hit.revision, checksum=hit.metadata["source_checksum"],
+        ))
+        assert read.path == hit.source
+
+    bounded = search("service.py", text="alpha beta gamma", limit=1)
+    assert len(bounded.results) == 1 and bounded.results[0].source_ref == ref
+    assert bounded.metadata["output_truncated"] is True
+    assert bounded.telemetry is not None and bounded.telemetry.budget["max_results"] == 1
+    assert bounded.telemetry.candidates_examined == {"lexical": 5, "dense": 6, "hybrid": 8}[mode]
+    if mode != "lexical":
+        window = search("distractor.py", text="alpha beta gamma", limit=80)
+        assert len(window.results) == 80
+        assert window.metadata["output_truncated"] is True
+        assert window.metadata["dense_window_truncated"] is True
+    assert _store(config).load_snapshot(repository) == before
+
+
+def test_path_scoped_identity_and_authorization(fixture) -> None:
+    repo, _, config = fixture
+    repository = config.repository
+    assert repository is not None
+    first = repo / "service.py"
+    first.write_text("def alpha():\n    return 'first'\n\ndef beta():\n    return 'first'\n")
+    other = repo.parent / "other"
+    other.mkdir()
+    (other / first.name).write_text("def alpha():\n    return 'second'\n\ndef beta():\n    return 'second'\n")
+    _context(config).driver.run("rebuild")
+    other_config = replace(config, repository="another/repo", workspace=other)
+    _context(other_config).driver.run("rebuild")
+
+    target = SearchRequest(intent=SearchIntent(anchors=(Anchor("path", first.name),)))
+    app = service_from_runtime_config(config)
+    left = app.search(target)
+    right = service_from_runtime_config(other_config).search(target)
+    assert len(left.results) == len(right.results) == 2
+    assert {hit.source_ref for hit in left.results}.isdisjoint(hit.source_ref for hit in right.results)
+    (repo / "link.py").symlink_to(first)
+    for service, anchor, category in (
+        (app, Anchor("source_ref", right.results[0].source_ref), "unauthorized_repository"),
+        (app, Anchor("path", "../other/service.py"), "unauthorized_source"),
+        (app, Anchor("path", "link.py"), "unauthorized_source"),
+        (service_from_runtime_config(replace(config, revision="other")), Anchor("path", first.name),
+         "snapshot_revision_mismatch"),
+        (service_from_runtime_config(replace(config, repository_paths=("alternate.py",))),
+         Anchor("path", first.name), "unauthorized_source"),
+    ):
+        with pytest.raises(KnowledgeSearchError) as error:
+            service.search(replace(target, intent=SearchIntent(anchors=(anchor,))))
+        assert error.value.category == category
 
 
 def test_storage_identity_path_and_compatibility(fixture, tmp_path: Path) -> None:
