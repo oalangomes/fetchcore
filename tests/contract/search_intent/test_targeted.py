@@ -223,6 +223,32 @@ def test_other_required_semantics_not_silently_removed(tmp_path, source):
     assert not backend.calls
 
 
+def test_dense_path_filters_are_negotiated_independently(tmp_path, source):
+    backend = RecordingLocal()
+    retrieval = RetrievalConfig.from_mapping({
+        "dense": {"enabled": True}, "hybrid": {"enabled": True}, "targeted": "disabled",
+    })
+    capabilities = RetrievalBackendCapabilities(
+        lexical=True, dense=True, hybrid=True, canonical_query=True, structured_anchors=True,
+    )
+    backend.retrieval_capabilities = capabilities
+    app, _ = service(tmp_path, backend, retrieval=retrieval)
+    with pytest.raises(KnowledgeSearchError) as error:
+        app.search(request())
+    assert error.value.category == "unsupported_semantics"
+    assert error.value.metadata["intent_translation"]["channel"] == "dense"
+    assert not backend.calls
+
+    backend.retrieval_capabilities = replace(capabilities, dense_path_anchors=True)
+    with pytest.raises(KnowledgeSearchError) as error:
+        app.search(request(expression=Term("required")))
+    assert error.value.metadata["intent_translation"]["unsupported_required"] == ["expression"]
+    with pytest.raises(KnowledgeSearchError) as error:
+        app.search(SearchRequest(intent=SearchIntent(anchors=(Anchor("identifier", "product"),))))
+    assert error.value.metadata["intent_translation"]["unsupported_required"] == ["anchors"]
+    assert not backend.calls
+
+
 def test_optional_lookup_capability_falls_back(tmp_path, source):
     backend = RecordingLocal()
     backend.retrieval_capabilities = RetrievalBackendCapabilities(

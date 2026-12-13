@@ -36,8 +36,8 @@ configuration/fingerprints remain byte-for-byte compatible. Explicit `disabled`
 round-trips as an additive field. No index or embedding rebuild is required.
 
 Early return requires exactly one supported anchor, no additional required
-anchors/boolean expression, a complete probe, and exactly one record matching
-the canonical source identity. Text relevance, scores and answer quality never
+anchors/boolean expression, a complete probe, and exactly one evidence record
+matching the canonical source identity. Text relevance, scores and answer quality never
 participate in this decision. Optional ranking text may therefore be bypassed
 on exact acquisition. Additional required constructs always reach the existing
 translation checks. FetchCore retrieves evidence; consumers decide satisfaction
@@ -63,6 +63,7 @@ not changed.
 | Local | Direct safe read of one source; no corpus enumeration or lexical scoring. Existing include/exclude patterns, git-ignore admission and knowledge-type rules apply. |
 | Solr | Existing exact keyword translation and snapshot validation, with a two-record probe and dense disabled for that probe. |
 | OpenSearch | Existing exact keyword translation and snapshot validation, with a two-record probe and dense disabled for that probe. |
+| SQLite | Indexed exact path in the bound snapshot, with a two-record probe. The plural search supports the same exact path in lexical and vector acquisition. |
 | Qdrant | Capability unavailable in this slice; normal retrieval receives the original intent and rejects unsupported hard semantics. |
 
 Local revision-bound lookup verifies HEAD and compares the selected file's
@@ -75,21 +76,33 @@ Content is bounded by serving byte/line limits (defaults 1 MB/400 lines), with
 `content_truncated` when a prefix is returned. This is no claim that the prefix
 contains all evidence a consumer needs.
 
-Projection adapters conservatively treat multiple records/chunks of the same
-source as ambiguous. This avoids hiding unreturned chunks behind a uniqueness
-claim. They preserve existing IDs, source references, revision, checksums,
+For projection adapters, `exact_ambiguous` describes the singular evidence
+probe. Several chunks can match one resolved path in the bound repository and
+revision. The adapters preserve existing IDs, source references, revision, checksums,
 relationships, observations and projection metadata. No projection identity or
 canonical knowledge schema is changed.
 
 ## Explicit fallback
 
-When lookup is unsupported, ambiguous or missing, normal retrieval receives the
-**original SearchIntent** with every required anchor intact. The existing
-translation policy checks the configured lexical, dense or hybrid channel.
-If the channel cannot preserve a required anchor, it raises
-`KnowledgeSearchError(category="unsupported_semantics")`. In particular, local
-and dense-only fallback cannot enforce path/source-reference anchors. There is
-no post-filter, adaptive budget, mode substitution or removal of scope.
+When lookup is unsupported, ambiguous or missing, the search port receives the
+original `SearchIntent` with every required anchor intact. Dense acquisition
+requires `RetrievalBackendCapabilities.dense_path_anchors` for exact top-level
+path and source-reference filters. Hybrid requires the lexical translator to
+preserve the anchor as well. Unsupported required semantics raise
+`KnowledgeSearchError(category="unsupported_semantics")`. Nested expressions
+and other anchor kinds retain their existing translation rules.
+
+SQLite checks the repository and revision against the active snapshot and
+constrains both FTS candidates and vector row IDs by exact path. A request
+with only file anchors uses structured acquisition with stable document-ID
+ordering and zero embedding calls. Requests with ranking text use the
+configured channel under the same exact scope, including both channels for
+hybrid. Response metadata reports the `effective_channel` and
+`output_truncated`. Scoped vector responses also report
+`dense_window_truncated`. The existing result limit and vector candidate
+window still apply. Candidate counts describe the bounded rows observed by the
+adapter. SQLite can score more eligible FTS rows or compare more eligible
+vectors internally before applying the limit.
 
 ## Evidence and telemetry
 

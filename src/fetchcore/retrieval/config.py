@@ -453,6 +453,7 @@ class RetrievalBackendCapabilities:
     structured_anchors: bool = False
     boolean_expressions: bool = False
     targeted_lookup: bool = False
+    dense_path_anchors: bool = False
 
     def to_mapping(self) -> dict[str, bool]:
         """Return a stable mapping representation of this value."""
@@ -466,6 +467,7 @@ class RetrievalBackendCapabilities:
             "structured_anchors": self.structured_anchors,
             "boolean_expressions": self.boolean_expressions,
             **({"targeted_lookup": True} if self.targeted_lookup else {}),
+            **({"dense_path_anchors": True} if self.dense_path_anchors else {}),
         }
 
 
