@@ -1,0 +1,22 @@
+[
+  {
+    "id": "Q1",
+    "corpus": "runnerops",
+    "order": [
+      "B",
+      "C",
+      "A"
+    ],
+    "prompt": "Em src/runnerops/ephemeral/duration.py e src/runnerops/ephemeral/identity.py, quais entradas são rejeitadas ao validar durações e como um identificador de ação válido determina o nome do runner e o diretório descartável?"
+  },
+  {
+    "id": "Q2",
+    "corpus": "fetchcore",
+    "order": [
+      "C",
+      "A",
+      "B"
+    ],
+    "prompt": "Quando um export do Postman descreve uma URL de duas formas, como o extrator decide qual fonte fornece a rota e os parâmetros, e o que ele conserva dos parâmetros?"
+  }
+]

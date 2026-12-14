@@ -1,0 +1,74 @@
+[
+  {
+    "category": "nativo",
+    "corpus": "fetchcore",
+    "id": "F1",
+    "prompt": "Em pyproject.toml, identifique os comandos instalados deste projeto, para quais funções apontam e qual extra fornece a extensão SQLite vetorial."
+  },
+  {
+    "category": "nativo",
+    "corpus": "fetchcore",
+    "id": "F2",
+    "prompt": "Em tests/test_benchmark_catalog.py, explique quando um diretório ignorado pelo Git quebra o catálogo local."
+  },
+  {
+    "category": "estruturada",
+    "corpus": "fetchcore",
+    "id": "F3",
+    "prompt": "Rastreie a releitura de fonte do MCP até a autorização por checksum de uma publicação SQLite. Onde a divergência dos bytes causa recusa?"
+  },
+  {
+    "category": "estruturada",
+    "corpus": "fetchcore",
+    "id": "F4",
+    "prompt": "Rastreie o resultado exato e a aquisição plural. Em SQLite, qual observação distingue uma publicação concorrente entre o probe e o resultado?"
+  },
+  {
+    "category": "sem-identificador",
+    "corpus": "fetchcore",
+    "id": "F5",
+    "prompt": "Após uma sincronização, a busca textual funciona, mas a navegação de múltiplos saltos falha. Que evidências distinguem as causas e em quais condições podem coexistir?"
+  },
+  {
+    "category": "sem-identificador",
+    "corpus": "fetchcore",
+    "id": "F6",
+    "prompt": "Um checkout continua no mesmo commit de uma busca anterior. Por que a releitura da fonte pode falhar depois de editar um arquivo?"
+  },
+  {
+    "category": "nativo",
+    "corpus": "runnerops",
+    "id": "R1",
+    "prompt": "Em src/runnerops/autoscale/scheduler.py, indique a origem da periodicidade padrão e como são derivados os nomes da unit de serviço e do timer."
+  },
+  {
+    "category": "nativo",
+    "corpus": "runnerops",
+    "id": "R2",
+    "prompt": "Em src/runnerops/overview.py, identifique as entradas de build_overview e o resultado quando a identidade canônica do repositório está ausente."
+  },
+  {
+    "category": "estruturada",
+    "corpus": "runnerops",
+    "id": "R3",
+    "prompt": "Se match_jobs passasse a reportar no_matching_capacity para um job sem rótulos obrigatórios conhecidos, quais caminhos e decisões observáveis poderiam mudar? Trace do coletor ao planejador e delimite o caso em que a mudança não chega ao plano."
+  },
+  {
+    "category": "estruturada",
+    "corpus": "runnerops",
+    "id": "R4",
+    "prompt": "Siga a ativação de um runner até o recibo. O que confirma a ação quando o comando e a verificação discordam?"
+  },
+  {
+    "category": "sem-identificador",
+    "corpus": "runnerops",
+    "id": "R5",
+    "prompt": "Uma coleta incompleta interrompe a observação da fila. Em quais condições as observações posteriores ainda pertencem ao mesmo período de pressão?"
+  },
+  {
+    "category": "sem-identificador",
+    "corpus": "runnerops",
+    "id": "R6",
+    "prompt": "Um resumo produzido por modelo faz uma afirmação operacional. Como auditar a base dessa afirmação e quem pode agir?"
+  }
+]
