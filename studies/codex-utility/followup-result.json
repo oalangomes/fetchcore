@@ -1,0 +1,220 @@
+{
+  "corrected_qualification": {
+    "budget": {
+      "estimated_credits": 0.1657525,
+      "input_tokens": 133481,
+      "limits": {
+        "credits": 2,
+        "input_tokens": 400000,
+        "output_tokens": 14000,
+        "seconds": 960,
+        "session_seconds": 480,
+        "starts": 2
+      },
+      "output_tokens": 964,
+      "overshoot": {
+        "credit_equivalents": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "starts": 0
+      },
+      "starts": 2,
+      "unmetered_started_turn": false
+    },
+    "runs": [
+      {
+        "arm": "B",
+        "artifact_sha256": {
+          "events.jsonl": "2d1c4d948904d900c1959affbeee4b41c740b64060b2bbfa84e31f93792fd8ba",
+          "isolation.json": "03103c52cfa632b604d3f0238072fbb70e8995598cd185174cb2063c25b80de0",
+          "otel.jsonl": "34ce824661e14db60e01c3847ccca545426e876c73cad77eacd7bb4999dfd8ee"
+        },
+        "available_skills": [],
+        "elapsed_seconds": 16.285,
+        "mcp_catalog_json_bytes": 6861,
+        "mcp_preflight": {
+          "excluded_source_denied": true,
+          "generation": "acc49e3338374b388752ceb36ebfbad2",
+          "revision": "f938244cf7b8d6683285e264bfb339147c053f88",
+          "search_and_source": true
+        },
+        "quota_percent_changed": {
+          "primary": false,
+          "secondary": false
+        },
+        "quota_snapshots": 4,
+        "skill_bytes": 0,
+        "skill_invocations": [],
+        "slot": "Q2-1-B",
+        "source": {
+          "generation": "acc49e3338374b388752ceb36ebfbad2",
+          "lines": [
+            1,
+            229
+          ],
+          "path": "src/fetchcore/repository/postman_extraction.py",
+          "revision": "f938244cf7b8d6683285e264bfb339147c053f88",
+          "sha256": "347c24970c12380d8a3225ab4dae45096398cdf7df9061dd9445b7a2cb15f5dc"
+        },
+        "status": "completed",
+        "tokens": {
+          "cacheWriteInputTokens": 0,
+          "cachedInputTokens": 37632,
+          "inputTokens": 66403,
+          "outputTokens": 454,
+          "reasoningOutputTokens": 0,
+          "totalTokens": 66857,
+          "uncachedInputTokens": 28771
+        },
+        "tools": [
+          {
+            "app_server_duration_ms": 213,
+            "exact_provider_context_bytes": null,
+            "mcp_content_json_bytes": 563169,
+            "mcp_text_utf8_bytes": 525119,
+            "otel_duration_ms": 238,
+            "otel_log_truncated": true,
+            "otel_tool_result_followed_by_provider_completion": true,
+            "status": "completed",
+            "tool": "search"
+          },
+          {
+            "app_server_duration_ms": 43,
+            "exact_provider_context_bytes": null,
+            "mcp_content_json_bytes": 8826,
+            "mcp_text_utf8_bytes": 8202,
+            "otel_duration_ms": 43,
+            "otel_log_truncated": true,
+            "otel_tool_result_followed_by_provider_completion": true,
+            "status": "completed",
+            "tool": "get_source"
+          }
+        ],
+        "turn_seconds": 11.686383109998133
+      },
+      {
+        "arm": "C",
+        "artifact_sha256": {
+          "events.jsonl": "491939c3e580d096cf899e342af72431624425b14f46a54968826ab1fd7c45bb",
+          "isolation.json": "3abffb485d486d7bf71cd902aa7d7b589aa33b1bb8f55816db762b22b2d06ba6",
+          "otel.jsonl": "b458b3145a8d91cdb2749f98570c4680099047c0046415ac25fe80f010133b79"
+        },
+        "available_skills": [
+          "fetchcore-retrieval"
+        ],
+        "elapsed_seconds": 18.161,
+        "mcp_catalog_json_bytes": 6861,
+        "mcp_preflight": {
+          "excluded_source_denied": true,
+          "generation": "acc49e3338374b388752ceb36ebfbad2",
+          "revision": "f938244cf7b8d6683285e264bfb339147c053f88",
+          "search_and_source": true
+        },
+        "quota_percent_changed": {
+          "primary": false,
+          "secondary": false
+        },
+        "quota_snapshots": 4,
+        "skill_bytes": 3560,
+        "skill_invocations": [
+          "explicit"
+        ],
+        "slot": "Q2-1-C",
+        "source": {
+          "generation": "acc49e3338374b388752ceb36ebfbad2",
+          "lines": [
+            119,
+            190
+          ],
+          "path": "src/fetchcore/repository/postman_extraction.py",
+          "revision": "f938244cf7b8d6683285e264bfb339147c053f88",
+          "sha256": "347c24970c12380d8a3225ab4dae45096398cdf7df9061dd9445b7a2cb15f5dc"
+        },
+        "status": "completed",
+        "tokens": {
+          "cacheWriteInputTokens": 0,
+          "cachedInputTokens": 42368,
+          "inputTokens": 67078,
+          "outputTokens": 510,
+          "reasoningOutputTokens": 0,
+          "totalTokens": 67588,
+          "uncachedInputTokens": 24710
+        },
+        "tools": [
+          {
+            "app_server_duration_ms": 148,
+            "exact_provider_context_bytes": null,
+            "mcp_content_json_bytes": 321231,
+            "mcp_text_utf8_bytes": 299229,
+            "otel_duration_ms": 153,
+            "otel_log_truncated": true,
+            "otel_tool_result_followed_by_provider_completion": true,
+            "status": "completed",
+            "tool": "search"
+          },
+          {
+            "app_server_duration_ms": 56,
+            "exact_provider_context_bytes": null,
+            "mcp_content_json_bytes": 3220,
+            "mcp_text_utf8_bytes": 2991,
+            "otel_duration_ms": 56,
+            "otel_log_truncated": true,
+            "otel_tool_result_followed_by_provider_completion": true,
+            "status": "completed",
+            "tool": "get_source"
+          }
+        ],
+        "turn_seconds": 13.843617250000534
+      }
+    ],
+    "totals": {
+      "cachedInputTokens": 80000,
+      "credits_equivalent": 0.1657525,
+      "inputTokens": 133481,
+      "outputTokens": 964,
+      "totalTokens": 134445,
+      "uncachedInputTokens": 53481
+    }
+  },
+  "executed_harness_sha256": {
+    "execution.py": "8f177b8ee15510e774734a3ce0c47365afa1aad99df574943daf6d0b3e05e90b",
+    "qualify.py": "6181f91039fc044c31b99caaf634103598d2a631843bbf2b74d6db872c1b461d"
+  },
+  "human_review": {
+    "available": 1,
+    "confirmed_human_hours": null,
+    "review_packet_hash": "3d86d7096c73c804911cb81518be0e079abac6ec40aeeff3c9c5f09b0d2c91d7",
+    "submitted_rubric_reviews": 0,
+    "two_independent_blind_ratings_available": false
+  },
+  "main_projection": {
+    "assumption": "36 per arm; A from first qualification, B and C from the same corrected disposable task",
+    "cachedInputTokens": 4732416,
+    "credits_equivalent": 8.066754,
+    "equivalent_credits_all_uncached": 18.71469,
+    "inputTokens": 7201476,
+    "main_started": 0,
+    "outputTokens": 56880,
+    "process_seconds": 1878.71,
+    "proposed_credit_ceiling": 65,
+    "starts": 108,
+    "totalTokens": 7258356,
+    "uncachedInputTokens": 2469060
+  },
+  "prior_qualification": {
+    "mcp_approval_refusals": 4,
+    "sha256": "116061592b4e12c5e9ef664c726ec08d2bbf2382840f6eb7868c4cd39f4ab7bf",
+    "status": "invalid_treatment",
+    "totals": {
+      "cachedInputTokens": 177792,
+      "credits_equivalent": 0.2343655,
+      "inputTokens": 242479,
+      "outputTokens": 2256,
+      "totalTokens": 244735,
+      "uncachedInputTokens": 64687
+    }
+  },
+  "qualification_task": "Q2",
+  "schema": 1,
+  "study_issue": 304
+}

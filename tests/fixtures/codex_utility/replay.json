@@ -1,0 +1,30 @@
+{
+  "kind": "synthetic",
+  "default": "complete",
+  "cases": {
+    "complete": {
+      "status": "completed",
+      "elapsed_seconds": 1.2,
+      "trace": "late.jsonl",
+      "answer": {
+        "answer": "Resposta sintética para testar o pacote.",
+        "references": [],
+        "invalid_references": []
+      }
+    },
+    "timeout": {
+      "status": "timeout",
+      "elapsed_seconds": 480,
+      "trace": "timeout.jsonl"
+    },
+    "failed": {
+      "status": "failed",
+      "elapsed_seconds": 9.0,
+      "trace": "failed.jsonl"
+    }
+  },
+  "slots": {
+    "F5-2-B": "timeout",
+    "R3-1-C": "failed"
+  }
+}
