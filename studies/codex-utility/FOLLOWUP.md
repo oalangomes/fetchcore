@@ -1,5 +1,7 @@
 # Requalificação MCP e prontidão do estudo principal · 14 de dezembro de 2026
 
+Este é o registro da requalificação técnica. Para alocação, avaliação e comandos atuais, consulte o [protocolo em duas etapas](STAGED-PROTOCOL.md).
+
 As duas sessões adicionais de Q2 concluíram com uso espontâneo do MCP. B e C escolheram `search` e `get_source`. As quatro chamadas passaram pela política de leitura e entregaram resultados. A skill oficial foi explicitamente injetada em C, e B apresentou catálogo de skills vazio. A etapa técnica de utilização pelos modelos recebe **GO**. O estudo principal continua **NO-GO** por revisão humana e autorização pendentes. [Issue #304](https://github.com/oalangomes/fetchcore/issues/304) · [PR #303](https://github.com/oalangomes/fetchcore/pull/303)
 
 ## Sessões adicionais

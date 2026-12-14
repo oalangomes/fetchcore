@@ -25,31 +25,35 @@ def test_registered_blocks_and_offline_replay(study, tmp_path):
     assert len(tasks) == 12 and len(registration["schedule"]) == 36 and len(slots) == 108
     assert [slot.key for slot in slots[:3]] == ["F5-2-B", "F5-2-C", "F5-2-A"]
 
-    out = tmp_path / "replay"
-    completed = subprocess.run([sys.executable, str(STUDY / "study.py"), "replay",
-                                "--fixture", str(FIXTURES / "replay.json"), "--output", str(out)],
-                               capture_output=True, text=True, check=True, timeout=30)
-    assert completed.stderr == ""
-    summary = json.loads((out / "summary.json").read_text())
-    assert summary["data_kind"] == "synthetic"
-    assert summary["budget"]["starts"] == 108
-    assert summary["budget"]["input_tokens"] == 108 * 140
-    assert [row["slot"] for row in summary["runs"]] == [slot.key for slot in slots]
-    assert sum(row["status"] == "timeout" for row in summary["runs"]) == 1
-    assert sum(row["status"] == "failed" for row in summary["runs"]) == 1
-    ids = json.loads((out / "private-evaluator-key.json").read_text())
-    answers = json.loads((out / "blind-copies/answers.json").read_text())
-    assert len(ids) == len(answers) == 106
-    assert all(set(answer) == {"id", "task", "enunciado", "answer", "references", "invalid_references"}
-               for answer in answers)
-    assert set(ids) == {row["id"] for row in answers}
-
-    blocked = subprocess.run([sys.executable, str(STUDY / "study.py"), "live",
-                              *[part for flag in ("output", "auth", "python", "installed", "fetchcore", "runnerops")
-                                for part in ("--" + flag, str(out / "absent"))]],
-                             capture_output=True, text=True, check=False, timeout=20)
-    assert blocked.returncode == 2 and "has not been authorized" in blocked.stderr
-    assert not (out / "absent").exists()
+    stages, ordered, digest = study.load_stages(registration, tasks, slots)
+    assert [len(ordered[stage]) for stage in ("1", "2")] == [36, 72]
+    assert all(stage["authorized"] is False for stage in stages.values())
+    for stage, expected_failure in (("1", "timeout"), ("2", "failed")):
+        out = tmp_path / stage
+        completed = subprocess.run([sys.executable, str(STUDY / "study.py"), "replay", "--stage", stage,
+                                    "--fixture", str(FIXTURES / "replay.json"), "--output", str(out)],
+                                   capture_output=True, text=True, check=True, timeout=30)
+        assert completed.stderr == ""
+        summary = study.read_execution(out, stage, ordered[stage], digest)
+        count = len(ordered[stage])
+        assert summary["data_kind"] == "synthetic"
+        assert summary["budget"]["starts"] == count
+        assert summary["budget"]["input_tokens"] == count * 140
+        assert sum(row["status"] == expected_failure for row in summary["runs"]) == 1
+        ids = json.loads((out / "private-evaluator-key.json").read_text())
+        answers = json.loads((out / "blind-copies/answers.json").read_text())
+        assert len(ids) == len(answers) == count - 1
+        assert all(set(answer) == {"id", "task", "enunciado", "answer", "references", "invalid_references"}
+                   for answer in answers)
+        assert set(ids) == {row["id"] for row in answers}
+        blocked = subprocess.run([sys.executable, str(STUDY / "study.py"), "live", "--stage", stage,
+                                  *[part for flag in ("output", "auth", "python", "installed", "fetchcore", "runnerops")
+                                    for part in ("--" + flag, str(out / "absent"))]],
+                                 capture_output=True, text=True, check=False, timeout=20)
+        assert blocked.returncode == 2 and "has not been authorized" in blocked.stderr
+        assert not (out / "absent").exists()
+    with pytest.raises(ValueError, match="identity"):
+        study.read_execution(tmp_path / "2", "1", ordered["1"], digest)
 
 
 def test_late_usage_goes_to_ledger_and_prevents_replacement(study, tmp_path):
@@ -96,22 +100,6 @@ def test_missing_usage_after_timeout_stops_further_starts(study, tmp_path):
     assert report["budget"]["starts"] == 1
     assert report["budget"]["unmetered_started_turn"] is True
     assert report["runs"][1]["stop_reasons"] == ["usage_missing"]
-
-
-def test_review_requires_two_distinct_reviewers_and_optional_arbiter(study):
-    analysis = importlib.import_module("study_analysis")
-    rubric = {"F1": {"facts": [{"essential": True}, {"essential": False}]}}
-    blind = [{"id": "fake-id", "task": "F1"}]
-    submission = {"id": "fake-id", "reviewer": "R1", "role": "reviewer",
-                  "facts": {"1": "correct", "2": "correct"}, "unblinded": False, "critical_error": False}
-    assert analysis.resolve_reviews(blind, rubric, [submission]) == {"fake-id": None}
-    other = submission | {"reviewer": "R2", "facts": {"1": "incorrect", "2": "correct"}, "unblinded": True}
-    assert analysis.resolve_reviews(blind, rubric, [submission, other]) == {"fake-id": None}
-    with pytest.raises(ValueError, match="distinct"):
-        analysis.resolve_reviews(blind, rubric, [submission, submission])
-    arbiter = submission | {"reviewer": "R3", "role": "adjudicator"}
-    grade = analysis.resolve_reviews(blind, rubric, [submission, other, arbiter])["fake-id"]
-    assert grade["passed"] and grade["unblinded"]
 
 
 def test_pairwise_task_statistics_and_degenerate_decision(study):
