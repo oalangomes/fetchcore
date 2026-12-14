@@ -1,0 +1,397 @@
+{
+  "client": {
+    "binary_sha256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+    "effort": "low",
+    "interface": "app-server stdio",
+    "model": "gpt-6-luna",
+    "provider": "openai",
+    "version": "0.172.0"
+  },
+  "corpora": {
+    "fetchcore": {
+      "branch": "master",
+      "corpus_checksum": "bf62cb949d1181ec52e05f2504eb82a426c7c9b71d5201bf79a7f8c28b55c776",
+      "database_sha256": "ae4d21e1d37b87f5465e007a0e0f3239b8d8ed6675dac15f2a191cd81c093154",
+      "document_count": 6477,
+      "generation": "acc49e3338374b388752ceb36ebfbad2",
+      "indexed_at": "2026-12-14T18:17:15.288099+00:00",
+      "indexed_sources": 723,
+      "indexing_fingerprint": "sha256:347d0cec15c4c1a446566feccf121056635fe51be7fd4c6f091391da4e5dabb5",
+      "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+      "manifest_sha256": "7c8ed038d07b4df4fc3b7ad3b2be9d5e856de0833a9013085c295c88e5dab9ad",
+      "profile": "hybrid",
+      "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+      "repository": "oalangomes/fetchcore",
+      "retained_revisions": [
+        "00e1235a7ddfe08f3793575bf0b8e9579c4223e3",
+        "f4de6777497471d46273f7f04978b874b0dd3187",
+        "f938244cf7b8d6683285e264bfb339147c053f88"
+      ],
+      "revision": "f938244cf7b8d6683285e264bfb339147c053f88",
+      "semantic_corpus_digest": "v1:sha256:6757e8fc8930b61f730f8c004a6c75883c704cdd3526cf4f26c67aae2340d571"
+    },
+    "runnerops": {
+      "branch": "master",
+      "corpus_checksum": "d3e47340f895216d250a8f81e67955c8f978a81e0066e3c3fd7f336e08072a55",
+      "database_sha256": "fd53357b7ca72fe1eae174d9feb03f7315a914135969a3129acb4a359873d35d",
+      "document_count": 1718,
+      "generation": "26158b2675344c5d9f5d1c929a2b111f",
+      "indexed_at": "2026-12-14T18:17:11.056078+00:00",
+      "indexed_sources": 115,
+      "indexing_fingerprint": "sha256:67b47d40d20385d131a9cef19f19b555de2a8f3135fa8c757331b2a6f4c2901c",
+      "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+      "manifest_sha256": "5ea7c5447b627e7537385a291db8510cc5752da8e2c668096702164519a09d63",
+      "profile": "lexical",
+      "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+      "repository": "oalangomes/RunnerOps",
+      "retained_revisions": [
+        "5a72fa122d5664e217299e16420fcd7d48b67a92"
+      ],
+      "revision": "5a72fa122d5664e217299e16420fcd7d48b67a92",
+      "semantic_corpus_digest": "v1:sha256:6a4abf4be636279af457e9fcb3c102bd0a3e803e3e1696f3e61f83466b24e8b5"
+    }
+  },
+  "corpus_preparer_sha256": "d67c0ae8b6dea62320268266ed037d64bc183665e134b9395e34c265a6a7a3f3",
+  "evaluated_wheel_sha256": "4eea0514cf9e1046acb43a66e4291dbf14d62a2c24ba0630d42fc7ef8aadbc8d",
+  "ground_truth_sha256": "d3ecca3c800331c8d59544613fe8c02547b40de62957a1be882d23887f285e6d",
+  "harness_at_qualification_sha256": "7210305d459eb3ee53980d43b9cb67e1cf8b7b6a038a6ef3e9d673686c151a0f",
+  "main_study_authorized": false,
+  "proposal_commit": "22be38751596783eb58b1d212c7b2e298bdf17d4",
+  "protocol_sha256": "8d62802eaf9bad915541b5f6af8497cc737616a6619ff02d58f4bdc9f4d92259",
+  "qualification_sha256": "a0f8ff6da5f789ba1ae090b4916b6d41a153932b98861fad5240fb2d8fae2536",
+  "recorded_utc": "2026-12-14T18:19:34.120233+00:00",
+  "schedule": [
+    {
+      "order": [
+        "B",
+        "C",
+        "A"
+      ],
+      "repetition": 2,
+      "task": "F5"
+    },
+    {
+      "order": [
+        "B",
+        "A",
+        "C"
+      ],
+      "repetition": 3,
+      "task": "F6"
+    },
+    {
+      "order": [
+        "B",
+        "C",
+        "A"
+      ],
+      "repetition": 1,
+      "task": "F4"
+    },
+    {
+      "order": [
+        "B",
+        "A",
+        "C"
+      ],
+      "repetition": 3,
+      "task": "R4"
+    },
+    {
+      "order": [
+        "B",
+        "C",
+        "A"
+      ],
+      "repetition": 3,
+      "task": "R6"
+    },
+    {
+      "order": [
+        "C",
+        "B",
+        "A"
+      ],
+      "repetition": 1,
+      "task": "F2"
+    },
+    {
+      "order": [
+        "A",
+        "C",
+        "B"
+      ],
+      "repetition": 1,
+      "task": "R5"
+    },
+    {
+      "order": [
+        "A",
+        "B",
+        "C"
+      ],
+      "repetition": 1,
+      "task": "F6"
+    },
+    {
+      "order": [
+        "A",
+        "C",
+        "B"
+      ],
+      "repetition": 1,
+      "task": "F5"
+    },
+    {
+      "order": [
+        "A",
+        "C",
+        "B"
+      ],
+      "repetition": 2,
+      "task": "F3"
+    },
+    {
+      "order": [
+        "A",
+        "C",
+        "B"
+      ],
+      "repetition": 2,
+      "task": "R4"
+    },
+    {
+      "order": [
+        "A",
+        "B",
+        "C"
+      ],
+      "repetition": 2,
+      "task": "R3"
+    },
+    {
+      "order": [
+        "C",
+        "B",
+        "A"
+      ],
+      "repetition": 1,
+      "task": "R1"
+    },
+    {
+      "order": [
+        "A",
+        "C",
+        "B"
+      ],
+      "repetition": 3,
+      "task": "R1"
+    },
+    {
+      "order": [
+        "B",
+        "C",
+        "A"
+      ],
+      "repetition": 3,
+      "task": "F2"
+    },
+    {
+      "order": [
+        "C",
+        "B",
+        "A"
+      ],
+      "repetition": 3,
+      "task": "F5"
+    },
+    {
+      "order": [
+        "C",
+        "A",
+        "B"
+      ],
+      "repetition": 2,
+      "task": "F6"
+    },
+    {
+      "order": [
+        "B",
+        "A",
+        "C"
+      ],
+      "repetition": 1,
+      "task": "F1"
+    },
+    {
+      "order": [
+        "B",
+        "A",
+        "C"
+      ],
+      "repetition": 3,
+      "task": "F4"
+    },
+    {
+      "order": [
+        "C",
+        "B",
+        "A"
+      ],
+      "repetition": 3,
+      "task": "R5"
+    },
+    {
+      "order": [
+        "C",
+        "B",
+        "A"
+      ],
+      "repetition": 1,
+      "task": "F3"
+    },
+    {
+      "order": [
+        "B",
+        "A",
+        "C"
+      ],
+      "repetition": 2,
+      "task": "R5"
+    },
+    {
+      "order": [
+        "B",
+        "C",
+        "A"
+      ],
+      "repetition": 1,
+      "task": "R4"
+    },
+    {
+      "order": [
+        "C",
+        "A",
+        "B"
+      ],
+      "repetition": 2,
+      "task": "F4"
+    },
+    {
+      "order": [
+        "A",
+        "B",
+        "C"
+      ],
+      "repetition": 2,
+      "task": "R6"
+    },
+    {
+      "order": [
+        "A",
+        "C",
+        "B"
+      ],
+      "repetition": 3,
+      "task": "F1"
+    },
+    {
+      "order": [
+        "A",
+        "B",
+        "C"
+      ],
+      "repetition": 2,
+      "task": "R1"
+    },
+    {
+      "order": [
+        "B",
+        "A",
+        "C"
+      ],
+      "repetition": 3,
+      "task": "R2"
+    },
+    {
+      "order": [
+        "C",
+        "A",
+        "B"
+      ],
+      "repetition": 1,
+      "task": "R6"
+    },
+    {
+      "order": [
+        "B",
+        "C",
+        "A"
+      ],
+      "repetition": 2,
+      "task": "R2"
+    },
+    {
+      "order": [
+        "C",
+        "A",
+        "B"
+      ],
+      "repetition": 1,
+      "task": "R2"
+    },
+    {
+      "order": [
+        "C",
+        "B",
+        "A"
+      ],
+      "repetition": 3,
+      "task": "R3"
+    },
+    {
+      "order": [
+        "A",
+        "B",
+        "C"
+      ],
+      "repetition": 2,
+      "task": "F2"
+    },
+    {
+      "order": [
+        "C",
+        "A",
+        "B"
+      ],
+      "repetition": 2,
+      "task": "F1"
+    },
+    {
+      "order": [
+        "C",
+        "A",
+        "B"
+      ],
+      "repetition": 1,
+      "task": "R3"
+    },
+    {
+      "order": [
+        "A",
+        "B",
+        "C"
+      ],
+      "repetition": 3,
+      "task": "F3"
+    }
+  ],
+  "schema": 1,
+  "seed": 30420261214,
+  "skill": {
+    "sha256": "dc4e4668fafa227fa0b8766bf89348f1e9459fb88f0346fb7c6a1a7376507496",
+    "version": "1.3.0"
+  },
+  "study_issue": 304,
+  "tasks_sha256": "dbba25a2ec900338e5b2e70ec17b91142ba5ff0f136bff5febc139fd0a77dce4"
+}
