@@ -1,0 +1,5 @@
+{"direction":"client","message":{"method":"turn/start","id":1,"params":{"threadId":"synthetic"}}}
+{"direction":"server","message":{"method":"thread/tokenUsage/updated","params":{"tokenUsage":{"total":{"inputTokens":80,"cachedInputTokens":30,"outputTokens":6,"reasoningOutputTokens":2,"totalTokens":86}}}}}
+{"direction":"server","message":{"method":"item/completed","params":{"item":{"type":"mcpToolCall","id":"synthetic-mcp","server":"fetchcore","tool":"search","status":"completed","result":{"content":[{"type":"text","text":"synthetic payload"}]},"durationMs":26}}}}
+{"direction":"server","message":{"method":"turn/completed","params":{"turn":{"id":"synthetic-turn","status":"completed"}}}}
+{"direction":"server","message":{"method":"thread/tokenUsage/updated","params":{"tokenUsage":{"total":{"inputTokens":140,"cachedInputTokens":60,"outputTokens":8,"reasoningOutputTokens":2,"totalTokens":148}}}}}
