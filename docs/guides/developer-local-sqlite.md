@@ -79,6 +79,41 @@ the published file checksum even when the caller omits it. Pass the returned
 `source_ref`, `revision` and `metadata.source_checksum` to `get_source` for an
 evidence-bound read.
 
+### Publication and content identity
+
+| Identity | Meaning |
+| --- | --- |
+| Repository identity | The registered logical repository, used to scope retrieval and source references. |
+| Observed Git HEAD | The commit recorded as the revision observed for the workspace. A clean checkout and an edited workspace can share this revision. |
+| Materialized workspace | The authorized files on disk from which FetchCore extracts evidence. Local edits can change those bytes at the same HEAD. |
+| `snapshot_generation` | The opaque ID of one successful SQLite publication. Search uses the generation from the same SQLite read transaction as the returned hits. A sync of identical canonical content at the same revision is a no-op and retains the generation. |
+| Corpus checksum | The content digest of the indexed document set, used to compare corpus content across observations. |
+| Semantic corpus digest | The versioned digest of canonical evidence, including provenance and relationships covered by the semantic digest contract. |
+| Source checksum | The SHA-256 of the complete source file bytes observed during indexing. Use this as the checksum precondition for source reads. |
+| Document or chunk checksum | The SHA-256 of one canonical document's content, such as an extracted region. It describes the indexed unit. |
+
+The Git revision alone does not authenticate workspace bytes. Compare source
+checksums for files, document checksums for indexed content, and
+`snapshot_generation` for publications.
+
+| Surface | Before | With publication identity |
+| --- | --- | --- |
+| SDK search, CLI JSON, MCP full | Snapshot revision, corpus checksum and semantic digest in metadata. Source and document checksums per hit. | Adds `metadata.snapshot_generation` once per response. |
+| CLI and MCP F1 search | The full response mapping under `payload`, with normalized observations. | Adds `payload.metadata.snapshot_generation`. The F1 decoder restores the full mapping. |
+| CLI text search | Repository in the header and revision per hit. | Prints the generation once above the hits. |
+| Index status (also plan and publication receipts) | Revision, content digests and fingerprints in the snapshot mapping. | Adds `snapshot.snapshot_generation` and, for sync or rebuild, `execution.snapshot.snapshot_generation`. |
+| Runtime inspection and CLI readiness | Indexed revision, fingerprints and semantic digest. | Adds `observations.snapshot_generation` when a snapshot is reported. The readiness flag still describes the checks. |
+| SDK, CLI and MCP `get_source` | Authorized source window and revision, with revision and checksum preconditions. | Adds `snapshot_generation` when the SQLite publication supplies the authorized file checksums and the workspace bytes match. |
+
+The CLI puts these JSON mappings under its usual `result` envelope.
+The field is optional. Other adapters may omit it. SQLite already persists the
+ID, so existing compatible snapshots expose it without a schema migration,
+fingerprint change, or reindex. A separate operation can observe a newer
+generation. Source reads open the current workspace and verify its bytes
+against the checksum from the authorizing publication and the requested
+checksum, if supplied. The ID records that authorization. The API has no
+generation precondition or historical-read endpoint.
+
 ## Connect MCP and SDK
 
 Launch the installed `fetchcore-mcp` executable with the same config and

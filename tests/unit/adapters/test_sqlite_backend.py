@@ -206,10 +206,12 @@ def test_path_scoped_chunks_through_serving(fixture, mode: str) -> None:
     single = search("alternate.py", text="irrelevant")
     assert single.metadata["targeted"]["outcome"] == "exact_unique"
     assert single.metadata["effective_channel"] == "targeted"
+    assert single.metadata["snapshot_generation"] == before.generation
     assert not calls
     plural = search("service.py")
     assert plural.metadata["targeted"]["outcome"] == "exact_ambiguous"
     assert plural.metadata["effective_channel"] == "structured"
+    assert plural.metadata["snapshot_generation"] == before.generation
     assert len(plural.results) == 3
     assert not calls
     assert not search("nested").results  # Directory prefixes never widen the exact anchor.
@@ -219,6 +221,7 @@ def test_path_scoped_chunks_through_serving(fixture, mode: str) -> None:
     ranked = search(ref, text="alpha beta gamma", kind="source_ref")
     assert {hit.id for hit in ranked.results} == {hit.id for hit in plural.results}
     assert ranked.metadata["effective_channel"] == mode
+    assert ranked.metadata["snapshot_generation"] == before.generation
     assert calls == ([] if mode == "lexical" else [("alpha beta gamma",)])
     if mode == "hybrid":
         assert all("lexical_rank" in hit.metadata and "dense_rank" in hit.metadata for hit in ranked.results)
@@ -351,6 +354,159 @@ def test_storage_identity_path_and_compatibility(fixture, tmp_path: Path) -> Non
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+
+def test_same_head_publications_keep_search_and_source_provenance(
+    fixture, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo, repositories, config = fixture
+    repository = config.repository
+    assert repository is not None
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "add", ".")
+    _git(repo, "-c", "user.name=SQLite test", "-c", "user.email=sqlite@example.test",
+         "commit", "-qm", "Publishable clean workspace")
+    revision = _git(repo, "rev-parse", "HEAD")
+    assert not _git(repo, "status", "--porcelain")
+
+    writer = RepositoryIndexApplicationService(
+        repositories, backend="sqlite", backend_settings=config.backend_settings,
+    )
+    reader = RepositoryRetrievalApplicationService(repositories, config, bind_repository=repository)
+    request = SearchRequest(query="sentinel")
+    first = writer.run("rebuild", repository)["execution"]["snapshot"]
+    published_a = reader.search(request)
+    hit_a, = published_a.results
+    assert hit_a.revision == revision
+    assert published_a.metadata["snapshot_generation"] == first["snapshot_generation"]
+    assert "snapshot_generation" not in hit_a.metadata
+    read_a = SourceReadRequest(hit_a.source_ref, revision=revision, checksum=hit_a.metadata["source_checksum"])
+    source_a = reader.get_source(read_a)
+    assert "alpha beta" in source_a.content
+    assert source_a.snapshot_generation == first["snapshot_generation"]
+
+    (repo / "service.py").write_text("import os\n\ndef sentinel():\n    return 'dirty state'\n", encoding="utf-8")
+    assert _git(repo, "rev-parse", "HEAD") == revision
+    assert _git(repo, "status", "--porcelain") == "M service.py"
+    with pytest.raises(KnowledgeSearchError, match="bytes no longer match") as error:
+        reader.get_source(replace(read_a, checksum=None))
+    assert error.value.category == "source_revision_mismatch"
+
+    snapshot = SQLiteIndexStore.snapshot
+    with monkeypatch.context() as race:
+        def publish_during_search(store, db, **selection):
+            observed = snapshot(store, db, **selection)
+            race.undo()
+            assert writer.run("sync", repository)["mode"] == "incremental"
+            return observed
+
+        race.setattr(SQLiteIndexStore, "snapshot", publish_during_search)
+        in_flight = reader.search(request)
+    assert in_flight.results == published_a.results
+    assert in_flight.metadata == published_a.metadata
+
+    published_b = reader.search(request)
+    hit_b, = published_b.results
+    assert hit_b.revision == revision and hit_b.source_ref == hit_a.source_ref
+    assert "dirty state" in hit_b.content
+    assert hit_b.checksum != hit_a.checksum
+    assert hit_b.metadata["source_checksum"] != hit_a.metadata["source_checksum"]
+    second_generation = published_b.metadata["snapshot_generation"]
+    assert second_generation != first["snapshot_generation"]
+    assert published_b.metadata["snapshot_corpus_checksum"] != published_a.metadata["snapshot_corpus_checksum"]
+    assert published_b.metadata["semantic_corpus_digest"] != published_a.metadata["semantic_corpus_digest"]
+    assert writer.run("status", repository)["snapshot"]["snapshot_generation"] == second_generation
+    readiness = RuntimeInspectionService(config).readiness()
+    assert readiness["ready"]
+    assert readiness["observations"]["snapshot_generation"] == second_generation
+
+    with pytest.raises(KnowledgeSearchError, match="checksum does not match") as error:
+        reader.get_source(read_a)
+    assert error.value.category == "source_revision_mismatch"
+    read_b = replace(read_a, checksum=hit_b.metadata["source_checksum"])
+    source_b = reader.get_source(read_b)
+    assert "dirty state" in source_b.content and source_b.snapshot_generation == second_generation
+    with pytest.raises(KnowledgeSearchError, match="revision") as error:
+        reader.get_source(replace(read_b, revision="a" * 40))
+    assert error.value.category == "source_revision_mismatch"
+    noop = writer.run("sync", repository)["execution"]
+    assert noop["noop"] and noop["snapshot"]["snapshot_generation"] == second_generation
+    assert reader.search(request).metadata == published_b.metadata
+
+
+@pytest.mark.parametrize("backend", ["sqlite", "local-semantic"])
+def test_publication_provenance_transport_round_trip(fixture, backend: str) -> None:
+    import asyncio
+    import json
+
+    import yaml
+    from click.testing import CliRunner
+
+    from fetchcore.cli import main
+    from fetchcore.serving.mcp import create_mcp_server
+
+    repo, repositories, sqlite_config = fixture
+    repository = sqlite_config.repository
+    assert repository is not None
+    config = sqlite_config
+    generation = None
+    if backend == "sqlite":
+        writer = RepositoryIndexApplicationService(
+            repositories, backend=backend, backend_settings=config.backend_settings,
+        )
+        generation = writer.run("rebuild", repository)["execution"]["snapshot"]["snapshot_generation"]
+    else:
+        config = replace(config, backend=backend, backend_settings={})
+    service = RepositoryRetrievalApplicationService(repositories, config)
+    config_path = repo.parent / "client.yml"
+    config_path.write_text(yaml.safe_dump({
+        "version": 1, "runtime": {"backend": backend}, "backends": {backend: config.backend_settings},
+    }), encoding="utf-8")
+    flags = [
+        "--repo", repository, "--config", str(config_path), "--cache-root", str(repo.parent / "registry"),
+        "--allowed-root", str(repo),
+    ]
+    runner = CliRunner()
+    server = create_mcp_server(service)
+
+    def cli(*args: str):
+        output = runner.invoke(main, [*args, *flags, "--json"])
+        assert output.exit_code == 0, (output.output, output.exception)
+        return json.loads(output.output)
+
+    def mcp(name: str, **arguments):
+        result = asyncio.run(server.call_tool(name, {"repository": repository, **arguments}))
+        assert not result.is_error, result.content
+        return result.structured_content
+
+    sdk = service.search(SearchRequest(query="beta", repository=repository, limit=1))
+    hit, = sdk.results
+    expected = json.loads(json.dumps(sdk.to_mapping()))
+    for response_format in ("full", "f1"):
+        cli_response = cli("search", "beta", "--limit", "1", "--response-format", response_format)["result"]
+        mcp_response = mcp("search", query="beta", limit=1, response_format=response_format)
+        if response_format == "f1":
+            cli_response = decode_search_response_f1(cli_response)
+            mcp_response = decode_search_response_f1(mcp_response)
+        for reply in (cli_response, mcp_response):
+            assert reply["results"] == expected["results"]
+            assert reply["metadata"] == expected["metadata"]
+            assert reply["metadata"].get("snapshot_generation") == generation
+            assert ("snapshot_generation" in reply["metadata"]) is (backend == "sqlite")
+
+    checksum = f"sha256:{sha256((repo / hit.source).read_bytes()).hexdigest()}"
+    source = service.get_source(SourceReadRequest(hit.source_ref, repository=repository, checksum=checksum))
+    assert cli("source", hit.source_ref, "--checksum", checksum)["result"] == source.to_mapping()
+    assert mcp("get_source", source_ref=hit.source_ref, checksum=checksum) == source.to_mapping()
+    assert ("snapshot_generation" in source.to_mapping()) is (backend == "sqlite")
+    assert source.snapshot_generation == generation
+    readiness = cli("readiness")["result"]
+    assert ("snapshot_generation" in readiness["observations"]) is (backend == "sqlite")
+    if backend == "sqlite":
+        assert readiness["observations"]["snapshot_generation"] == generation
+        status = runner.invoke(main, ["index", *flags[2:], "status", repository, "--json"])
+        assert status.exit_code == 0, (status.output, status.exception)
+        assert json.loads(status.output)["result"]["snapshot"]["snapshot_generation"] == generation
 
 
 def test_git_delta_matches_rebuild_and_reopens_in_another_process(fixture) -> None:
