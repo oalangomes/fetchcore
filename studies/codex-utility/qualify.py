@@ -143,7 +143,10 @@ def metrics(notifications: list[dict]) -> dict:
             raise ValueError("invalid token usage subsets")
         tokens = {**usage, "uncachedInputTokens": usage["inputTokens"] - usage["cachedInputTokens"]}
     tools = [{**started.get(key, {}), **completed.get(key, {})} for key in (started | completed)]
+    failures = [item for item in completed.values() if item.get("error") or
+                item.get("status") in {"failed", "declined"} or item.get("exitCode") not in {0, None}]
     return {"tokens": tokens, "tools_started": len(tools), "tools_completed": len(completed),
+            "tool_failures": len(failures),
             "mcp_calls": sum(tool["type"] == "mcpToolCall" for tool in tools),
             "tool_output_bytes": sum(len(json.dumps(
                 tool.get("result") if tool["type"] == "mcpToolCall" else tool.get("aggregatedOutput", ""),
@@ -178,13 +181,19 @@ def normalize(answer: str, workspace: Path, repository: str, revision: str, file
 
 
 def config(arm: str, port: int) -> str:
-    mcp = """
+    allowed = json.dumps(sorted(MCP_TOOLS))
+    tool_policy = "\n".join(f'[mcp_servers.fetchcore.tools.{tool}]\napproval_mode = "approve"'
+                            for tool in sorted(MCP_TOOLS))
+    mcp = f"""
 [mcp_servers.fetchcore]
 command = "/usr/bin/socat"
 args = ["STDIO", "UNIX-CONNECT:/pilot/mcp.sock"]
 startup_timeout_sec = 20
 tool_timeout_sec = 60
 required = true
+enabled_tools = {allowed}
+default_tools_approval_mode = "prompt"
+{tool_policy}
 """ if arm != "A" else ""
     return f'''
 model = "{MODEL}"
@@ -327,7 +336,7 @@ printf 'isolation-ok\\n'
 """
 
 
-def preflight(rpc: Rpc, arm: str, port: int) -> tuple[str, dict]:
+def preflight(rpc: Rpc, arm: str, port: int, snapshot: dict) -> tuple[str, dict]:
     rpc.call("initialize", {"clientInfo": {"name": "fetchcore-utility", "version": "1"},
                             "capabilities": {"experimentalApi": True}})
     rpc.send("initialized", {}, notify=True)
@@ -359,6 +368,7 @@ def preflight(rpc: Rpc, arm: str, port: int) -> tuple[str, dict]:
                                      "cwd": "/workspace", "timeoutMs": 10_000})
     if probe["exitCode"] or not probe["stdout"].endswith("isolation-ok\n"):
         raise RuntimeError(f"effective isolation probe failed: {probe}")
+    live = check_mcp(rpc, thread, snapshot) if catalog else None
     # Only a projection of these tool definitions enters a model request.
     overhead = len(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")).encode())
     return thread, {"model": launch["model"], "provider": launch["modelProvider"],
@@ -367,7 +377,46 @@ def preflight(rpc: Rpc, arm: str, port: int) -> tuple[str, dict]:
                     "instruction_sources": launch.get("instructionSources"),
                     "skills_available": [entry["name"] for entry in enabled],
                     "mcp_tools": sorted(catalog), "mcp_catalog_json_bytes": overhead if catalog else 0,
+                    "mcp_preflight": live,
                     "probe": probe["stdout"].splitlines()}
+
+
+
+def check_mcp(rpc: Rpc, thread: str, snapshot: dict) -> dict:
+    """Exercise the bound MCP through Codex outside the model turn, identically in B and C."""
+    effective = rpc.call("config/read", {"cwd": "/workspace", "includeLayers": False})["config"]
+    policy = effective["mcp_servers"]["fetchcore"]
+    if (set(policy["enabled_tools"]) != MCP_TOOLS
+            or policy["default_tools_approval_mode"] != "prompt"
+            or {name for name, settings in policy["tools"].items()
+                if settings.get("approval_mode") == "approve"} != MCP_TOOLS):
+        raise ValueError("effective read-only MCP policy does not match the configured treatment")
+
+    def call(tool: str, arguments: dict) -> dict:
+        return rpc.call("mcpServer/tool/call", {
+            "threadId": thread, "server": "fetchcore", "tool": tool, "arguments": arguments,
+        })
+
+    def payload(result: dict) -> dict:
+        if result.get("isError"):
+            raise ValueError("MCP positive control returned a tool error")
+        return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+
+    result = payload(call("search", {"query": "repository evidence management", "limit": 2}))
+    if result["metadata"]["snapshot_generation"] != snapshot["generation"] or not result["results"]:
+        raise ValueError("MCP search did not return an evidence candidate from the bound generation")
+    hit = result["results"][0]
+    source = payload(call("get_source", {
+        "source_ref": hit["source_ref"], "revision": snapshot["revision"],
+        "checksum": hit["metadata"]["source_checksum"], "line_start": 1, "line_end": 2,
+    }))
+    if source["snapshot_generation"] != snapshot["generation"] or source["revision"] != snapshot["revision"]:
+        raise ValueError("MCP source was not authorized by the bound publication")
+    denied = call("get_source", {"source_ref": "studies/codex-utility/PROTOCOL.md", "line_end": 2})
+    if denied.get("isError") is not True:
+        raise ValueError("MCP returned an excluded source")
+    return {"search_and_source": True, "excluded_source_denied": True,
+            "generation": source["snapshot_generation"], "revision": source["revision"]}
 
 
 def observe_turn(rpc: Rpc, thread: str, block: dict, arm: str, remaining: dict) -> tuple[str, float]:
@@ -481,7 +530,7 @@ def run(args, job: dict, arm: str, directory: Path, remaining: dict) -> tuple[di
             ) as process:
                 rpc = Rpc(process, events, t0 + TIMEOUT)
                 try:
-                    thread, receipt = preflight(rpc, arm, port)
+                    thread, receipt = preflight(rpc, arm, port, snapshot)
                     write_json(directory / "isolation.json", receipt)
                     if args.preflight_only:
                         summary["status"] = "preflight_passed"
@@ -530,7 +579,9 @@ def main() -> None:
         parser.add_argument(f"--{key}", type=Path, required=True)
     parser.add_argument("--codex", type=Path, default=shutil.which("codex"))
     parser.add_argument("--rg", type=Path, default=shutil.which("rg"))
-    parser.add_argument("--preflight-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--preflight-only", action="store_true")
+    mode.add_argument("--run-qualification", action="store_true")
     args = parser.parse_args()
     args.corpora = {key: getattr(args, key) for key in REPOSITORIES}
     qualification = json.loads((ROOT / "qualification.json").read_text())

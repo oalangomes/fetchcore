@@ -122,3 +122,32 @@ def test_arms_and_registration_are_bounded(harness):
     for key, name in (("protocol_sha256", "PROTOCOL.md"), ("tasks_sha256", "tasks.json"),
                       ("qualification_sha256", "qualification.json")):
         assert hashlib.sha256((STUDY / name).read_bytes()).hexdigest() == freeze[key]
+
+
+def test_mcp_gate_requires_effective_policy_source_authorization_and_negative_control(harness):
+    class Probe:
+        def __init__(self, mode="approve", leak=False):
+            self.mode = mode
+            self.leak = leak
+
+        def call(self, method, params):
+            if method == "config/read":
+                return {"config": {"mcp_servers": {"fetchcore": {
+                    "enabled_tools": sorted(harness.MCP_TOOLS),
+                    "default_tools_approval_mode": "prompt",
+                    "tools": {name: {"approval_mode": self.mode} for name in harness.MCP_TOOLS},
+                }}}}
+            if params["tool"] == "search":
+                return {"structuredContent": {"metadata": {"snapshot_generation": "generation"},
+                        "results": [{"source_ref": "sample.py", "metadata": {"source_checksum": "digest"}}]}}
+            if params["arguments"]["source_ref"] == "sample.py":
+                assert params["arguments"]["checksum"] == "digest"
+                return {"structuredContent": {"snapshot_generation": "generation", "revision": "revision"}}
+            return {"isError": not self.leak}
+
+    snapshot = {"generation": "generation", "revision": "revision"}
+    assert harness.check_mcp(Probe(), "thread", snapshot)["excluded_source_denied"]
+    with pytest.raises(ValueError, match="effective read-only MCP policy"):
+        harness.check_mcp(Probe(mode="prompt"), "thread", snapshot)
+    with pytest.raises(ValueError, match="returned an excluded source"):
+        harness.check_mcp(Probe(leak=True), "thread", snapshot)
