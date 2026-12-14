@@ -99,7 +99,16 @@ class Slot:
         return f"{self.task}-{self.repetition}-{self.arm}"
 
 
-def execute(slots: list[Slot], start, output: Path, limits: Limits, *, data_kind: str = "qualification") -> dict:
+def slot_digest(slots: list[Slot]) -> str:
+    return hashlib.sha256(json.dumps(
+        [asdict(slot) for slot in slots], sort_keys=True, separators=(",", ":"),
+    ).encode()).hexdigest()
+
+
+def execute(
+    slots: list[Slot], start, output: Path, limits: Limits, *,
+    data_kind: str = "qualification", registration: dict | None = None,
+) -> dict:
     """Allocate each slot once. Adapter returns a final receipt and a normalized answer."""
     output.mkdir(mode=0o700)
     budget = Budget(limits, time.monotonic() + limits.seconds)
@@ -144,8 +153,8 @@ def execute(slots: list[Slot], start, output: Path, limits: Limits, *, data_kind
     secrets.SystemRandom().shuffle(evaluator)
     write_json(answer_dir / "answers.json", evaluator)
     write_json(output / "private-evaluator-key.json", answers)
-    report = {"data_kind": data_kind, "runs": runs, "budget": budget.receipt(), "schedule_sha256": hashlib.sha256(
-        json.dumps([asdict(slot) for slot in slots], sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()}
+    report = {"data_kind": data_kind, "runs": runs, "budget": budget.receipt(), "schedule_sha256": slot_digest(slots)}
+    if registration is not None:
+        report["registration"] = registration
     write_json(output / "summary.json", report)
     return report

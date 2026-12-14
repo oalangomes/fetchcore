@@ -36,36 +36,6 @@ def grade(spec: dict, row: dict) -> dict:
             "facts": statuses, "extras": extras}
 
 
-def resolve_reviews(blind: list[dict], rubric: dict, reviews: list[dict]) -> dict:
-    """Two independent grades and, when needed, one different adjudicator per answer."""
-    ids = {row["id"]: row["task"] for row in blind}
-    if len(ids) != len(blind):
-        raise ValueError("duplicate blind identifier")
-    by_id = defaultdict(list)
-    seen = set()
-    for review in reviews:
-        identifier, reviewer = review["id"], review["reviewer"]
-        if identifier not in ids or not isinstance(reviewer, str) or not reviewer.strip():
-            raise ValueError("unknown answer or reviewer")
-        if (identifier, reviewer) in seen or review["role"] not in {"reviewer", "adjudicator"}:
-            raise ValueError("reviewers must be distinct for each answer")
-        seen.add((identifier, reviewer))
-        by_id[identifier].append((review["role"], grade(rubric[ids[identifier]], review)))
-    resolved = {}
-    for identifier in ids:
-        pair = [value for role, value in by_id[identifier] if role == "reviewer"]
-        arbiter = [value for role, value in by_id[identifier] if role == "adjudicator"]
-        if len(pair) > 2 or len(arbiter) > 1:
-            raise ValueError("unexpected review count for blind answer")
-        agreement = len(pair) == 2 and all(pair[0][key] == pair[1][key] for key in
-                                          ("facts", "critical_error", "extras"))
-        selected = pair[0] if agreement else arbiter[0] if len(pair) == 2 and arbiter else None
-        resolved[identifier] = (selected | {
-            "unblinded": any(value["unblinded"] for _, value in by_id[identifier]),
-        }) if selected is not None else None
-    return resolved
-
-
 def interval(samples: list[float]) -> dict:
     sampled = sorted(samples)
 
@@ -197,11 +167,16 @@ def summarize_task(task: str, job: dict, pairs: list[tuple[dict, dict]], grades:
 def analyse_results(
     tasks: dict, runs: list[dict], grades: dict, *, seed: int, resamples: int = 10_000,
     adjudicated_attribution: dict | None = None, recurrent_cost: dict | None = None,
+    exploratory: bool = False,
 ) -> dict:
-    if resamples < 2:
+    if not exploratory and resamples < 2:
         raise ValueError("stratified bootstrap needs at least two replicates")
     keyed = {(row["task"], row["repetition"], row["arm"]): row for row in runs}
-    expected = {(task, r, arm) for task in tasks for r in (1, 2, 3) for arm in "ABC"}
+    repetitions = {task: sorted({row["repetition"] for row in runs if row["task"] == task}) for task in tasks}
+    if any((len(numbers) != 1 or numbers[0] not in (1, 2, 3)) if exploratory else numbers != [1, 2, 3]
+           for numbers in repetitions.values()):
+        raise ValueError("wrong repetition inventory for the analysis stage")
+    expected = {(task, r, arm) for task, numbers in repetitions.items() for r in numbers for arm in "ABC"}
     if set(keyed) != expected or len(keyed) != len(runs):
         raise ValueError("execution inventory must contain exactly the frozen slots")
     attribution = adjudicated_attribution or {}
@@ -228,13 +203,17 @@ def analyse_results(
         rows = []
         sensitivity_rows = []
         for task, job in tasks.items():
-            pairs = [(keyed[task, number, treatment], keyed[task, number, comparison]) for number in (1, 2, 3)]
+            pairs = [(keyed[task, number, treatment], keyed[task, number, comparison]) for number in repetitions[task]]
             rows.append(summarize_task(task, job, pairs, grades, False, attributed, recurrent))
             sensitivity_rows.append(summarize_task(task, job, pairs, grades, True, attributed, recurrent))
-        rng = Random(seed)
-        quality_ci = bootstrap(rows, "quality", mean, rng, resamples)
-        token_ci = bootstrap(rows, "tokens", median, rng, resamples)
-        outcome, reason = decision(rows, quality_ci, token_ci)
+        if exploratory:
+            quality_ci = token_ci = None
+            outcome, reason = "EXPLORATÓRIO", "one_repetition_per_task_and_arm"
+        else:
+            rng = Random(seed)
+            quality_ci = bootstrap(rows, "quality", mean, rng, resamples)
+            token_ci = bootstrap(rows, "tokens", median, rng, resamples)
+            outcome, reason = decision(rows, quality_ci, token_ci)
         results[label] = {
             "decision": outcome, "reason": reason, "task": rows, "all": summarize_group(rows),
             "quality_interval": quality_ci, "input_ratio_interval": token_ci,
@@ -246,6 +225,35 @@ def analyse_results(
                                    for row in rows},
             "exclude_unblinded": summarize_group(sensitivity_rows),
         }
-    return {"experimental_unit": "task", "resamples": resamples, "seed": seed, "contrasts": results,
+    def arm_measurements(arm: str, task: str | None = None) -> dict:
+        rows = [row for row in runs if row["arm"] == arm and (task is None or row["task"] == task)]
+        started = [row for row in rows if row["started_model_turn"]]
+        metered = [row["tokens"] for row in started if row.get("tokens") is not None]
+        factual = [result for row in started if (result := grades.get(row["slot"])) is not None]
+        mcp_observed = [row for row in started if row.get("mcp_calls") is not None]
+        return {"planned": len(rows), "started": len(started), "factually_reviewed": len(factual),
+                "human_quality_pass": sum(result["passed"] for result in factual),
+                "critical_errors": sum(result["critical_error"] for result in factual),
+                "fact_labels": {label: sum(
+                    value == label for result in factual for value in result.get("facts", {}).values()
+                ) for label in sorted(FACT_LABELS)} if factual else None,
+                "turns_with_mcp_telemetry": len(mcp_observed),
+                "turns_with_mcp_attempt": sum(bool(row["mcp_calls"]) for row in mcp_observed),
+                "turns_with_mcp_result": sum(any(
+                    call.get("payload_bytes", 0) > 0 for call in row.get("mcp_results", [])
+                ) for row in started),
+                "tool_calls": sum(row.get("tools_started", 0) for row in started),
+                "mcp_calls": sum(row.get("mcp_calls", 0) for row in started),
+                "metered_turns": len(metered),
+                "token_totals": {key: sum(item.get(key, 0) for item in metered) for key in (
+                    "inputTokens", "cachedInputTokens", "uncachedInputTokens", "outputTokens",
+                )} if metered else None,
+                "elapsed_seconds": sum(row.get("elapsed_seconds", 0) for row in started),
+                "estimated_inference_credits": sum(map(credit_units, metered)) / CREDIT_SCALE if metered else None}
+
+    return {"experimental_unit": "task", "analysis_scope": "stage-1-exploratory" if exploratory else "complete",
+            "resamples": 0 if exploratory else resamples, "seed": seed, "contrasts": results,
+            "measurements_by_arm": {arm: arm_measurements(arm) for arm in "ABC"},
+            "measurements_by_task": {task: {arm: arm_measurements(arm, task) for arm in "ABC"} for task in tasks},
             "status_counts": {arm: {status: sum(row["arm"] == arm and row["status"] == status for row in runs)
                                     for status in sorted({row["status"] for row in runs})} for arm in "ABC"}}
