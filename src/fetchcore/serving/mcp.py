@@ -39,6 +39,7 @@ def create_mcp_server(
         from mcp.server import MCPServer
         from mcp.server.mcpserver.exceptions import ToolError
         from mcp.types import CallToolResult, TextContent
+        from pydantic import TypeAdapter
     except ModuleNotFoundError as exc:  # pragma: no cover - packaging guard
         if exc.name == "mcp":
             raise RuntimeError(
@@ -55,6 +56,7 @@ def create_mcp_server(
             "the MCP server does not make lifecycle or approval decisions."
         ),
     )
+    search_payload_adapter = TypeAdapter(dict[str, object])
 
     @server.tool(name="search")
     def search_tool(
@@ -64,7 +66,7 @@ def create_mcp_server(
         knowledge_types: list[str] | None = None,
         intent: dict[str, object] | None = None,
         response_format: SearchResponseFormat = "full",
-    ) -> dict[str, object]:
+    ) -> Annotated[CallToolResult, dict[str, object]]:
         """Search technical repository knowledge inside the authorized scope.
 
         With response_format="f1", read payload.results. A normalized hit is
@@ -84,7 +86,14 @@ def create_mcp_server(
             )
         except (KnowledgeSearchError, RepositoryRegistryError) as exc:
             raise ToolError(f"FetchCore retrieval failed: {exc.category}") from exc
-        return serialize_search_response(response.to_mapping(), response_format=response_format)
+        payload = serialize_search_response(response.to_mapping(), response_format=response_format)
+        return CallToolResult(
+            content=[TextContent(
+                type="text",
+                text=search_payload_adapter.dump_json(payload, by_alias=True).decode("utf-8"),
+            )],
+            structured_content=search_payload_adapter.dump_python(payload, mode="json", by_alias=True),
+        )
 
     @server.tool(name="find_symbol")
     def find_symbol_tool(

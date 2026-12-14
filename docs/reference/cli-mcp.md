@@ -137,7 +137,8 @@ when a consumer can read candidate-local observation provenance.
   the Search Lab `POST /api/search` request body.
 - **MCP.** Select F1 when the `search` tool advertises `response_format`.
   A structured client can read the F1 object from `structuredContent`.
-  The text block carries equivalent JSON for clients that use text.
+  The text block carries equivalent, compact JSON for clients that use text.
+  Parse the JSON to consume either Full or F1.
 
 ```json
 {"name":"search","arguments":{"query":"runtime configuration","repository":"owner/repo","limit":3,"response_format":"f1"}}
