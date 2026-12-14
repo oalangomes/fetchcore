@@ -102,6 +102,8 @@ def readiness(config_path: Path | None, repository: str | None, cache_root: Path
         }, sort_keys=True, indent=2))
     else:
         click.echo(f"readiness: {payload['status']} backend={report.backend} mode={report.mode}")
+        if "snapshot_generation" in report.observations:
+            click.echo(f"snapshot_generation={report.observations['snapshot_generation']}")
         click.echo(f"repository={report.repository or 'unbound'} requested_revision={report.requested_revision or 'unknown'}")
         for name, fact in sorted(report.checks.items()):
             click.echo(f"{name}={fact.state}" + (f" category={fact.category}" if fact.category else ""))
@@ -568,6 +570,8 @@ def _render_search(
         f"search: backend={response.backend} status={response.status} "
         f"repository={repository}"
     )
+    if "snapshot_generation" in response.metadata:
+        click.echo(f"snapshot_generation={response.metadata['snapshot_generation']}")
     if not response.results:
         click.echo("No evidence returned.")
         return
@@ -631,6 +635,8 @@ def _source_follow_up(command: list[str], repository: str, result: SearchResult)
 def _render_source(result: SourceReadResult) -> None:
     click.echo(f"source: repository={result.repository}")
     click.echo(f"revision={result.revision or 'unavailable'}")
+    if result.snapshot_generation is not None:
+        click.echo(f"snapshot_generation={result.snapshot_generation}")
     click.echo(f"path={result.path}")
     click.echo(
         f"lines={result.line_start}-{result.line_end}/{result.total_lines}"

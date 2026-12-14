@@ -34,6 +34,10 @@
 | MCP `get_related` | Directed observed/resolved relationships, without graph inference. |
 | MCP `navigate_graph` | Optional bounded structural map from an exact canonical symbol seed. |
 
+The [Developer Local SQLite publication contract](../guides/developer-local-sqlite.md#publication-and-content-identity)
+defines the optional `snapshot_generation` field for search, source, status,
+and readiness, including the full and F1 search mappings.
+
 All `repo` commands support `--json`; human and JSON output contain the same
 registration and materialization facts. Group options `--cache-root` and
 repeatable `--allowed-root` precede the subcommand; `add` accepts an optional

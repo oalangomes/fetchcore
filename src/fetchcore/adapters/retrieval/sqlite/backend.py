@@ -261,6 +261,7 @@ class SQLiteBackend:
             metadata={
                 "output_truncated": len(rows) > limit, "intent_translation": [observation.to_mapping()],
                 "snapshot_revision": snapshot.revision, "snapshot_corpus_checksum": snapshot.corpus_checksum,
+                "snapshot_generation": snapshot.snapshot_generation,
                 "semantic_corpus_digest": snapshot.semantic_corpus_digest,
                 **({"effective_channel": "targeted" if exact else channel} if anchors else {}),
             },
@@ -388,6 +389,7 @@ class SQLiteBackend:
             metadata={
                 "output_truncated": output_truncated, "intent_translation": observations,
                 "snapshot_revision": snapshot.revision, "snapshot_corpus_checksum": snapshot.corpus_checksum,
+                "snapshot_generation": snapshot.snapshot_generation,
                 "semantic_corpus_digest": snapshot.semantic_corpus_digest,
                 **({"effective_channel": config.mode, "dense_window_truncated": dense_window_truncated}
                    if path_scoped else {}),

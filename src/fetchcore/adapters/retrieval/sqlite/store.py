@@ -193,11 +193,15 @@ class SQLiteSnapshot:
     def status(self) -> str:
         return "ready"
 
+    @property
+    def snapshot_generation(self) -> str:
+        return self.generation
+
     def to_mapping(self) -> dict[str, object]:
         result = asdict(self)
         for key in ("source_identity", "generation", "structural_coverage"):
             result.pop(key)
-        return {**result, "status": self.status}
+        return {**result, "status": self.status, "snapshot_generation": self.snapshot_generation}
 
 
 @dataclass(frozen=True)

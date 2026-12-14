@@ -155,6 +155,11 @@ def search_with_targeted(
         except KnowledgeSearchError as exc:
             exc.metadata["targeted"] = audit
             raise
+        probe_generation = lookup.metadata.get("snapshot_generation") if lookup is not None else None
+        result_generation = response.metadata.get("snapshot_generation")
+        if (isinstance(probe_generation, str) and isinstance(result_generation, str)
+                and probe_generation != result_generation):
+            audit["lookup_snapshot_generation"] = probe_generation
         broad_examined = (
             response.telemetry.candidates_examined if response.telemetry else len(response.results)
         )
