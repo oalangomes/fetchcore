@@ -67,15 +67,18 @@ def validate_intent_translation(
 ) -> None:
     """Reject unguaranteed required semantics; optional omissions are diagnostic.
 
-    Structured capabilities apply to lexical acquisition only. The current dense
-    and fusion paths cannot enforce hard constraints on their final candidates.
+    Boolean expressions remain lexical. A dense adapter can separately guarantee
+    exact, top-level path and source reference filters before acquisition.
     """
     unsupported = []
     if intent.canonical_query and not capabilities.canonical_query:
         unsupported.append("canonical_query")
     supports_anchors = channel == "lexical" and capabilities.structured_anchors
     supports_expression = channel == "lexical" and capabilities.boolean_expressions
-    if intent.anchors and not supports_anchors:
+    supports_path_anchors = channel == "dense" and capabilities.dense_path_anchors and all(
+        anchor.kind in ("path", "source_ref") for anchor in intent.anchors
+    )
+    if intent.anchors and not (supports_anchors or supports_path_anchors):
         unsupported.append("anchors")
     if intent.expression is not None and (
         not supports_expression

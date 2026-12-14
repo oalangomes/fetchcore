@@ -20,7 +20,7 @@ from fetchcore.retrieval.fusion import (
     DEFAULT_RRF_K, FusedCandidate, FusionCandidate, FusionChannelSignal, FusionInput, FusionKernel, FusionRequest,
 )
 from fetchcore.retrieval.projection_matching import relationships, structural_observations
-from fetchcore.retrieval.targeted import validate_target
+from fetchcore.retrieval.targeted import targetable_anchors, validate_target
 from fetchcore.retrieval.translation import IntentTranslation, validate_intent_translation
 from fetchcore.repository.indexing import KnowledgeDocument
 from fetchcore.telemetry import RetrievalStageTelemetry, RetrievalTelemetry, elapsed_ms, returned_chars
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 _WORD = re.compile(r"[^\W_]+", re.UNICODE)
 _CAPABILITIES = RetrievalBackendCapabilities(
     lexical=True, canonical_query=True, structured_anchors=True, boolean_expressions=True,
-    targeted_lookup=True, dense=True, hybrid=True,
+    targeted_lookup=True, dense=True, hybrid=True, dense_path_anchors=True,
 )
 
 
@@ -159,11 +159,16 @@ def _query(intent: SearchIntent, scope: SearchScope, limit: int) -> tuple[str, t
             constraints.append("d.rowid IN (SELECT rowid FROM lexical WHERE lexical MATCH ?)")
             parameters.append(broad)
         if ranking:
-            prefix = ("WITH ranked AS MATERIALIZED ("
-                      "SELECT rowid, bm25(lexical) AS score FROM lexical WHERE lexical MATCH ?) ")
+            scoped = bool(targetable_anchors(intent))
+            ranking_source = "lexical JOIN documents d ON d.rowid = lexical.rowid" if scoped else "lexical"
+            ranking_filter = " AND " + " AND ".join(constraints) if scoped else ""
+            prefix = (
+                f"WITH ranked AS MATERIALIZED (SELECT lexical.rowid, bm25(lexical) AS score "
+                f"FROM {ranking_source} WHERE lexical MATCH ?{ranking_filter}) "
+            )
             joined = "documents d LEFT JOIN ranked ON d.rowid = ranked.rowid"
             rank = "COALESCE(ranked.score, 0.0)"
-            parameters.insert(0, ranking)
+            parameters = [ranking, *(parameters if scoped else ()), *parameters]
         else:
             prefix, joined, rank = "", "documents d", "0.0"
 
@@ -200,7 +205,6 @@ class SQLiteBackend:
         if anchor.kind not in ("path", "source_ref"):
             raise KnowledgeSearchError("SQLite exact lookup requires a path or source ref",
                                        category="unsupported_capability")
-        validate_target(anchor, scope)
         return self._search(SearchIntent(anchors=(anchor,)), replace(scope, retrieval=None), limit=2, exact=True)
 
     def search(
@@ -216,10 +220,22 @@ class SQLiteBackend:
             raise KnowledgeSearchError("SQLite requires a repository binding", category="repository_scope_required")
         if not 1 <= limit <= 512:
             raise KnowledgeSearchError("SQLite search limit must be between 1 and 512", category="schema_mismatch")
+        anchors = targetable_anchors(intent)
+        for anchor in anchors:
+            validate_target(anchor, scope)
+        path_only = bool(anchors) and len(anchors) == len(intent.anchors) and not (
+            intent.canonical_query.strip() or intent.terms or intent.expression is not None
+            or intent.signals or intent.hints or intent.expansions
+        )
         if scope.retrieval is not None:
             validate_retrieval(scope.retrieval)
-        if scope.retrieval is not None and scope.retrieval.mode != "lexical":
-            return self._vector_search(intent, scope, scope.retrieval, limit, started)
+            if scope.retrieval.mode != "lexical":
+                if limit > CANDIDATE_WINDOW:
+                    raise KnowledgeSearchError(
+                        "SQLite vector results are limited to 80", category="candidate_budget_exceeded",
+                    )
+                if not path_only:
+                    return self._vector_search(intent, scope, scope.retrieval, limit, started)
         validate_intent_translation(intent, channel="lexical", capabilities=self.retrieval_capabilities)
         sql, parameters = _query(intent, scope, limit)
         store = self._store(scope, scope.repository)
@@ -227,15 +243,16 @@ class SQLiteBackend:
             snapshot = store.snapshot(db, revision=scope.revision, branch=scope.branch)
             rows = db.execute(sql, parameters).fetchall()
             results = tuple(
-                _result(store.document(row), snapshot.revision, row["rank"], exact=exact)
+                _result(store.document(row), snapshot.revision, row["rank"], exact=exact or path_only)
                 for row in rows[:limit]
             )
 
         unsupported = tuple(
             name for name, values in (("hints", intent.hints), ("signals", intent.signals)) if values
         )
+        channel = "structured" if path_only and not exact else "lexical"
         observation = IntentTranslation(
-            "lexical", "partially_unsupported" if unsupported else "preserved",
+            channel, "partially_unsupported" if unsupported else "preserved",
             ("optional_semantics_not_consumed",) if unsupported else (), unsupported,
         )
         duration = elapsed_ms(started, time.monotonic())
@@ -245,10 +262,12 @@ class SQLiteBackend:
                 "output_truncated": len(rows) > limit, "intent_translation": [observation.to_mapping()],
                 "snapshot_revision": snapshot.revision, "snapshot_corpus_checksum": snapshot.corpus_checksum,
                 "semantic_corpus_digest": snapshot.semantic_corpus_digest,
+                **({"effective_channel": "targeted" if exact else channel} if anchors else {}),
             },
             telemetry=RetrievalTelemetry(
-                mode="lexical", duration_ms=duration, candidates_examined=len(rows),
+                mode=channel, duration_ms=duration, candidates_examined=len(rows),
                 candidates_returned=len(results), returned_chars=returned_chars(item.content for item in results),
+                budget={"max_results": limit} if anchors and not exact else {},
             ),
         )
 
@@ -268,16 +287,16 @@ class SQLiteBackend:
     def _vector_search(
         self, intent: SearchIntent, scope: SearchScope, config: RetrievalConfig, limit: int, started: float,
     ) -> KnowledgeSearchResponse:
-        if limit > CANDIDATE_WINDOW:
-            raise KnowledgeSearchError("SQLite vector results are limited to 80", category="candidate_budget_exceeded")
         factory = self.embedding_factory
         if factory is None:
             raise KnowledgeSearchError("SQLite has no configured embedding provider", category="provider_unavailable")
         if len(intent.canonical_query) > 4096 or "\0" in intent.canonical_query:
             raise KnowledgeSearchError("SQLite canonical query exceeds supported bounds", category="unsupported_semantics")
-        # The serializer rejects unsupported requirements. Authorized scope filters are applied before KNN.
-        query_text = serialize_query(intent)
+        validate_intent_translation(intent, channel="dense", capabilities=self.retrieval_capabilities)
         constraints, filter_parameters, _ = _filters(intent, scope)
+        # Required anchors are enforced by the SQL predicates, outside the embedding text.
+        query_text = serialize_query(replace(intent, anchors=()) if intent.anchors else intent)
+        path_scoped = bool(intent.anchors)
         hybrid = config.mode == "hybrid"
         lexical_sql = _query(intent, scope, limit) if hybrid else None
         vector = SQLiteVectorIndex(config.dense.embedding, lambda: factory(config))
@@ -294,7 +313,9 @@ class SQLiteBackend:
             query = vector.encode_query(provider, query_text)
             embedding_ms = elapsed_ms(stage, time.monotonic())
             stage = time.monotonic()
-            ranked = vector.acquire(db, query, " AND ".join(constraints) or "1", tuple(filter_parameters), CANDIDATE_WINDOW)
+            ranked, dense_window_truncated = vector.acquire(
+                db, query, " AND ".join(constraints) or "1", tuple(filter_parameters), CANDIDATE_WINDOW,
+            )
             dense_ms = elapsed_ms(stage, time.monotonic())
             dense_rows = {str(row["id"]): row for row, _ in ranked[:limit]}
             dense_scores = {str(row["id"]): max(0.0, min(1.0, 1.0 - distance / 2))
@@ -310,10 +331,12 @@ class SQLiteBackend:
                 )
 
             stage = time.monotonic()
-            lexical = (
-                tuple(_result(store.document(row), snapshot.revision, row["rank"], exact=False)
-                      for row in db.execute(*lexical_sql).fetchmany(limit))
-                if lexical_sql is not None else ()
+            lexical_rows = (
+                db.execute(*lexical_sql).fetchmany(limit + int(path_scoped)) if lexical_sql is not None else []
+            )
+            lexical = tuple(
+                _result(store.document(row), snapshot.revision, row["rank"], exact=False)
+                for row in lexical_rows[:limit]
             )
             lexical_ms = elapsed_ms(stage, time.monotonic())
             stage = time.monotonic()
@@ -347,15 +370,30 @@ class SQLiteBackend:
                                               ("expansions", intent.expansions)) if items),
             ).to_mapping()
         ]
+        output_truncated = len(ranked) > limit
+        if path_scoped:
+            output_truncated |= (
+                dense_window_truncated
+                or len(lexical_rows) > limit
+                or len(dense_rows.keys() | lexical_hits.keys()) > limit
+            )
+            if hybrid:
+                observations.append(IntentTranslation(
+                    "lexical", "partially_unsupported" if intent.hints or intent.signals else "preserved",
+                    ("optional_semantics_not_consumed",) if intent.hints or intent.signals else (),
+                    tuple(name for name, items in (("hints", intent.hints), ("signals", intent.signals)) if items),
+                ).to_mapping())
         return KnowledgeSearchResponse(
             backend=self.backend_id, status="success", results=results, duration_ms=duration,
             metadata={
-                "output_truncated": len(ranked) > limit, "intent_translation": observations,
+                "output_truncated": output_truncated, "intent_translation": observations,
                 "snapshot_revision": snapshot.revision, "snapshot_corpus_checksum": snapshot.corpus_checksum,
                 "semantic_corpus_digest": snapshot.semantic_corpus_digest,
+                **({"effective_channel": config.mode, "dense_window_truncated": dense_window_truncated}
+                   if path_scoped else {}),
             },
             telemetry=RetrievalTelemetry(
-                mode=config.mode, duration_ms=duration, candidates_examined=len(ranked) + len(lexical),
+                mode=config.mode, duration_ms=duration, candidates_examined=len(ranked) + len(lexical_rows),
                 candidates_returned=len(results), returned_chars=returned_chars(item.content for item in results),
                 stages=(
                     RetrievalStageTelemetry("embedding", embedding_ms),
