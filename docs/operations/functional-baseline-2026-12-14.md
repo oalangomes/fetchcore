@@ -36,4 +36,4 @@ O sync incremental do FetchCore levou 20,91 s e publicou 4 documentos novos, atu
 
 Os resultados acima conservam revisões e regimes originais e não medem a utilidade do FetchCore para tarefas futuras do Codex. O teste de catálogo local vê dois diretórios históricos ignorados pelo Git e falha também na master anterior à #302. A cópia versionada dessa mesma revisão passa. A reprodução ficou registrada na [revisão da #302](https://github.com/oalangomes/fetchcore/pull/302#issuecomment-7707409400) e os artefatos foram preservados.
 
-A [#42](https://github.com/oalangomes/fetchcore/issues/42) está estacionada e a [PR #298](https://github.com/oalangomes/fetchcore/pull/298) segue congelada como draft. A [proposta de utilidade com Codex](../../studies/codex-utility/PROTOCOL.md) está pendente de revisão.
+A [#42](https://github.com/oalangomes/fetchcore/issues/42) está estacionada e a [PR #298](https://github.com/oalangomes/fetchcore/pull/298) segue congelada como draft. A [proposta de utilidade com Codex](../../studies/codex-utility/PROTOCOL.md) é acompanhada pela issue #304.
