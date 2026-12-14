@@ -80,7 +80,7 @@ def search_with_targeted(
     intent: SearchIntent,
     scope: SearchScope,
 ) -> KnowledgeSearchResponse:
-    """Return a unique exact source or search with the original intent."""
+    """Return one exact evidence record or acquire within the required anchors."""
     started = time.monotonic()
     mode = scope.retrieval.mode if scope.retrieval else "lexical"
     if scope.retrieval is not None and scope.retrieval.targeted == "disabled":
@@ -150,6 +150,8 @@ def search_with_targeted(
         try:
             _validate_broad(intent, mode, backend)
             response = backend.search(intent, scope, ())
+            for result in response.results:
+                _validate_hit(result, targets, scope)
         except KnowledgeSearchError as exc:
             exc.metadata["targeted"] = audit
             raise

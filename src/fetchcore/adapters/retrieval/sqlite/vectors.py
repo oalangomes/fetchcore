@@ -312,7 +312,7 @@ class SQLiteVectorIndex:
     @staticmethod
     def acquire(
         db: sqlite3.Connection, query: bytes, where: str, parameters: tuple[object, ...], budget: int,
-    ) -> tuple[tuple[sqlite3.Row, float], ...]:
+    ) -> tuple[tuple[tuple[sqlite3.Row, float], ...], bool]:
         sql = (
             "WITH nearest AS MATERIALIZED (SELECT rowid, distance FROM vector_entries"
             " WHERE embedding MATCH ? AND k = ? AND rowid IN"
@@ -327,7 +327,7 @@ class SQLiteVectorIndex:
             if any(row["id"] is None or row["id"] != row["bound_id"] for row in rows):
                 raise _error("SQLite vector result conflicts with its canonical row binding", "index_stale")
             if len(rows) <= budget or rows[budget - 1]["vector_distance"] != rows[-1]["vector_distance"]:
-                return tuple((row, float(row["vector_distance"])) for row in rows[:budget])
+                return tuple((row, float(row["vector_distance"])) for row in rows[:budget]), len(rows) > budget
             if limit == _MAX_VEC0_K:
                 raise _error("SQLite vector tie exceeds the exact candidate limit", "candidate_budget_exceeded")
             limit = min(limit * 2, _MAX_VEC0_K)
