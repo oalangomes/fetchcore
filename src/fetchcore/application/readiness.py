@@ -469,6 +469,8 @@ def _inspect_sqlite(
                 fingerprints["projection"] = snapshot["projection_fingerprint"]
                 fingerprints["indexing"] = snapshot["indexing_fingerprint"]
                 observations["semantic_corpus_digest"] = snapshot["semantic_corpus_digest"]
+                if "snapshot_generation" in snapshot:
+                    observations["snapshot_generation"] = snapshot["snapshot_generation"]
                 require_snapshot_branch(config.branch, snapshot.get("branch"))
                 checks["snapshot"] = (
                     ReadinessFact("incompatible", reason) if currentness == "incompatible" else ReadinessFact("ready")

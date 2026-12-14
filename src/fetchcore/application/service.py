@@ -157,6 +157,7 @@ class SourceReadResult:
     line_end: int
     total_lines: int
     truncated: bool
+    snapshot_generation: str | None = None
 
     def to_mapping(self) -> dict[str, object]:
         return {
@@ -169,6 +170,7 @@ class SourceReadResult:
             "line_end": self.line_end,
             "total_lines": self.total_lines,
             "truncated": self.truncated,
+            **({"snapshot_generation": self.snapshot_generation} if self.snapshot_generation is not None else {}),
         }
 
 
@@ -875,6 +877,7 @@ class RetrievalApplicationService:
         repository, relative_path = binding.repository, reference.path
         line_start, line_end = reference.line_range(request.line_start, request.line_end)
         authorized_checksums: set[str] | None = None
+        snapshot_generation: str | None = None
         if binding.repository_paths and not any(
             relative_path == prefix or relative_path.startswith(prefix.rstrip("/") + "/")
             for prefix in binding.repository_paths
@@ -885,7 +888,7 @@ class RetrievalApplicationService:
             )
         if binding.knowledge_types or binding.branch is not None or binding.backend == "sqlite":
             with self._structural_read(binding) as store:
-                binding, authorized_checksums = self._source_snapshot(
+                binding, authorized_checksums, snapshot_generation = self._source_snapshot(
                     store, binding, request, relative_path,
                 )
         if binding.revision is None and request.revision is not None:
@@ -990,6 +993,7 @@ class RetrievalApplicationService:
                 line_end=0,
                 total_lines=0,
                 truncated=False,
+                snapshot_generation=snapshot_generation,
             )
 
         start, end = _source_window(
@@ -1011,15 +1015,17 @@ class RetrievalApplicationService:
             line_end=bounded_end,
             total_lines=total_lines,
             truncated=truncated,
+            snapshot_generation=snapshot_generation,
         )
 
     @staticmethod
     def _source_snapshot(
         store: OperationalIndexStore, binding: RepositoryBinding,
         request: SourceReadRequest, relative_path: str,
-    ) -> tuple[RepositoryBinding, set[str] | None]:
+    ) -> tuple[RepositoryBinding, set[str] | None, str | None]:
         repository = binding.repository
         authorized_checksums: set[str] | None = None
+        snapshot_generation: str | None = None
         snapshot = store.load_snapshot(repository)
         if binding.branch is not None:
             require_snapshot_branch(binding.branch, getattr(snapshot, "branch", None))
@@ -1056,10 +1062,12 @@ class RetrievalApplicationService:
                     category="candidate_limit_exceeded",
                 )
             current = store.load_snapshot(repository)
+            generation = getattr(snapshot, "snapshot_generation", None)
             if (current.revision != snapshot.revision
                     or current.corpus_checksum != snapshot.corpus_checksum
                     or getattr(current, "semantic_corpus_digest", None)
                     != getattr(snapshot, "semantic_corpus_digest", None)
+                    or getattr(current, "snapshot_generation", None) != generation
                     or (binding.branch is not None and current.branch != snapshot.branch)):
                 raise KnowledgeSearchError(
                     "source authorization snapshot changed during lookup",
@@ -1080,7 +1088,11 @@ class RetrievalApplicationService:
                     "source type is outside the authorized repository scope",
                     category="unauthorized_source",
                 )
-        return binding, authorized_checksums
+            # For SQLite the lookup and publication identity share one read view.
+            # The file read must still match one of its authorized checksums.
+            if isinstance(generation, str):
+                snapshot_generation = generation
+        return binding, authorized_checksums, snapshot_generation
 
     def _binding(self, repository: str | None) -> RepositoryBinding:
         if repository is None:
