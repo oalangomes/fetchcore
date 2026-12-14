@@ -1,5 +1,7 @@
 # Qualificação do piloto Codex CLI · 14 de dezembro de 2026
 
+A rodada adicional está registrada em [Requalificação MCP e prontidão do estudo principal](FOLLOWUP.md).
+
 **Parecer NO-GO para as 108 sessões.** As seis sessões autorizadas concluíram os turnos e produziram respostas. As quatro tentativas de busca MCP foram recusadas pelo cliente. O catálogo estava disponível, mas a política de aprovação impediu as chamadas nas sessões B e C. Com isso, a rodada qualificou parte da instrumentação e detectou uma falha de tratamento. Ela não sustenta estimativas de efeito para B−A, C−B ou C−A. [Issue #304](https://github.com/oalangomes/fetchcore/issues/304) · [PR #303](https://github.com/oalangomes/fetchcore/pull/303)
 
 ## O que foi verificado
@@ -47,6 +49,6 @@ Interromper ao alcançar o primeiro limite de sessão, input, output, tempo ou c
 
 ## Reprodução e entrega
 
-A [qualificação](qualify.py) só aceita Q1/Q2 e requer escolha explícita entre preflight e inferência. O preflight usa o mesmo cliente e as mesmas montagens sem enviar `turn/start`. A preparação [corpus.py](corpus.py) exige o wheel congelado, perfis SQLite de origem, commits e publicação de origem, e cria diretórios descartáveis fora dos checkouts. Use o Python do ambiente do wheel e dependências do FetchCore, com o pacote instalado do wheel primeiro em `PYTHONPATH`. O preparo autentica os arquivos instalados contra o wheel e abre o banco ativo em leitura para gerar a cópia. A sessão usa a cópia e não aciona sync. As duas rotinas expõem seus argumentos com `--help`.
+A versão histórica do harness aceitava Q1/Q2. A versão atual da [qualificação](qualify.py) aceita somente o preflight ou a rodada adicional B/C em Q2. O preflight usa o mesmo cliente e as mesmas montagens sem enviar `turn/start`. A preparação [corpus.py](corpus.py) exige o wheel congelado, perfis SQLite de origem, commits e publicação de origem, e cria diretórios descartáveis fora dos checkouts. Use o Python do ambiente do wheel e dependências do FetchCore, com o pacote instalado do wheel primeiro em `PYTHONPATH`. O preparo autentica os arquivos instalados contra o wheel e abre o banco ativo em leitura para gerar a cópia. A sessão usa a cópia e não aciona sync. As duas rotinas expõem seus argumentos com `--help`.
 
 O bundle local restrito mantém `freeze/ground-truth.json`, os recibos de publicação `*/publication.json`, `qualification-v1/` com JSONL, OTLP e pacote cego, e `preflight-repair-v1/` com os controles da versão seguinte. Os JSON públicos preservam hashes e medidas agregáveis sem publicar respostas, credenciais ou a rubrica. A qualificação mede funções de transporte e instrumentação. Inferir adoção requer comprovar o tratamento em uma rodada autorizada, completar a revisão independente da rubrica e manter explícita a limitação de 12 tarefas, a dependência interna dos blocos, o efeito de cache e a diferença entre disponibilidade e uso assistido da skill.

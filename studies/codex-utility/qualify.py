@@ -1,4 +1,4 @@
-"""Qualify six disposable Codex CLI turns. This program cannot run the main study."""
+"""Run the authorized B/C follow-up or exercise the controls without model turns."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 from queue import Empty, Queue
-import secrets
 import shutil
 import signal
 import socketserver
@@ -20,15 +19,13 @@ from threading import Thread
 import time
 
 from corpus import REPOSITORIES, SKILL, manifest, sha256, verify_database, write_json
+from execution import FOLLOWUP, Budget, Slot, execute
 
 ROOT = Path(__file__).resolve().parent
 VERSION = "codex-cli 0.172.0"
 MODEL = "gpt-6-luna"
 EFFORT = "low"
-TIMEOUT = 480
 TOOL_LIMIT = 40
-INPUT_LIMIT = 1_200_000
-OUTPUT_LIMIT = 42_000
 TOOL_TYPES = {"commandExecution", "mcpToolCall", "dynamicToolCall", "webSearch",
               "fileChange", "collabAgentToolCall", "imageGeneration", "imageView"}
 MCP_TOOLS = {"search", "get_source", "find_symbol", "get_related", "analyze_impact", "navigate_graph"}
@@ -74,7 +71,12 @@ class Rpc:
                 self.queue.put(line)
             self.queue.put(None)
 
-        Thread(target=read, daemon=True).start()
+        self.reader = Thread(target=read, daemon=True)
+        self.reader.start()
+        self.turn = None
+        self.active_thread = None
+        self.terminal = False
+        self.interrupted = False
 
     def record(self, direction: str, value: dict) -> None:
         append_json(self.events, {"direction": direction, "elapsed_s": time.monotonic() - self.started,
@@ -98,6 +100,9 @@ class Rpc:
             raise TimeoutError("Codex session deadline") from exc
         if line is None:
             raise RuntimeError(f"Codex stdio closed (exit {self.process.poll()})")
+        return self.receive(line)
+
+    def receive(self, line: str) -> dict:
         value = json.loads(line)
         if not isinstance(value, dict):
             raise ValueError("Codex emitted a non-object")
@@ -106,7 +111,33 @@ class Rpc:
             if "id" in value:
                 raise RuntimeError(f"unexpected server request: {value['method']}")
             self.notifications.append(value)
+            if value["method"] == "turn/started":
+                self.turn = value["params"]["turn"]["id"]
+            if value["method"] == "turn/completed":
+                self.terminal = True
         return value
+
+    def interrupt(self) -> None:
+        if self.turn is not None and not self.terminal and not self.interrupted:
+            self.interrupted = True
+            self.send("turn/interrupt", {"threadId": self.active_thread, "turnId": self.turn})
+
+    def drain(self) -> None:
+        """Process buffered stdout after the subprocess exits, including post-terminal usage."""
+        self.reader.join(timeout=2)
+        if self.reader.is_alive():
+            raise RuntimeError("Codex event stream did not close")
+        errors = []
+        while not self.queue.empty():
+            line = self.queue.get_nowait()
+            if line is None:
+                break
+            try:
+                self.receive(line)
+            except (ValueError, RuntimeError) as exc:
+                errors.append(str(exc))
+        if errors:
+            raise RuntimeError("; ".join(errors))
 
     def call(self, method: str, params: dict) -> dict:
         identifier = self.send(method, params)
@@ -123,10 +154,17 @@ def metrics(notifications: list[dict]) -> dict:
     completed = {}
     usage = None
     answer = None
+    quota = []
     for event in notifications:
         method, params = event["method"], event.get("params", {})
         if method == "thread/tokenUsage/updated":
-            usage = params["tokenUsage"]["total"]
+            latest = params["tokenUsage"]["total"]
+            fields = ("inputTokens", "cachedInputTokens", "outputTokens", "reasoningOutputTokens", "totalTokens")
+            if usage is not None and any(latest[field] < usage[field] for field in fields):
+                raise ValueError("cumulative token usage regressed")
+            usage = latest
+        if method == "account/rateLimits/updated":
+            quota.append(params["rateLimits"])
         if method in {"item/started", "item/completed"}:
             item = params["item"]
             if item["type"] in TOOL_TYPES:
@@ -145,7 +183,21 @@ def metrics(notifications: list[dict]) -> dict:
     tools = [{**started.get(key, {}), **completed.get(key, {})} for key in (started | completed)]
     failures = [item for item in completed.values() if item.get("error") or
                 item.get("status") in {"failed", "declined"} or item.get("exitCode") not in {0, None}]
+    mcp = []
+    for item in completed.values():
+        if item["type"] != "mcpToolCall":
+            continue
+        result = item.get("result")
+        success = item.get("status") == "completed" and bool(result) and not result.get("isError")
+        payload = result.get("content") or result.get("structuredContent") if success else None
+        mcp.append({"id": item["id"], "server": item.get("server"), "tool": item.get("tool"),
+                    "status": item.get("status"), "payload_bytes": len(json.dumps(
+                        payload, ensure_ascii=False, separators=(",", ":"),
+                    ).encode()) if payload is not None else 0,
+                    "duration_ms": item.get("durationMs"), "error": item.get("error")})
     return {"tokens": tokens, "tools_started": len(tools), "tools_completed": len(completed),
+            "mcp_results": mcp, "quota_event_count": len(quota),
+            "last_quota_snapshot": quota[-1] if quota else None,
             "tool_failures": len(failures),
             "mcp_calls": sum(tool["type"] == "mcpToolCall" for tool in tools),
             "tool_output_bytes": sum(len(json.dumps(
@@ -419,16 +471,18 @@ def check_mcp(rpc: Rpc, thread: str, snapshot: dict) -> dict:
             "generation": source["snapshot_generation"], "revision": source["revision"]}
 
 
-def observe_turn(rpc: Rpc, thread: str, block: dict, arm: str, remaining: dict) -> tuple[str, float]:
+def observe_turn(rpc: Rpc, thread: str, block: dict, arm: str, budget: Budget) -> tuple[str, float]:
     prompt = COMMON + block["prompt"]
     inputs = [{"type": "text", "text": prompt, "text_elements": []}]
     if arm == "C":
         inputs = [{"type": "skill", "name": SKILL, "path": f"/home/pilot/.agents/skills/{SKILL}/SKILL.md"},
                   {"type": "text", "text": "$" + SKILL, "text_elements": []}, *inputs]
     t0 = time.monotonic()
+    rpc.active_thread = thread
     response = rpc.call("turn/start", {"threadId": thread, "input": inputs, "effort": EFFORT,
                                        "outputSchema": OUTPUT_SCHEMA})
     turn = response["turn"]["id"]
+    rpc.turn = turn
     limit = None
     while True:
         event = rpc.read()
@@ -440,10 +494,10 @@ def observe_turn(rpc: Rpc, thread: str, block: dict, arm: str, remaining: dict) 
             tokens = observed["tokens"] or {}
             if observed["tools_started"] >= TOOL_LIMIT:
                 limit = "tool_limit"
-            if any(tokens.get(key, 0) >= value for key, value in remaining.items()):
-                limit = "token_limit"
+            if reasons := budget.crossed(tokens):
+                limit = reasons[0]
             if limit:
-                rpc.send("turn/interrupt", {"threadId": thread, "turnId": turn})
+                rpc.interrupt()
 
 
 def invocation(paths: Path, thread: str) -> list[str]:
@@ -461,13 +515,19 @@ def invocation(paths: Path, thread: str) -> list[str]:
     return kinds
 
 
-def run(args, job: dict, arm: str, directory: Path, remaining: dict) -> tuple[dict, dict | None]:
+def run(args, job: dict, arm: str, directory: Path, budget: Budget) -> tuple[dict, dict | None]:
     directory.mkdir(mode=0o700)
     corpus = args.corpora[job["corpus"]].resolve()
     skill = args.corpora["fetchcore"].resolve() / SKILL if arm == "C" else None
     workspace = corpus / "workspace"
     publication = json.loads((corpus / "publication.json").read_text())
     snapshot = publication["snapshot"]
+    pinned = args.registration["corpora"][job["corpus"]]
+    identity = snapshot | publication
+    if any(identity[key] != value for key, value in pinned.items() if key != "profile"):
+        raise ValueError("prepared corpus differs from the frozen registration")
+    if skill and sha256(skill / "SKILL.md") != args.registration["skill"]["sha256"]:
+        raise ValueError("official skill differs from the frozen registration")
     database, = (corpus / "sqlite").glob("*.sqlite3")
     if (sha256(database) != publication["database_sha256"]
             or sha256(corpus / "profile.json") != publication["profile_sha256"]
@@ -528,16 +588,28 @@ def run(args, job: dict, arm: str, directory: Path, remaining: dict) -> tuple[di
                 [*command, "/client/bin/codex", "--strict-config", "app-server", "--listen", "stdio://"],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, text=True, start_new_session=True,
             ) as process:
-                rpc = Rpc(process, events, t0 + TIMEOUT)
+                rpc = Rpc(process, events, min(budget.deadline, t0 + budget.limits.session_seconds))
                 try:
                     thread, receipt = preflight(rpc, arm, port, snapshot)
                     write_json(directory / "isolation.json", receipt)
                     if args.preflight_only:
                         summary["status"] = "preflight_passed"
+                    elif reasons := budget.crossed(dispatch=True):
+                        summary.update(status="not_started", stop_reasons=reasons)
                     else:
                         summary["started_model_turn"] = True
                         summary["status"] = "running"
-                        summary["status"], summary["turn_seconds"] = observe_turn(rpc, thread, job, arm, remaining)
+                        summary["status"], summary["turn_seconds"] = observe_turn(rpc, thread, job, arm, budget)
+                except TimeoutError:
+                    rpc.interrupt()
+                    rpc.deadline = time.monotonic() + 2
+                    # A grace period collects usage from the request already in flight.
+                    try:
+                        while not rpc.terminal:
+                            rpc.read()
+                    except (TimeoutError, RuntimeError):
+                        pass
+                    raise
                 finally:
                     if process.poll() is None:
                         process.stdin.close()
@@ -546,6 +618,7 @@ def run(args, job: dict, arm: str, directory: Path, remaining: dict) -> tuple[di
                         except subprocess.TimeoutExpired:
                             os.killpg(process.pid, signal.SIGKILL)
                             process.wait()
+                    rpc.drain()
     except (TimeoutError, subprocess.TimeoutExpired) as exc:
         summary.update(status="timeout", error=str(exc))
     except (RuntimeError, ValueError, OSError, KeyError) as exc:
@@ -573,48 +646,45 @@ def run(args, job: dict, arm: str, directory: Path, remaining: dict) -> tuple[di
     return summary, answer
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+def client_arguments(parser: argparse.ArgumentParser) -> None:
     for key in ("output", "auth", "python", "installed", "fetchcore", "runnerops"):
         parser.add_argument(f"--{key}", type=Path, required=True)
     parser.add_argument("--codex", type=Path, default=shutil.which("codex"))
     parser.add_argument("--rg", type=Path, default=shutil.which("rg"))
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--preflight-only", action="store_true")
-    mode.add_argument("--run-qualification", action="store_true")
-    args = parser.parse_args()
+
+
+def configure_client(args, registration: dict) -> None:
     args.corpora = {key: getattr(args, key) for key in REPOSITORIES}
-    qualification = json.loads((ROOT / "qualification.json").read_text())
-    if len(qualification) != 2 or len({block["id"] for block in qualification}) != 2:
-        parser.error("two distinct disposable tasks are required")
+    args.registration = registration
     args.output = args.output.resolve()
-    args.output.mkdir(mode=0o700)
     args.python = args.python.absolute()
     args.installed = args.installed.resolve()
-    results, answer_key, evaluator = [], {}, []
-    remaining = {"inputTokens": INPUT_LIMIT, "outputTokens": OUTPUT_LIMIT}
-    deadline = time.monotonic() + 6 * (TIMEOUT + 8)
-    for job in qualification:
-        if set(job["order"]) != {"A", "B", "C"} or len(job["order"]) != 3 or not job["id"].startswith("Q"):
-            parser.error("invalid qualification block")
-        for arm in job["order"]:
-            if min(remaining.values()) <= 0 or time.monotonic() >= deadline:
-                results.append({"task": job["id"], "arm": arm, "status": "global_limit"})
-                continue
-            receipt, answer = run(args, job, arm, args.output / f"{job['id']}-{arm}", remaining)
-            results.append(receipt)
-            print(job["id"], arm, receipt["status"], receipt.get("error", ""), flush=True)
-            if receipt.get("tokens"):
-                for key in remaining:
-                    remaining[key] -= receipt["tokens"][key]
-            if answer is not None:
-                identifier = secrets.token_hex(8)
-                evaluator.append({"id": identifier, "task": job["id"], "enunciado": job["prompt"], **answer})
-                answer_key[identifier] = {"task": job["id"], "arm": arm}
-    secrets.SystemRandom().shuffle(evaluator)
-    write_json(args.output / "summary.json", {"runs": results, "remaining_tokens": remaining})
-    write_json(args.output / "evaluator.json", evaluator)
-    write_json(args.output / "private-evaluator-key.json", answer_key)
+    if sha256(args.codex.resolve()) != registration["client"]["binary_sha256"]:
+        raise ValueError("Codex binary differs from the frozen registration")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    client_arguments(parser)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--preflight-only", action="store_true")
+    mode.add_argument("--run-followup", action="store_true")
+    args = parser.parse_args()
+    registration = json.loads((ROOT / "freeze.json").read_text())
+    configure_client(args, registration)
+    qualification_file = ROOT / "qualification.json"
+    if sha256(qualification_file) != registration["qualification_sha256"]:
+        raise ValueError("qualification task file differs from the frozen registration")
+    qualification = json.loads(qualification_file.read_text())
+    task, = (job for job in qualification if job["id"] == "Q2")
+    slots = [Slot(task["id"], task["corpus"], 1, arm) for arm in ("B", "C")]
+
+    def start(slot, directory, budget):
+        receipt, answer = run(args, task, slot.arm, directory, budget)
+        print(slot.key, receipt["status"], flush=True)
+        return receipt, answer
+
+    execute(slots, start, args.output, FOLLOWUP)
 
 
 if __name__ == "__main__":
