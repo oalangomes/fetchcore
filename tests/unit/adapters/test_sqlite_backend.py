@@ -12,6 +12,7 @@ import sys
 
 import pytest
 
+from fetchcore.adapters.retrieval.sqlite.backend import SQLiteBackend
 from fetchcore.adapters.retrieval.sqlite.store import SQLiteIndexStore, probe_sqlite_runtime
 from fetchcore.application.composition import EmbeddingProviderRegistry
 from fetchcore.application.indexing import RepositoryIndexApplicationService, build_index_context
@@ -507,6 +508,54 @@ def test_publication_provenance_transport_round_trip(fixture, backend: str) -> N
         status = runner.invoke(main, ["index", *flags[2:], "status", repository, "--json"])
         assert status.exit_code == 0, (status.output, status.exception)
         assert json.loads(status.output)["result"]["snapshot"]["snapshot_generation"] == generation
+
+
+def test_path_scoped_probe_identifies_a_different_generation(
+    fixture, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo, repositories, config = fixture
+    repository = config.repository
+    assert repository is not None
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "add", ".")
+    _git(repo, "-c", "user.name=SQLite test", "-c", "user.email=sqlite@example.test",
+         "commit", "-qm", "Initial workspace")
+    revision = _git(repo, "rev-parse", "HEAD")
+    writer = RepositoryIndexApplicationService(
+        repositories, backend="sqlite", backend_settings=config.backend_settings,
+    )
+    first = writer.run("rebuild", repository)["execution"]["snapshot"]["snapshot_generation"]
+    reader = RepositoryRetrievalApplicationService(repositories, config, bind_repository=repository)
+    request = SearchRequest(intent=SearchIntent(anchors=(Anchor("path", "new.py"),)))
+    lookup = SQLiteBackend.lookup_exact
+
+    with monkeypatch.context() as race:
+        def lookup_then_publish(backend, anchor, scope):
+            probe = lookup(backend, anchor, scope)
+            assert probe.metadata["snapshot_generation"] == first
+            assert not probe.results
+            source = repo / "new.py"
+            source.write_text("def one():\n    return 1\n\ndef two():\n    return 2\n", encoding="utf-8")
+            _git(repo, "add", "--intent-to-add", source.name)
+            assert writer.run("sync", repository)["mode"] == "incremental"
+            return probe
+
+        race.setattr(SQLiteBackend, "lookup_exact", lookup_then_publish)
+        response = reader.search(request)
+
+    assert _git(repo, "rev-parse", "HEAD") == revision
+    assert len(response.results) == 2
+    assert all(hit.source == "new.py" and hit.revision == revision for hit in response.results)
+    second = _store(config).load_snapshot(repository).generation
+    assert response.metadata["snapshot_generation"] == second != first
+    assert response.metadata["targeted"]["outcome"] == "not_found"
+    assert response.metadata["targeted"]["lookup_snapshot_generation"] == first
+    encoded = serialize_search_response(response.to_mapping(), response_format="f1")
+    assert decode_search_response_f1(encoded) == response.to_mapping()
+
+    same_generation = reader.search(request)
+    assert same_generation.metadata["targeted"]["outcome"] == "exact_ambiguous"
+    assert "lookup_snapshot_generation" not in same_generation.metadata["targeted"]
 
 
 def test_git_delta_matches_rebuild_and_reopens_in_another_process(fixture) -> None:
