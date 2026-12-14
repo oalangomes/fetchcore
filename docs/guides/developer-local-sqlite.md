@@ -108,8 +108,11 @@ checksums for files, document checksums for indexed content, and
 The CLI puts these JSON mappings under its usual `result` envelope.
 The field is optional. Other adapters may omit it. SQLite already persists the
 ID, so existing compatible snapshots expose it without a schema migration,
-fingerprint change, or reindex. A separate operation can observe a newer
-generation. Source reads open the current workspace and verify its bytes
+fingerprint change, or reindex. A targeted probe and the subsequent scoped
+acquisition can observe different publications. When both IDs are available
+and differ, `metadata.targeted.lookup_snapshot_generation` identifies the
+publication behind the probe diagnostics. `metadata.snapshot_generation`
+always identifies the results. Source reads open the current workspace and verify its bytes
 against the checksum from the authorizing publication and the requested
 checksum, if supplied. The ID records that authorization. The API has no
 generation precondition or historical-read endpoint.
