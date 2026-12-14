@@ -28,7 +28,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Review Qdrant OPERATIONAL preflight | [Qdrant preflight 2026-10-17](operations/qdrant-operational-preflight-2026-10-17.md) |
 | Review backend reconciliation evidence | [Backend reconciliation 2026-11-09](operations/backend-reconciliation-2026-11-09.md) |
 | Review the December SolrCloud baseline and extraction-runtime findings | [Operational acceptance 2026-12-08](operations/operational-closure-2026-12-08.md) |
-| Inspect the adopted #300 baseline and review the Codex utility protocol | [Functional baseline 2026-12-14](operations/functional-baseline-2026-12-14.md) and [Codex utility protocol](../studies/codex-utility/PROTOCOL.md) and [qualification results](../studies/codex-utility/QUALIFICATION.md) and [MCP follow-up](../studies/codex-utility/FOLLOWUP.md) and [staged protocol](../studies/codex-utility/STAGED-PROTOCOL.md) |
+| Inspect the adopted #300 baseline and review the Codex utility protocol | [Functional baseline 2026-12-14](operations/functional-baseline-2026-12-14.md) and [Codex utility protocol](../studies/codex-utility/PROTOCOL.md) and [qualification results](../studies/codex-utility/QUALIFICATION.md) and [MCP follow-up](../studies/codex-utility/FOLLOWUP.md) and [pilot closeout](../studies/codex-utility/CLOSEOUT.md) |
 | Review P0.2 operational acceptance | [P0.2 acceptance](operations/p02-operational-acceptance-2026-10-19.md) |
 | Review the initial P0.2 read-only inventory | [P0.2 preflight](operations/p02-operational-preflight-2026-10-19.md) |
 | Review Qdrant OPERATIONAL acceptance | [Qdrant lifecycle gate 2026-10-18](benchmarks/results/qdrant-operational-acceptance-2026-10-18.md) |

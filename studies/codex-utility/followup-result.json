@@ -47,23 +47,6 @@
         "skill_invocations": [],
         "slot": "Q2-1-B",
         "source": {
-          "final_references": [
-            {
-              "end": 172,
-              "path": "src/fetchcore/repository/postman_extraction.py",
-              "start": 153
-            },
-            {
-              "end": 83,
-              "path": "src/fetchcore/repository/postman_extraction.py",
-              "start": 73
-            },
-            {
-              "end": 137,
-              "path": "src/fetchcore/repository/postman_extraction.py",
-              "start": 120
-            }
-          ],
           "generation": "acc49e3338374b388752ceb36ebfbad2",
           "lines": [
             1,
@@ -74,7 +57,6 @@
           "sha256": "347c24970c12380d8a3225ab4dae45096398cdf7df9061dd9445b7a2cb15f5dc"
         },
         "status": "completed",
-        "thread_fingerprint": "fc5f789bb25e4c8e5e3808c8fafd7383b12821a507c92ef507c1939a55594ef8",
         "tokens": {
           "cacheWriteInputTokens": 0,
           "cachedInputTokens": 37632,
@@ -87,7 +69,6 @@
         "tools": [
           {
             "app_server_duration_ms": 213,
-            "call_id": "exec-2496568c-6ed8-4f97-ac4b-959e36d3a822",
             "exact_provider_context_bytes": null,
             "mcp_content_json_bytes": 563169,
             "mcp_text_utf8_bytes": 525119,
@@ -99,7 +80,6 @@
           },
           {
             "app_server_duration_ms": 43,
-            "call_id": "exec-35248cf4-d956-401b-a4e4-6fcd769a0999",
             "exact_provider_context_bytes": null,
             "mcp_content_json_bytes": 8826,
             "mcp_text_utf8_bytes": 8202,
@@ -141,18 +121,6 @@
         ],
         "slot": "Q2-1-C",
         "source": {
-          "final_references": [
-            {
-              "end": 172,
-              "path": "src/fetchcore/repository/postman_extraction.py",
-              "start": 153
-            },
-            {
-              "end": 148,
-              "path": "src/fetchcore/repository/postman_extraction.py",
-              "start": 119
-            }
-          ],
           "generation": "acc49e3338374b388752ceb36ebfbad2",
           "lines": [
             119,
@@ -163,7 +131,6 @@
           "sha256": "347c24970c12380d8a3225ab4dae45096398cdf7df9061dd9445b7a2cb15f5dc"
         },
         "status": "completed",
-        "thread_fingerprint": "3bfab3e5fe9b69c3d3bc452c4975652e1f694a89d4371c1e0efebfbd4a3f9b2d",
         "tokens": {
           "cacheWriteInputTokens": 0,
           "cachedInputTokens": 42368,
@@ -176,7 +143,6 @@
         "tools": [
           {
             "app_server_duration_ms": 148,
-            "call_id": "exec-ae4c6a3c-979b-4672-bb98-568ff8725c7f",
             "exact_provider_context_bytes": null,
             "mcp_content_json_bytes": 321231,
             "mcp_text_utf8_bytes": 299229,
@@ -188,7 +154,6 @@
           },
           {
             "app_server_duration_ms": 56,
-            "call_id": "exec-bf809ca4-db3d-435e-beac-cb6d67c66fb5",
             "exact_provider_context_bytes": null,
             "mcp_content_json_bytes": 3220,
             "mcp_text_utf8_bytes": 2991,
