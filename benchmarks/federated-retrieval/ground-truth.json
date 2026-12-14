@@ -1,0 +1,274 @@
+{
+  "purpose": "Ground Truth para aquisição conjunta na issue #42. Os spans foram confirmados via MCP com checksum do blob Git como precondição.",
+  "scenarios": [
+    {
+      "id": "Q1",
+      "question": "Com a CI em master verde e o SHA ainda ausente no serving, qual condição dispara o sync SolrCloud e como interpretar runnerctl ci watch no SHA do merge?",
+      "kind": "distributed",
+      "groups": [
+        [
+          "fc-workflow"
+        ],
+        [
+          "runner-watch"
+        ]
+      ]
+    },
+    {
+      "id": "Q2",
+      "question": "Por que um job em modo Self pode cair no GitHub-hosted no NeuroTrack_MS e como distinguir capacidade disponível de um runner provisionado e ocioso?",
+      "kind": "distributed",
+      "groups": [
+        [
+          "neuro-route"
+        ],
+        [
+          "runner-capacity"
+        ]
+      ]
+    },
+    {
+      "id": "Q3",
+      "question": "Antes de mudar a validação da origem no catálogo alan-tools, onde ela é aplicada e como consultar possíveis efeitos a partir do span?",
+      "kind": "distributed",
+      "groups": [
+        [
+          "alan-safe"
+        ],
+        [
+          "alan-call"
+        ],
+        [
+          "fc-impact"
+        ]
+      ]
+    },
+    {
+      "id": "exclusive",
+      "kind": "single_origin",
+      "question": "safe_source",
+      "groups": [
+        [
+          "alan-safe"
+        ],
+        [
+          "alan-call"
+        ]
+      ]
+    },
+    {
+      "id": "homonyms",
+      "kind": "homonymous_path",
+      "question": "project",
+      "intent": {
+        "schema_version": 2,
+        "canonical_query": "project",
+        "anchors": [
+          {
+            "type": "anchor",
+            "kind": "path",
+            "value": "README.md"
+          }
+        ]
+      },
+      "groups": [
+        [
+          "readme-neurotrack_ms"
+        ],
+        [
+          "readme-runnerops"
+        ],
+        [
+          "readme-alan-tools"
+        ],
+        [
+          "readme-fetchcore"
+        ]
+      ]
+    },
+    {
+      "id": "no-evidence",
+      "kind": "negative",
+      "question": "zzfetchcore42 qzxv9w4t2 noxzk_qjm",
+      "groups": []
+    }
+  ],
+  "sources": [
+    {
+      "id": "fc-workflow",
+      "repository": "oalangomes/fetchcore",
+      "revision": "f4de6777497471d46273f7f04978b874b0dd3187",
+      "source_ref": "repository://oalangomes/fetchcore/.github/workflows/operational-index.yml",
+      "path": ".github/workflows/operational-index.yml",
+      "line_start": 35,
+      "line_end": 67,
+      "source_checksum": "sha256:4e0934e1824322e905129f6f57a5a3fbbc42cc6e0fa11df3383736c3ba04e4f4",
+      "mcp_exact_read_verified": true
+    },
+    {
+      "id": "runner-watch",
+      "repository": "oalangomes/RunnerOps",
+      "revision": "5a72fa122d5664e217299e16420fcd7d48b67a92",
+      "source_ref": "repository://oalangomes/RunnerOps/scripts/ci/watch.sh",
+      "path": "scripts/ci/watch.sh",
+      "line_start": 20,
+      "line_end": 31,
+      "source_checksum": "sha256:fba13b47f4379e7b644514e335891c97fd1ba3006b04a42418c895bb7a388750",
+      "mcp_exact_read_verified": true
+    },
+    {
+      "id": "neuro-route",
+      "repository": "oalangomes/NeuroTrack_MS",
+      "revision": "3584eae22969e41432533be85a0605c49dd7ec6d",
+      "source_ref": "repository://oalangomes/NeuroTrack_MS/.github/workflows/runner-routing.yml",
+      "path": ".github/workflows/runner-routing.yml",
+      "line_start": 76,
+      "line_end": 119,
+      "source_checksum": "sha256:d228cdc0ac0dc914e79fbc97197efcace4b13864b5b438c086836697a056dc73",
+      "mcp_exact_read_verified": true
+    },
+    {
+      "id": "runner-capacity",
+      "repository": "oalangomes/RunnerOps",
+      "revision": "5a72fa122d5664e217299e16420fcd7d48b67a92",
+      "source_ref": "repository://oalangomes/RunnerOps/docs/capacity-snapshot.md",
+      "path": "docs/capacity-snapshot.md",
+      "line_start": 93,
+      "line_end": 101,
+      "source_checksum": "sha256:7fd311c412179513319645fad9e09bfc0375def4bc7f7882c8062c504de69c9c",
+      "mcp_exact_read_verified": true
+    },
+    {
+      "id": "alan-safe",
+      "repository": "oalangomes/alan-tools",
+      "revision": "851b5668c619442932fe85eb5d27d5fe6cef6d73",
+      "source_ref": "repository://oalangomes/alan-tools/codex/wire-catalog.py",
+      "path": "codex/wire-catalog.py",
+      "line_start": 107,
+      "line_end": 117,
+      "source_checksum": "sha256:4db73724b9f9a12838022531b55bc2ba369cafef404fedbbd2d6424848aae714",
+      "mcp_exact_read_verified": true
+    },
+    {
+      "id": "alan-call",
+      "repository": "oalangomes/alan-tools",
+      "revision": "851b5668c619442932fe85eb5d27d5fe6cef6d73",
+      "source_ref": "repository://oalangomes/alan-tools/codex/wire-catalog.py",
+      "path": "codex/wire-catalog.py",
+      "line_start": 174,
+      "line_end": 186,
+      "source_checksum": "sha256:4db73724b9f9a12838022531b55bc2ba369cafef404fedbbd2d6424848aae714",
+      "mcp_exact_read_verified": true
+    },
+    {
+      "id": "fc-impact",
+      "repository": "oalangomes/fetchcore",
+      "revision": "f4de6777497471d46273f7f04978b874b0dd3187",
+      "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/serving/mcp.py",
+      "path": "src/fetchcore/serving/mcp.py",
+      "line_start": 129,
+      "line_end": 151,
+      "source_checksum": "sha256:56e1ca01e61e30263addd348e4159cc0b4a4bb9fe33eb791dd17c058ba8151d4",
+      "mcp_exact_read_verified": true
+    },
+    {
+      "id": "readme-neurotrack_ms",
+      "repository": "oalangomes/NeuroTrack_MS",
+      "revision": "3584eae22969e41432533be85a0605c49dd7ec6d",
+      "source_ref": "repository://oalangomes/NeuroTrack_MS/README.md",
+      "path": "README.md",
+      "line_start": 1,
+      "line_end": 1,
+      "source_checksum": "sha256:6d05ce197c8cf1c3f94e7ea6173df4133e2c274168a6b67d995e11251e335056"
+    },
+    {
+      "id": "readme-runnerops",
+      "repository": "oalangomes/RunnerOps",
+      "revision": "5a72fa122d5664e217299e16420fcd7d48b67a92",
+      "source_ref": "repository://oalangomes/RunnerOps/README.md",
+      "path": "README.md",
+      "line_start": 1,
+      "line_end": 1,
+      "source_checksum": "sha256:fcc03de84c7790db910b639393ad062e44f5ceb282cad2a894ed9c2d97f5d602"
+    },
+    {
+      "id": "readme-alan-tools",
+      "repository": "oalangomes/alan-tools",
+      "revision": "851b5668c619442932fe85eb5d27d5fe6cef6d73",
+      "source_ref": "repository://oalangomes/alan-tools/README.md",
+      "path": "README.md",
+      "line_start": 1,
+      "line_end": 1,
+      "source_checksum": "sha256:725b3f96e5ed9c22daed4bbb79f5c6df1560abd9b542a3a19e3ba55d03901532"
+    },
+    {
+      "id": "readme-fetchcore",
+      "repository": "oalangomes/fetchcore",
+      "revision": "f4de6777497471d46273f7f04978b874b0dd3187",
+      "source_ref": "repository://oalangomes/fetchcore/README.md",
+      "path": "README.md",
+      "line_start": 1,
+      "line_end": 1,
+      "source_checksum": "sha256:ff841c16e54e3b718f5823591ba2422699165e4188e6495820a682fccdf58b6d"
+    }
+  ],
+  "schema_version": 1,
+  "snapshots": {
+    "oalangomes/RunnerOps": {
+      "generation": "3e20c4694a7541949bd82d3fcab1ca87",
+      "branch": "master",
+      "revision": "5a72fa122d5664e217299e16420fcd7d48b67a92",
+      "corpus_checksum": "1264ad3315db90f58e5355077f27a9504c011c96a21a51202e1a0b7ea59bdf88",
+      "semantic_corpus_digest": "v1:sha256:af9de85f14b779407ecd135d7eebe69c5284ce0cce61c2ff19e526bb195b9e6c",
+      "document_count": 1819,
+      "projection_version": "3",
+      "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+      "indexing_fingerprint": "sha256:67b47d40d20385d131a9cef19f19b555de2a8f3135fa8c757331b2a6f4c2901c",
+      "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+      "profile_sha256": "2ec94f2362c359663eee505444bd08dc37541682fbc0be61ab5974edce3cd97c",
+      "mode": "lexical"
+    },
+    "oalangomes/alan-tools": {
+      "generation": "694c56f5356a4fc3ad88f9ec11219b67",
+      "branch": "feat/codex-engineering-toolkit",
+      "revision": "851b5668c619442932fe85eb5d27d5fe6cef6d73",
+      "corpus_checksum": "bfdb923bcb273b7454269a99050aeda060943a6c97212ebf9f5487d1b0f23574",
+      "semantic_corpus_digest": "v1:sha256:2d0e739ceed96419be6316c9c5c31d99ca365c53b30b2e7e0148d4028d0a2ec0",
+      "document_count": 668,
+      "projection_version": "3",
+      "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+      "indexing_fingerprint": "sha256:67b47d40d20385d131a9cef19f19b555de2a8f3135fa8c757331b2a6f4c2901c",
+      "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+      "profile_sha256": "2ec94f2362c359663eee505444bd08dc37541682fbc0be61ab5974edce3cd97c",
+      "mode": "lexical"
+    },
+    "oalangomes/fetchcore": {
+      "generation": "b1cb58411acd4301834654cc4890d524",
+      "branch": "master",
+      "revision": "f4de6777497471d46273f7f04978b874b0dd3187",
+      "corpus_checksum": "ff4953102b544004e2657a233710a80db62e27f0bf3c5b5bd895f82348a4c74d",
+      "semantic_corpus_digest": "v1:sha256:61741c81f57b4258c3b1f5938e5cc41f72024d73cc30d88175dd3cf503b1bcd9",
+      "document_count": 6992,
+      "projection_version": "3",
+      "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+      "indexing_fingerprint": "sha256:347d0cec15c4c1a446566feccf121056635fe51be7fd4c6f091391da4e5dabb5",
+      "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+      "profile_sha256": "b726f696eaba8f90702c260a308a2a2062a8aea3122d6608fe5cdcb2743511aa",
+      "mode": "hybrid"
+    },
+    "oalangomes/NeuroTrack_MS": {
+      "generation": "d200ca098251489e8583eecce53e218f",
+      "branch": "__sync_last_branch",
+      "revision": "3584eae22969e41432533be85a0605c49dd7ec6d",
+      "corpus_checksum": "c651ddd6b21ba679c5c54c003b3cafaf1be66aa9d6b6a245a517535c9e98af2c",
+      "semantic_corpus_digest": "v1:sha256:22443b54c3a6daf70212a08d4cbb1828ea4ec9d7df3b96acd9a225dce35225fa",
+      "document_count": 9002,
+      "projection_version": "3",
+      "projection_fingerprint": "sha256:4390897bae3636a7d79fb5318e80d79358053c8e4de0cfb6f295b884fd4c7a20",
+      "indexing_fingerprint": "sha256:67b47d40d20385d131a9cef19f19b555de2a8f3135fa8c757331b2a6f4c2901c",
+      "lookup_fingerprint": "sha256:3fda1ea0f3a44489dae8df7b344b8a29952f3d788a87d2ea3a10a58bb79c4559",
+      "profile_sha256": "b4562c569b721642e13e1da3918d01e5e74ef005970efa1f85f8b0f3aba61c33",
+      "mode": "hybrid"
+    }
+  }
+}

@@ -1,0 +1,357 @@
+{
+  "schema_version": 1,
+  "producer": "5e140c2ce98b4922b7ae157541bf355eaeea31b5",
+  "causal_commit": "4d658f714128126b8d1a1cab78abf203db41004a",
+  "original_ground_truth_sha256": "9949d63e8e43af8f62308e0e7afbef827367f837e4d0f0de3c68433a487cb459",
+  "causal_receipt_sha256": "c9d5a65d160aea81d70f4fc3daf994670c34ad8e2dbeab87ca3c71c63fc16f75",
+  "budget": {
+    "local": 6,
+    "global_window": 24,
+    "global_k": 10,
+    "focus_calls": [
+      3,
+      3
+    ],
+    "workers": 2,
+    "samples": 5
+  },
+  "rules": {
+    "arms": [
+      "pt_full",
+      "pt_concise",
+      "en_full",
+      "en_concise",
+      "focus"
+    ],
+    "all_repositories_for_each_form": true,
+    "local_focus_merge": "round_robin_caller_order_no_redistribution_first_id_wins",
+    "global_fusion": "existing_reciprocal_rank",
+    "matching": "unchanged_verified_source_revision_checksum_and_half_span",
+    "decisions": {
+      "promotion_minimum_gain_groups": 2,
+      "promotion_minimum_gain_cases": 2,
+      "promotion_max_cost_ratio": 1.5,
+      "promotion_lost_group_limit": 0,
+      "focus_contract_requires_review": true
+    },
+    "independent_origin": "Operator questions authored from real workflows and static pinned Git evidence before retrieval. Different questions and labeled spans from Q1–Q3; not supplied by a blinded external operator."
+  },
+  "original_forms": {
+    "Q1": {
+      "pt_full": "Com a CI em master verde e o SHA ainda ausente no serving, qual condição dispara o sync SolrCloud e como interpretar runnerctl ci watch no SHA do merge?",
+      "pt_concise": "CI em master verde, SHA ausente no serving: quando dispara o sync SolrCloud e como interpretar runnerctl ci watch no SHA do merge?",
+      "en_full": "With CI green on master and the SHA still absent from serving, what condition triggers the SolrCloud sync and how should runnerctl ci watch be interpreted for the merge SHA?",
+      "en_concise": "Green master CI, SHA missing from serving: SolrCloud sync trigger and runnerctl ci watch interpretation for the merge SHA.",
+      "focus": [
+        "Qual condição dispara o sync SolrCloud com a CI em master verde e o SHA ainda ausente no serving?",
+        "Como interpretar runnerctl ci watch no SHA do merge?"
+      ]
+    },
+    "Q2": {
+      "pt_full": "Por que um job em modo Self pode cair no GitHub-hosted no NeuroTrack_MS e como distinguir capacidade disponível de um runner provisionado e ocioso?",
+      "pt_concise": "Por que um job Self cai no GitHub-hosted no NeuroTrack_MS, e como distinguir capacidade disponível de um runner provisionado ocioso?",
+      "en_full": "Why can a job in Self mode fall back to GitHub-hosted in NeuroTrack_MS, and how can available capacity be distinguished from a provisioned and idle runner?",
+      "en_concise": "NeuroTrack_MS Self job fallback to GitHub-hosted; available capacity versus a provisioned idle runner.",
+      "focus": [
+        "Por que um job em modo Self pode cair no GitHub-hosted no NeuroTrack_MS?",
+        "Como distinguir capacidade disponível de um runner provisionado e ocioso?"
+      ]
+    },
+    "Q3": {
+      "pt_full": "Antes de mudar a validação da origem no catálogo alan-tools, onde ela é aplicada e como consultar possíveis efeitos a partir do span?",
+      "pt_concise": "Catálogo alan-tools: onde se aplica a validação da origem e como consultar possíveis efeitos a partir do span?",
+      "en_full": "Before changing source validation in the alan-tools catalog, where is it applied and how can possible effects be inspected from the span?",
+      "en_concise": "alan-tools catalog: where source validation is applied and how to inspect possible effects from the span.",
+      "focus": [
+        "Onde se aplica a validação da origem no catálogo alan-tools?",
+        "Como consultar possíveis efeitos de uma mudança a partir do span?"
+      ]
+    }
+  },
+  "independent": [
+    {
+      "id": "I1",
+      "properties": [
+        "distributed",
+        "compound",
+        "explicit_identifiers",
+        "documentation"
+      ],
+      "origin": "Read-only preflight tasks documented by FetchCore and RunnerOps for a shared developer workstation.",
+      "groups": [
+        [
+          "i-index-plan"
+        ],
+        [
+          "i-autoscale-plan"
+        ]
+      ],
+      "forms": {
+        "pt_full": "Antes de mexer no índice ou na capacidade de CI, o que fetchcore index plan consegue prever e que ações runnerctl autoscale plan executa ao avaliar a fila?",
+        "pt_concise": "Previsões de fetchcore index plan e efeitos de runnerctl autoscale plan ao avaliar a fila, antes de alterar índice ou capacidade de CI.",
+        "en_full": "Before changing the index or CI capacity, what can fetchcore index plan preview and what actions does runnerctl autoscale plan perform when evaluating the queue?",
+        "en_concise": "fetchcore index plan preview; runnerctl autoscale plan queue evaluation side effects before changing index or CI capacity.",
+        "focus": [
+          "O que fetchcore index plan prevê antes de mexer no índice?",
+          "Que ações runnerctl autoscale plan executa ao avaliar a fila de CI?"
+        ]
+      }
+    },
+    {
+      "id": "I2",
+      "properties": [
+        "distributed",
+        "compound",
+        "explicit_identifiers",
+        "documentation"
+      ],
+      "origin": "Opt-in setup of catalog skills and a registered repository MCP for a Codex developer session.",
+      "groups": [
+        [
+          "i-skill-select"
+        ],
+        [
+          "i-mcp-binding"
+        ]
+      ],
+      "forms": {
+        "pt_full": "Ao preparar uma sessão Codex, como selecionar uma única skill do catálogo alan-tools para instalação sob demanda e como limitar o MCP do FetchCore ao workspace registrado?",
+        "pt_concise": "Codex: instalação sob demanda de uma skill do catálogo alan-tools e MCP FetchCore limitado ao workspace registrado.",
+        "en_full": "When preparing a Codex session, how do I select one skill from the alan-tools catalog for on-demand installation and restrict FetchCore MCP to the registered workspace?",
+        "en_concise": "Codex setup: install one alan-tools catalog skill on demand; restrict FetchCore MCP to the registered workspace.",
+        "focus": [
+          "Como selecionar uma única skill do catálogo alan-tools para instalar sob demanda no Codex?",
+          "Como limitar o MCP do FetchCore ao workspace registrado?"
+        ]
+      }
+    },
+    {
+      "id": "I3",
+      "properties": [
+        "single_repository",
+        "compound",
+        "explicit_identifiers",
+        "code"
+      ],
+      "origin": "Client integration with the NeuroTrack login limiter and standard rate-limit response handling.",
+      "groups": [
+        [
+          "i-login-limit"
+        ],
+        [
+          "i-rate-limit-response"
+        ]
+      ],
+      "forms": {
+        "pt_full": "No NeuroTrack_MS, qual janela e limite o loginLimiter aplica e como a camada de rate limit informa ao cliente que o limite foi excedido?",
+        "pt_concise": "NeuroTrack_MS loginLimiter: janela, limite e resposta ao cliente quando excede o rate limit.",
+        "en_full": "In NeuroTrack_MS, what window and limit does loginLimiter apply, and how does the rate limit layer tell the client the limit was exceeded?",
+        "en_concise": "NeuroTrack_MS loginLimiter window, request limit and rate limit response when exceeded.",
+        "focus": [
+          "Qual janela e limite o loginLimiter aplica no NeuroTrack_MS?",
+          "Como a camada de rate limit do NeuroTrack_MS informa ao cliente que o limite foi excedido?"
+        ]
+      }
+    },
+    {
+      "id": "I4",
+      "properties": [
+        "single_repository",
+        "compound",
+        "no_exact_identifiers",
+        "code"
+      ],
+      "origin": "Reading a source span referenced by a search hit after a local edit, before the next sync.",
+      "groups": [
+        [
+          "i-stale-source"
+        ]
+      ],
+      "forms": {
+        "pt_full": "Ao abrir um trecho sugerido por uma busca, como o serviço confere se o arquivo ainda contém os mesmos bytes e o que acontece se tiver mudado desde a indexação?",
+        "pt_concise": "Leitura de trecho retornado na busca: verificação dos bytes e comportamento após mudança desde a indexação.",
+        "en_full": "When opening a source span suggested by a search, how does the service verify the file has the same bytes and what happens if it changed since indexing?",
+        "en_concise": "Search-hit source read: verify file bytes and handle changes since indexing.",
+        "focus": [
+          "Como o serviço confere os bytes ao abrir um trecho retornado pela busca?",
+          "O que acontece ao abrir o trecho se o arquivo mudou desde a indexação?"
+        ]
+      }
+    },
+    {
+      "id": "I5",
+      "properties": [
+        "single_repository",
+        "compound",
+        "no_exact_identifiers",
+        "documentation"
+      ],
+      "origin": "Reviewing cleanup eligibility for temporary runner capacity with fresh workload observations.",
+      "groups": [
+        [
+          "i-runner-cleanup"
+        ]
+      ],
+      "forms": {
+        "pt_full": "Quando é seguro limpar um runner efêmero e quais observações impedem a remoção se o trabalho ainda estiver ativo ou o estado for incerto?",
+        "pt_concise": "Remoção segura de runner efêmero: condições e bloqueio com trabalho ativo ou estado incerto.",
+        "en_full": "When is it safe to clean up an ephemeral runner, and what observations block removal if work is still active or the state is uncertain?",
+        "en_concise": "Ephemeral runner cleanup safety conditions and blockers with active work or uncertain state.",
+        "focus": [
+          "Quando é seguro limpar um runner efêmero?",
+          "Que observações impedem remover um runner efêmero com trabalho ativo ou estado incerto?"
+        ]
+      }
+    },
+    {
+      "id": "I6",
+      "properties": [
+        "no_known_evidence",
+        "no_exact_identifiers",
+        "compound"
+      ],
+      "origin": "Negative operator request for cryptographic attestation of individual federated results. A bounded text scan on the pinned Git blobs found no supporting feature.",
+      "groups": [],
+      "forms": {
+        "pt_full": "Como anexar a cada resultado de busca entre repositórios uma prova de assinatura por hardware e validá-la offline?",
+        "pt_concise": "Prova de assinatura por hardware por resultado de busca entre repositórios e validação offline.",
+        "en_full": "How do I attach a hardware signature proof to every cross-repository search result and validate it offline?",
+        "en_concise": "Hardware signature proof for each cross-repository search hit; offline validation.",
+        "focus": [
+          "Como anexar uma prova de assinatura por hardware a cada resultado de busca entre repositórios?",
+          "Como validar offline a prova de assinatura por hardware de um resultado de busca entre repositórios?"
+        ]
+      }
+    },
+    {
+      "id": "I7",
+      "properties": [
+        "single_repository",
+        "compound",
+        "explicit_identifiers",
+        "configuration"
+      ],
+      "origin": "Inspecting the shipped Developer Local config example before binding a workspace and Solr collection.",
+      "groups": [
+        [
+          "i-runtime-yaml"
+        ]
+      ],
+      "forms": {
+        "pt_full": "No exemplo YAML local do FetchCore, quais campos vinculam o workspace e a identidade do repositório e onde se escolhe a coleção Solr?",
+        "pt_concise": "Exemplo YAML FetchCore local: vincular workspace e identidade de repositório, escolher coleção Solr.",
+        "en_full": "In the FetchCore local YAML example, which fields bind the workspace and repository identity and where is the Solr collection selected?",
+        "en_concise": "FetchCore local YAML: workspace and repository identity binding; Solr collection setting.",
+        "focus": [
+          "Quais campos do exemplo YAML local do FetchCore vinculam workspace e identidade do repositório?",
+          "Onde se configura a coleção Solr no exemplo YAML local do FetchCore?"
+        ]
+      }
+    }
+  ],
+  "independent_sources": [
+    {
+      "id": "i-index-plan",
+      "repository": "oalangomes/fetchcore",
+      "path": "docs/guides/repository-indexing.md",
+      "revision": "f4de6777497471d46273f7f04978b874b0dd3187",
+      "source_ref": "repository://oalangomes/fetchcore/docs/guides/repository-indexing.md",
+      "line_start": 37,
+      "line_end": 45,
+      "source_checksum": "sha256:c7354c704446ea44778fcf56b89d1be864a1f5311cb8c1f4427d2f2af3564098"
+    },
+    {
+      "id": "i-autoscale-plan",
+      "repository": "oalangomes/RunnerOps",
+      "path": "docs/autoscale-planner.md",
+      "revision": "5a72fa122d5664e217299e16420fcd7d48b67a92",
+      "source_ref": "repository://oalangomes/RunnerOps/docs/autoscale-planner.md",
+      "line_start": 3,
+      "line_end": 7,
+      "source_checksum": "sha256:a65c7cd766fc10029f292441a7f44e2eca664fd4c0b699745fab457c0d4952eb"
+    },
+    {
+      "id": "i-skill-select",
+      "repository": "oalangomes/alan-tools",
+      "path": "catalog/README.md",
+      "revision": "851b5668c619442932fe85eb5d27d5fe6cef6d73",
+      "source_ref": "repository://oalangomes/alan-tools/catalog/README.md",
+      "line_start": 23,
+      "line_end": 30,
+      "source_checksum": "sha256:6b1ca42a730e23cf1b01f7cae55635f0ac859d55275d6a1e0f99b9ca88fa8fce"
+    },
+    {
+      "id": "i-mcp-binding",
+      "repository": "oalangomes/fetchcore",
+      "path": "docs/guides/mcp.md",
+      "revision": "f4de6777497471d46273f7f04978b874b0dd3187",
+      "source_ref": "repository://oalangomes/fetchcore/docs/guides/mcp.md",
+      "line_start": 90,
+      "line_end": 101,
+      "source_checksum": "sha256:631e8b88ea1adbdae8a38fb6b8dde4bb10c0c766e25e300f89e5968c040ed7ae"
+    },
+    {
+      "id": "i-login-limit",
+      "repository": "oalangomes/NeuroTrack_MS",
+      "path": "src/shared/middlewares/rateLimit.js",
+      "revision": "3584eae22969e41432533be85a0605c49dd7ec6d",
+      "source_ref": "repository://oalangomes/NeuroTrack_MS/src/shared/middlewares/rateLimit.js",
+      "line_start": 94,
+      "line_end": 99,
+      "source_checksum": "sha256:9599e26f53bfc5a7e58a960e3a34013894237ce5149d7535c63479fe35aff704",
+      "symbol": "loginLimiter"
+    },
+    {
+      "id": "i-rate-limit-response",
+      "repository": "oalangomes/NeuroTrack_MS",
+      "path": "src/shared/middlewares/rateLimit.js",
+      "revision": "3584eae22969e41432533be85a0605c49dd7ec6d",
+      "source_ref": "repository://oalangomes/NeuroTrack_MS/src/shared/middlewares/rateLimit.js",
+      "line_start": 73,
+      "line_end": 83,
+      "source_checksum": "sha256:9599e26f53bfc5a7e58a960e3a34013894237ce5149d7535c63479fe35aff704",
+      "symbol": "createRateLimiter"
+    },
+    {
+      "id": "i-stale-source",
+      "repository": "oalangomes/fetchcore",
+      "path": "src/fetchcore/application/service.py",
+      "revision": "f4de6777497471d46273f7f04978b874b0dd3187",
+      "source_ref": "repository://oalangomes/fetchcore/src/fetchcore/application/service.py",
+      "line_start": 956,
+      "line_end": 967,
+      "source_checksum": "sha256:11f43f3130ae9430d5e87856e9117cef239ad4dd2a315ad4b4a56ae437f29fd6",
+      "symbol": "get_source"
+    },
+    {
+      "id": "i-runner-cleanup",
+      "repository": "oalangomes/RunnerOps",
+      "path": "docs/ephemeral-lifecycle.md",
+      "revision": "5a72fa122d5664e217299e16420fcd7d48b67a92",
+      "source_ref": "repository://oalangomes/RunnerOps/docs/ephemeral-lifecycle.md",
+      "line_start": 96,
+      "line_end": 105,
+      "source_checksum": "sha256:f962d3096201aae6b68b03edefe814fe6a54f30db6d4baf662148d8ba983b732"
+    },
+    {
+      "id": "i-runtime-yaml",
+      "repository": "oalangomes/fetchcore",
+      "path": "examples/developer-local/runtime.yaml",
+      "revision": "f4de6777497471d46273f7f04978b874b0dd3187",
+      "source_ref": "repository://oalangomes/fetchcore/examples/developer-local/runtime.yaml",
+      "line_start": 4,
+      "line_end": 11,
+      "source_checksum": "sha256:a61a0594b388af8698bb78f9590a39ad304651a0f1af2601d71f05ea71d57632"
+    }
+  ],
+  "extra_structural_control": {
+    "id": "control-single-chunk",
+    "repository": "oalangomes/fetchcore",
+    "path": "docs/concepts/repository-identity.md",
+    "revision": "f4de6777497471d46273f7f04978b874b0dd3187",
+    "source_ref": "repository://oalangomes/fetchcore/docs/concepts/repository-identity.md",
+    "line_start": 1,
+    "line_end": 4,
+    "source_checksum": "sha256:00380b62a46c3f69f8ae229b8e8b7092305d91e4da924224538880c9bc39e9ae"
+  }
+}
