@@ -305,6 +305,7 @@ def test_f1_search_representation_is_opt_in_across_sdk_cli_and_mcp(
         assert not result.is_error
         assert result.structured_content == expected
         [fallback] = result.content
+        assert fallback.text == json.dumps(expected, ensure_ascii=False, separators=(",", ":"))
         assert json.loads(fallback.text) == expected
     with pytest.raises(ToolError, match="response_format"):
         asyncio.run(server.call_tool("search", {**args, "response_format": "f2"}))
