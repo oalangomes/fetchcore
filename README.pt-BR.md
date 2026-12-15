@@ -1,4 +1,4 @@
-<!-- fetchcore-localization: {"body_sha256":"1c001aa143def5fd718a7474951d698e9f4921ac8dbeef26e014609f749fac47","fingerprint":"39dd71e8579571baae72e24e16b526ce88d95fe4b4ac294cd1dc1fa562ffc6d7","glossary_sha256":"833fcb03f30f2bddabc619f9978d96b8d940421ef170793c8e4256ca06dea246","locale":"pt-BR","model":"launch-v0.0.1-manual-v1","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"1594b1582dad564490e99c4fb5fa50d70d367980c969863e07d227abe4005941"} -->
+<!-- fetchcore-localization: {"body_sha256":"61d831a759f64b4c5b0847204836996c3f95ccad45bd12618a9551b0b3ce17b5","fingerprint":"65a005599815f45f5b9e91dabb058ce5e2954ac94b6071933ad92f585531df44","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"launch-v0.0.1-manual-v1","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"e5bc1134882e92f9bfcd96fec75a3ec65f8da441b6ddb0cd58bf503fbd44e4dc"} -->
 # FetchCore
 
 [English](README.md) | [Português (Brasil)](README.pt-BR.md)
