@@ -21,9 +21,12 @@ cd "$HOME/.cache/fetchcore-v0.0.1-demo/downloads"
 WHEEL=fetchcore-0.0.1-py3-none-any.whl
 curl -fL "https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/$WHEEL" -o "$WHEEL"
 
-printf '%s  %s\n' \
-  '914a4070b01af24a3ed0d548f9ad7420753a908aee7db7adbd39a8bc2a97793e' \
-  "$WHEEL" | sha256sum --check
+EXPECTED_SHA256='914a4070b01af24a3ed0d548f9ad7420753a908aee7db7adbd39a8bc2a97793e'
+if command -v sha256sum >/dev/null 2>&1; then
+  printf '%s  %s\n' "$EXPECTED_SHA256" "$WHEEL" | sha256sum --check
+else
+  printf '%s  %s\n' "$EXPECTED_SHA256" "$WHEEL" | shasum -a 256 --check
+fi
 
 uv tool install "fetchcore[mcp] @ file://$(pwd)/$WHEEL"
 ```
