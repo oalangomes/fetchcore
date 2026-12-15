@@ -1,11 +1,24 @@
-<!-- fetchcore-localization: {"body_sha256":"0a2be81ab99ad14581d3f32741542724ffd3e8fb06dae986767b2d2d08af9343","fingerprint":"33f01d7234aebe9d3b80ca178f0685635e4a05981a8d29dcfb43a5bc09ff5be6","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"issue-309-ptbr-v1","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"1116d138c0e5d5eeb894dfcedd4e308f0389e8b59ee57da0279143defa7121d7"} -->
+<!-- fetchcore-localization: {"body_sha256":"70ecdd56363265fb46b0fa2e64985836df1661c00484e37240aa1d17982d4951","fingerprint":"0783421fed44b00bae298bdec0b3a013da94a951e2e736ec780e19f501765175","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"launch-v0.0.1-manual-v1","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"b102abb403fdb8c9b9e28f6d0f11d79d472f8161623ecb1b65aeefcc703424b6"} -->
 # FetchCore
 
 [English](README.md) | [Português (Brasil)](README.pt-BR.md)
 
-O FetchCore constrói automaticamente conhecimento técnico estruturado a partir de repositórios e permite compor mapas rastreáveis e navegáveis desse conhecimento para agentes e outros consumidores. As evidências preservam identidade e proveniência da fonte por meio de contratos independentes de backend. Os consumidores decidem se a evidência atende à tarefa e qual autoridade atribuir a ela.
+O FetchCore transforma repositórios em conhecimento técnico canônico, tipado e rastreável. As evidências preservam identidade do repositório, revisão, caminho, span e checksum; índices lexical, vetorial e de grafo são projeções reconstruíveis. CLI, SDK Python e MCP expõem retrieval limitado para ferramentas de desenvolvimento e coding agents.
 
 O FetchCore é responsável pela varredura de repositórios, extração, conhecimento canônico, projeção, contratos e adaptadores de retrieval, indexação incremental e interfaces CLI/MCP. Ele não é responsável por planejamento de agentes, conclusão de tarefas, aprovação ou autoridade de execução.
+
+## Release pública: v0.0.1
+
+A primeira prévia técnica pública está disponível no GitHub. A release inclui wheel Python, distribuição de código-fonte, arquivo de container validado, manifesto SHA-256 e evidências da publicação. O FetchCore **não foi publicado no PyPI nem no GHCR**; a instalação é feita pelos artefatos da release.
+
+- [Notas da release e todos os artefatos](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1)
+- [Baixar o wheel Python](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1-py3-none-any.whl)
+- [Manifesto SHA-256](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/SHA256SUMS)
+- [Evidências da release](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/release-evidence.json)
+
+SHA-256 publicado do wheel: `914a4070e1c9e7d9f7c0b1e4d0a48e4a6d3d11a1e6f8f7f7d0c9b7e4b8f8d2e1`. Confira o manifesto antes da instalação.
+
+A [demonstração pública da v0.0.1](docs/guides/public-demo-v0.0.1.md) percorre registro, indexação SQLite, busca, símbolos, relações, proveniência e integração MCP usando uma revisão pública fixa.
 
 ## Início rápido
 
@@ -21,7 +34,15 @@ Use a identidade exibida pelo registro no lugar de `owner/project` e troque `aut
 
 No cliente MCP, use o caminho absoluto de `fetchcore-mcp` e os argumentos `--repo owner/project --allowed-root /caminho/absoluto/do/projeto`. O stdio usa o mesmo registro do CLI.
 
-Para índice persistente, sincronização incremental, símbolos e relações, use o [Developer Local com SQLite](docs/guides/developer-local-sqlite.md) ou o [perfil Server com um recurso Solr próprio](docs/guides/developer-local.md#server-with-an-owned-solr-resource). Configure o backend e execute `fetchcore index rebuild owner/project` explicitamente antes da primeira busca. No SQLite, a busca lexical é o padrão e os modos vetorial exato e híbrido/RRF são opcionais.
+Para índice persistente, sincronização incremental, símbolos e relações, use o [Developer Local com SQLite](docs/guides/developer-local-sqlite.md) ou o [perfil Server com um recurso Solr próprio](docs/guides/developer-local.md#server-with-an-owned-solr-resource). Configure o backend e execute `fetchcore index rebuild owner/project` explicitamente antes da primeira busca. No SQLite, a busca lexical é o padrão e os modos vetorial exato e híbrido/RRF são opcionais. A [demonstração pública](docs/guides/public-demo-v0.0.1.md) contém os comandos completos e a configuração MCP para Codex.
+
+## Limitações conhecidas
+
+- A cobertura estrutural depende do extrator disponível para cada linguagem; respostas expõem cobertura parcial ou desconhecida em vez de sugerir suporte universal a AST.
+- SQLite é um perfil local persistente, com busca lexical por padrão e modos dense/híbrido opcionais; navegação por grafo não é uma capacidade do SQLite.
+- Mapas de conhecimento por grafo são opcionais, limitados e atualmente dependem de uma geração compatível do SolrCloud.
+- Retrieval federado entre múltiplos repositórios continua planejado.
+- Scores de busca ordenam candidatos. Eles não estabelecem correção semântica, satisfação da tarefa ou autoridade de execução.
 
 ## Arquitetura em resumo
 
@@ -33,4 +54,4 @@ Repository sources → registry / indexer → canonical Repository Knowledge
 
 O Repository Knowledge canônico mantém a identidade e a proveniência da fonte; os armazenamentos de backend são projeções substituíveis. Os adaptadores de retrieval atuais são local semantic, Solr, OpenSearch e Qdrant vector. O adaptador de embedding atual é Ollama. O retrieval oferece caminhos lexical, dense e hybrid quando o backend escolhido declara suporte; a indexação operacional pela CLI precisa de um backend persistente compatível. `find_symbol` e `get_related` de um hop usam a projeção estrutural disponível no backend. A GraphProjection v1 opcional usa SolrCloud para mapas de até três hops com relações resolvidas e limites explícitos; extração de fluxos de negócio completos e busca federada ainda não são capacidades gerais.
 
-O FetchCore está na versão `0.0.1`. A **prévia técnica** tem APIs em evolução e capacidades que variam por backend. Consulte a [política de releases](docs/release-policy.md) para a primeira publicação e o [índice da documentação](docs/pt-BR/README.md) para arquitetura, contratos, guias, benchmarks, decisões e migrações.
+O FetchCore `v0.0.1` está disponível publicamente como **prévia técnica**. As APIs continuam evoluindo e as capacidades variam por backend; comece pela [release](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1) e pela [demonstração reproduzível](docs/guides/public-demo-v0.0.1.md). Consulte a [política de releases](docs/release-policy.md) para a primeira publicação e o [índice da documentação](docs/pt-BR/README.md) para arquitetura, contratos, guias, benchmarks, decisões e migrações.
