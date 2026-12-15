@@ -22,7 +22,7 @@ WHEEL=fetchcore-0.0.1-py3-none-any.whl
 curl -fL "https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/$WHEEL" -o "$WHEEL"
 
 printf '%s  %s\n' \
-  '914a4070e1c9e7d9f7c0b1e4d0a48e4a6d3d11a1e6f8f7f7d0c9b7e4b8f8d2e1' \
+  '914a4070b01af24a3ed0d548f9ad7420753a908aee7db7adbd39a8bc2a97793e' \
   "$WHEEL" | sha256sum --check
 
 uv tool install "fetchcore[mcp] @ file://$(pwd)/$WHEEL"
