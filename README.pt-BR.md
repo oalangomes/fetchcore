@@ -1,4 +1,4 @@
-<!-- fetchcore-localization: {"body_sha256":"d38d5aa5bea289b0861f1cb706fa09fecba30fcbf95c813fd3579d8db2e40497","fingerprint":"de110f55e29b4787d3c32ae38d2c218c3823ed38fd78043363eee29a64257b0d","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"issue-309-ptbr-v1","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"64a05f4f1a5d04dfc8da18aea287d0b5423e5d28dea6a4075707d92ba8d5b910"} -->
+<!-- fetchcore-localization: {"body_sha256":"f76b65e5e90d451f3aa088ea1ffe7ae595732093e63995ad636807d18826d251","fingerprint":"b072aaf5230914beb7c890ff03eaa17a240fe8897044d359a0689787dd2f6e9a","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"issue-309-ptbr-v1","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"4a0c38ac16334973fb5af024ca4aa010f7b4a53e002f79c469e655d43250a35f"} -->
 # FetchCore
 
 [English](README.md) | [Português (Brasil)](README.pt-BR.md)
@@ -17,7 +17,7 @@ fetchcore repo add .
 fetchcore search "authenticate" --repo owner/project
 ```
 
-Use a identidade exibida pelo registro no lugar de `owner/project` e troque `authenticate` por um termo do repositório. Copie o comando de fonte exibido no resultado para recuperar as linhas exatas. O backend padrão, `local-semantic`, faz busca lexical diretamente no workspace e lê alterações na próxima consulta.
+Use a identidade exibida pelo registro no lugar de `owner/project` e troque `authenticate` por um termo do repositório. Copie o comando abaixo de `Open source` para recuperar as linhas exatas. O backend padrão, `local-semantic`, faz busca lexical diretamente no workspace e lê alterações na próxima consulta.
 
 No cliente MCP, use o caminho absoluto de `fetchcore-mcp` e os argumentos `--repo owner/project --allowed-root /caminho/absoluto/do/projeto`. O stdio usa o mesmo registro do CLI.
 
