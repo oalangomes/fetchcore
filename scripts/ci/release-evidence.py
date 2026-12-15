@@ -75,10 +75,20 @@ def main() -> None:
     parser.add_argument("--container-archive", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    container_flags = tuple(value is not None for value in (
+        args.container_smoke, args.image, args.image_id, args.container_archive,
+    ))
+    has_container = all(container_flags)
+    if any(container_flags) and not has_container:
+        raise ValueError(
+            "Container evidence arguments must be provided together: "
+            "--container-smoke, --image, --image-id, --container-archive"
+        )
+
     evidence = verify(args.dist, args.reports, args.version, args.source_sha)
     candidate_paths = {item["filename"]: args.dist / item["filename"]
                        for item in evidence["artifacts"]}
-    if args.container_smoke:
+    if has_container:
         smoke = json.loads(args.container_smoke.read_text())
         if (smoke["version"] != args.version or smoke.get("non_root") is not True
                 or set(smoke["checks"]) != CHECKS
