@@ -131,7 +131,7 @@ fetchcore get-related \
   --relation-type imports --limit 30 --json
 ```
 
-The relative import `.encoding` resolves to `src/itsdangerous/encoding.py` with an `exact-unique` resolution. Other imports whose files are outside this deliberately small relation example remain observed, not resolved.
+The relative import `.encoding` resolves to `src/itsdangerous/encoding.py` with an `exact-unique` resolution. In the local three-file validation slice, imports to omitted modules remain observed; the full clone above contains those modules and can resolve additional local edges.
 
 ## 7. Recover source with provenance preconditions
 
@@ -153,6 +153,29 @@ fetchcore source "$SOURCE_REF" \
 ```
 
 For the pinned upstream file, the symbol is in `src/itsdangerous/encoding.py`, lines `20–25`. Its SHA-256 is `c304f3e6aff7ccb71a01dba793afef4a84adc06a9859edf4ed997f53ceda4453`. The full-clone response should report the upstream revision above, that path/span, and the checksum from the symbol evidence. The source request checks the revision and checksum before returning the requested lines.
+
+### Captured SQLite output (curated source slice)
+
+The following is a real run of the published v0.0.1 wheel. It used the exact three source files from the pinned upstream commit, materialized locally because this execution environment could not clone GitHub. The local fixture revision is synthetic; it is deliberately shown so it is not mistaken for the upstream SHA.
+
+```text
+doctor: healthy (SQLite 3.46.1)
+repository: pallets/itsdangerous
+provider: local-workspace
+fixture revision: f5478db2ae9754acb660b6ae1d3806f3f2f6f8ad
+index rebuild: added=11, updated=0, deleted=0
+search: success, 3 results
+symbol: itsdangerous.encoding.base64_encode
+path: src/itsdangerous/encoding.py
+span: 20-25
+checksum: sha256:c304f3e6aff7ccb71a01dba793afef4a84adc06a9859edf4ed997f53ceda4453
+calls: want_bytes -> resolved (exact-unique)
+calls: base64.urlsafe_b64encode -> unresolved (external import binding)
+imports: .encoding -> src/itsdangerous/encoding.py (resolved, exact-unique)
+source: checksum/revision preconditions accepted; returned lines 20-25
+```
+
+The documented full-clone commands use the real upstream revision `672971d66a2ef9f85151e53283113f33d642dabd`; do not reuse the synthetic fixture revision above as upstream provenance.
 
 ## 8. Connect MCP to Codex
 
@@ -181,7 +204,9 @@ Restart or reload the MCP client. Ask the coding agent:
 
 > Locate `base64_encode`, inspect its source evidence, and trace its local calls and imports. Report the repository revision and checksum with every source claim. Treat unresolved external calls as unresolved.
 
-The MCP server exposes retrieval and source access; the coding agent remains responsible for interpreting evidence and deciding whether it satisfies the task.
+The MCP server exposes retrieval, source access, symbol lookup and relation navigation when those capabilities are available; the coding agent remains responsible for interpreting evidence and deciding whether it satisfies the task.
+
+The release MCP protocol smoke initialized successfully, advertised `search`, `get_source`, `find_symbol`, `get_related`, `analyze_impact` and `navigate_graph`, and verified a source read. That smoke used the Solr backend. The Codex snippet above is the SQLite client configuration; this environment did not execute a full Codex task against SQLite, so treat the client wiring as reproducible setup rather than a captured agent-success claim.
 
 ## What this demo proves — and does not prove
 
