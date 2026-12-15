@@ -395,6 +395,20 @@ def test_homonyms_scopes_and_bounds(application: RetrievalApplicationService) ->
         application.find_symbol(FindSymbolRequest("fetch", repository="outside/repo"))
 
 
+def test_exact_symbol_lookup_normalizes_outer_whitespace_before_index_lookup(
+    application: RetrievalApplicationService,
+) -> None:
+    name = "catalog.Client.Fetch"
+    expected = application.find_symbol(FindSymbolRequest(name))
+    assert expected.results
+    identity = expected.results[0].identity
+    for key in ("fetch", name, identity):
+        exact = application.find_symbol(FindSymbolRequest(key))
+        assert exact.results
+        padded = application.find_symbol(FindSymbolRequest(f"  {key}\t"))
+        assert padded == exact
+
+
 def test_partial_and_unsupported_are_not_false_misses(
     application: RetrievalApplicationService,
 ) -> None:
