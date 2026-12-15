@@ -1,4 +1,4 @@
-<!-- fetchcore-localization: {"body_sha256":"77f829097cff103b83f36b7f3ccb6218cae43dc8b7c439be596aabd7d6e8ef09","fingerprint":"a89ed47f58e26c24192c5eb64d12f2558fedf050235f8d24de0a4519aa349d51","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"launch-v0.0.1-manual-v1","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"bc3dab80b3633548e9a0e535fe19bd4dc0dcfe0727cd30e33c2acede4383874a"} -->
+<!-- fetchcore-localization: {"body_sha256":"77f829097cff103b83f36b7f3ccb6218cae43dc8b7c439be596aabd7d6e8ef09","fingerprint":"588b1bdcc2708b426b5163b522f9d1ee2c002d6758ac231a9be075dadca86c56","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"launch-v0.0.1-manual-v1","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"4828a715f7e65cbe9ddecce18a4c62d6f92005430abbdc991e3b4325adccaaeb"} -->
 # FetchCore
 
 [English](README.md) | [Português (Brasil)](README.pt-BR.md)
