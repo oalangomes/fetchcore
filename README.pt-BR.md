@@ -1,4 +1,4 @@
-<!-- fetchcore-localization: {"body_sha256":"77f829097cff103b83f36b7f3ccb6218cae43dc8b7c439be596aabd7d6e8ef09","fingerprint":"588b1bdcc2708b426b5163b522f9d1ee2c002d6758ac231a9be075dadca86c56","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"launch-v0.0.1-manual-v1","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"4828a715f7e65cbe9ddecce18a4c62d6f92005430abbdc991e3b4325adccaaeb"} -->
+<!-- fetchcore-localization: {"body_sha256":"1c001aa143def5fd718a7474951d698e9f4921ac8dbeef26e014609f749fac47","fingerprint":"39dd71e8579571baae72e24e16b526ce88d95fe4b4ac294cd1dc1fa562ffc6d7","glossary_sha256":"833fcb03f30f2bddabc619f9978d96b8d940421ef170793c8e4256ca06dea246","locale":"pt-BR","model":"launch-v0.0.1-manual-v1","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"1594b1582dad564490e99c4fb5fa50d70d367980c969863e07d227abe4005941"} -->
 # FetchCore
 
 [English](README.md) | [Português (Brasil)](README.pt-BR.md)
@@ -13,6 +13,8 @@ A primeira prévia técnica pública está disponível no GitHub. A release incl
 
 - [Notas da release e todos os artefatos](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1)
 - [Baixar o wheel Python](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1-py3-none-any.whl)
+- [Distribuição de código-fonte](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1.tar.gz)
+- [Arquivo de container validado](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-v0.0.1-container.tar)
 - [Manifesto SHA-256](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/SHA256SUMS)
 - [Evidências da release](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/release-evidence.json)
 
