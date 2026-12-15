@@ -37,6 +37,8 @@ The first public technical preview is available on GitHub. The release includes 
 
 - [Release notes and all assets](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1)
 - [Download the Python wheel](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1-py3-none-any.whl)
+- [Source distribution](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1.tar.gz)
+- [Validated container archive](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-v0.0.1-container.tar)
 - [SHA-256 manifest](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/SHA256SUMS)
 - [Release evidence](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/release-evidence.json)
 
