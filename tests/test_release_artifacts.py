@@ -182,6 +182,7 @@ def test_release_evidence_requires_complete_container_arguments(tmp_path, monkey
         assert evidence["container"] == {
             "image": values["image"], "image_id": values["image-id"], "smoke": smoke,
         }
+        assert "registry_digest" not in evidence["container"]
         expected_kinds[archive.name] = "docker-image-archive"
     else:
         assert "container" not in evidence
