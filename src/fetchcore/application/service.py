@@ -613,6 +613,9 @@ class RetrievalApplicationService:
         stack = ExitStack()
         try:
             validate_navigation_request(request)
+            # Match canonical exact-name normalization before selecting index keys.
+            if isinstance(request, FindSymbolRequest) and request.name is not None:
+                request = replace(request, name=request.name.strip())
             binding = self._binding(request.repository)
             path = request.path if isinstance(request, FindSymbolRequest) else None
             source = request.source if isinstance(request, GetRelatedRequest) else None
