@@ -11,26 +11,42 @@ the operator responsibilities. For an embedded persistent index, follow
 
 Use CPython 3.11–3.15, Git and a wheel from an identified FetchCore build. Check
 the supplied source revision and wheel SHA-256 before installing. GitHub Actions
-builds provide the wheel in the `python-distributions` artifact for the selected
-CI run. The wheel path below is an example. Run one of these installation
-alternatives.
+builds provide the wheel and source distribution in the `python-distributions`
+artifact for the selected CI run. Sign in to GitHub to download an Actions
+artifact. For a published version, use the files and `SHA256SUMS` attached to
+the [GitHub Release](https://github.com/oalangomes/fetchcore/releases).
+Replace `WHEEL_FILENAME.whl` below with the actual filename. Run one of these
+installation alternatives.
 
 ```bash
-uv tool install "fetchcore[mcp] @ file:///absolute/path/to/fetchcore-0.1.0.dev0-py3-none-any.whl"
-pipx install "fetchcore[mcp] @ file:///absolute/path/to/fetchcore-0.1.0.dev0-py3-none-any.whl"
+uv tool install "fetchcore[mcp] @ file:///absolute/path/to/WHEEL_FILENAME.whl"
+pipx install "fetchcore[mcp] @ file:///absolute/path/to/WHEEL_FILENAME.whl"
 ```
 
 With standard Python tooling, use a dedicated virtual environment:
 
 ```bash
 python3 -m venv /absolute/path/to/fetchcore-venv
-/absolute/path/to/fetchcore-venv/bin/python -m pip install '/absolute/path/to/fetchcore-0.1.0.dev0-py3-none-any.whl[mcp]'
+/absolute/path/to/fetchcore-venv/bin/python -m pip install '/absolute/path/to/WHEEL_FILENAME.whl[mcp]'
 export PATH="/absolute/path/to/fetchcore-venv/bin:$PATH"
 ```
 
 The base wheel depends on Click and PyYAML. The `mcp` extra adds the MCP SDK
 and its dependencies. CLI-only use can install the wheel without the extra.
 The user installation uses neither a FetchCore checkout nor contributor extras.
+
+### Install from the source distribution
+
+To install from the verified `.tar.gz` instead, create a fresh virtual
+environment and give the archive directly to pip. Use the actual filename.
+Pip builds a wheel from the archive in an isolated build environment and may
+need network access to obtain the build and runtime dependencies.
+
+```bash
+python3 -m venv /absolute/path/to/fetchcore-venv
+/absolute/path/to/fetchcore-venv/bin/python -m pip install '/absolute/path/to/SDIST_FILENAME.tar.gz[mcp]'
+export PATH="/absolute/path/to/fetchcore-venv/bin:$PATH"
+```
 
 ## Local workspace
 
@@ -42,8 +58,8 @@ fetchcore search "authenticate" --repo owner/project
 ```
 
 Use the identity printed by registration in place of `owner/project`. Run a
-search with a term found in the project. Each human-readable hit includes a
-**Source command** for exact lines when its source reference is usable. For JSON,
+search with a term found in the project. Copy the command under **Open source**
+to read exact lines when a hit has a usable source reference. For JSON,
 pass `--json`. To select F1 v1, pass `--response-format f1`.
 
 Local is the default backend when there is no operator override. It scans the

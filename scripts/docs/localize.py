@@ -17,8 +17,6 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
-import yaml
-
 SCHEMA = 1
 LOCALE = "pt-BR"
 GLOSSARY = "docs/i18n/glossary.pt-BR.yaml"
@@ -444,8 +442,13 @@ def check_generated(root: Path, strict: bool = False) -> dict[str, int]:
 
 
 def sync(root: Path, translator: Translator, force: bool = False) -> dict[str, object]:
+    import yaml
+
     glossary_bytes = (root / GLOSSARY).read_bytes()
-    glossary = yaml.safe_load(glossary_bytes)
+    try:
+        glossary = yaml.safe_load(glossary_bytes)
+    except yaml.YAMLError as exc:
+        raise LocalizationError(f"invalid glossary YAML: {exc}") from exc
     if not isinstance(glossary, dict) or glossary.get("locale") != LOCALE:
         raise LocalizationError("invalid glossary locale")
     check_generated(root)
@@ -523,7 +526,7 @@ def main() -> None:
         if args.report:
             args.report.write_text(report + "\n", encoding="utf-8")
         print(report)
-    except (LocalizationError, OSError, UnicodeError, yaml.YAMLError) as exc:
+    except (LocalizationError, OSError, UnicodeError) as exc:
         print(f"localization: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 

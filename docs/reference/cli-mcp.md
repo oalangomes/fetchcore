@@ -251,8 +251,8 @@ fails without rebuilding during retrieval. The indexer derives the lookup fields
 from canonical declarations when publishing a snapshot; navigation checks its
 fingerprint and revision, then hydrates only bounded candidates. It does not
 parse source files, embed, invoke textual search or require a graph database.
-The exact lookup fields are indexed in Solr, OpenSearch and Qdrant. A candidate
-budget exhaustion is reported explicitly. Repository path and
+The exact lookup fields are indexed in SQLite, Solr, OpenSearch and Qdrant.
+Candidate budget exhaustion is reported explicitly. Repository path and
 knowledge-type binding restrictions apply before navigation; target location
 fields outside that scope are withheld. `get_source` checks knowledge-type scope
 through an exact `source_ref` lookup. `--revision` is an exact precondition,
