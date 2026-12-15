@@ -33,6 +33,8 @@ uv tool install "fetchcore[mcp] @ file://$(pwd)/$WHEEL"
 
 The same release provides the [SHA-256 manifest](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/SHA256SUMS), [source distribution](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1.tar.gz) and [release evidence](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/release-evidence.json). For non-Python structural grammars, install the `structure` extra as well; this Python demo does not require it.
 
+**Verification caveat:** the `v0.0.1` Git tag is annotated but unsigned. The SHA-256 manifest checks downloaded bytes against the published manifest; it is not a detached signature. For provenance, also confirm that the tag targets commit `f8bf72e97ddf2542364c14aabad3f25b59854d7f` and inspect the release evidence.
+
 ## 2. Materialize the pinned public repository
 
 ```bash
