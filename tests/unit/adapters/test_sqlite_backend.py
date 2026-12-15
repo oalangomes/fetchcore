@@ -95,7 +95,9 @@ def test_registered_lifecycle_and_serving(fixture) -> None:
     result = reader.get_source(SourceReadRequest(hit.source_ref, revision=hit.revision,
                                                 checksum=hit.metadata["source_checksum"]))
     assert "def sentinel()" in result.content
-    assert reader.find_symbol(FindSymbolRequest("service.sentinel", revision=hit.revision)).results
+    symbol = reader.find_symbol(FindSymbolRequest("service.sentinel", revision=hit.revision))
+    assert symbol.results
+    assert reader.find_symbol(FindSymbolRequest(" \tservice.sentinel\t ", revision=hit.revision)) == symbol
     assert reader.get_related(GetRelatedRequest(hit.source_ref, relation_types=("imports",))).results
 
     (repo / "service.py").write_text("def replacement():\n    return 'delta'\n", encoding="utf-8")

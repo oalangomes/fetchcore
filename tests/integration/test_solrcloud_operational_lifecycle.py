@@ -472,6 +472,14 @@ def test_live_solrcloud_rebuild_incremental_sync_and_retrieval(
         )
         assert symbol.status == "success"
         assert len(symbol.results) == 1
+        for key in ("lifecycle_target", "module.lifecycle_target", symbol.results[0].identity):
+            exact = navigation.find_symbol(FindSymbolRequest(
+                key, repository=repository, revision=revision_b,
+            ))
+            assert exact.results == symbol.results
+            assert navigation.find_symbol(FindSymbolRequest(
+                f" \t{key}\t ", repository=repository, revision=revision_b,
+            )) == exact
         related = navigation.get_related(
             GetRelatedRequest(
                 f"repository://{repository}/consumer.py",
