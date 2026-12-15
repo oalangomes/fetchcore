@@ -40,8 +40,9 @@ GitHub-generated release notes group PRs using [`.github/release.yml`](../.githu
 
 For a release commit, the publication workflow downloads `python-distributions`
 and the complete installed-artifact matrix from the successful CI run that
-triggered it. It rejects source/version/checksum mismatches, missing runtimes or
-failed console/MCP checks before publication. A successful functional self-dogfood
+triggered it. It rejects source/version mismatches, inconsistent runtime reports,
+failed console/MCP checks, and candidate filenames, types or checksums that disagree
+with the installed-artifact evidence. A successful functional self-dogfood
 run for the same SHA is also required. The version-preparation step explicitly
 dispatches both workflows because pushes made with `GITHUB_TOKEN` do not trigger
 new workflows automatically.
@@ -59,7 +60,8 @@ All three candidates are published as GitHub Release assets using the job-scoped
 publication. No new package registry or publication secret is required.
 The image ID (its configuration digest), archive/Python artifact SHA-256 checksums,
 runtime versions, dependency inventories and smoke observations are retained in
-`release-evidence.json`, with `SHA256SUMS`. An image ID is not a registry manifest
+`release-evidence.json`, with `SHA256SUMS`. Both files record the same verified
+candidate digests. An image ID is not a registry manifest
 digest; this pipeline does not claim or fabricate a registry digest. This evidence
 establishes traceability, not artifact trust or retrieval quality.
 
