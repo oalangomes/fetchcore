@@ -236,6 +236,9 @@ in place of a command. A stale revision or a missing file is reported by
 `find-symbol` and `get-related` share `--repo`, `--revision`, `--limit` (1..100),
 `--config`, `--cache-root`, repeatable `--allowed-root`, and `--json`.
 `find-symbol` also accepts `--language`, `--kind`, and exact `--path`.
+The SDK, CLI and MCP trim leading and trailing whitespace from a symbol name,
+qualified name or canonical identity before building exact, case-sensitive
+lookup keys.
 `get-related` accepts repeatable `--relation-type`, `--direction outgoing|incoming`,
 `--depth 1`, and `--require-resolution`. Unsupported directions, depths and
 relation types fail explicitly. Supported filters are `calls`, `references`,
