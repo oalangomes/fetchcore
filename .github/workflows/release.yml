@@ -8,11 +8,17 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: Release increment (bootstrap is v0.0.1)
+        description: Release increment after the bootstrap
         required: true
         default: patch
         type: choice
         options: [patch, minor, major]
+      bootstrap_sha:
+        description: Full SHA of the versioned master commit approved for v0.0.1
+        type: string
+      bootstrap_ci_run:
+        description: Successful master CI run ID for bootstrap_sha
+        type: string
 
 permissions:
   contents: read
@@ -50,7 +56,10 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           CI_SHA: ${{ github.event.workflow_run.head_sha || '' }}
+          CI_RUN: ${{ github.event.workflow_run.id || '' }}
           REQUESTED_BUMP: ${{ inputs.bump || 'patch' }}
+          BOOTSTRAP_SHA: ${{ inputs.bootstrap_sha || '' }}
+          BOOTSTRAP_CI_RUN: ${{ inputs.bootstrap_ci_run || '' }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/master ]] || { echo 'Release must run on master' >&2; exit 1; }
@@ -62,18 +71,62 @@ jobs:
             exit 0
           fi
 
-          # Release commits only publish after their own CI is green.
-          if [[ "$EVENT" == workflow_run ]] &&
-             [[ "$(git log -1 --format=%s)" =~ ^chore\(release\):\ (v[0-9]+\.[0-9]+\.[0-9]+)\ \[release-publish\]$ ]]; then
-            echo "action=publish" >> "$GITHUB_OUTPUT"
-            echo "tag=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          latest="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)"
+          if [[ "$EVENT" == workflow_dispatch &&
+                ( -z "$latest" || -n "$BOOTSTRAP_SHA" || -n "$BOOTSTRAP_CI_RUN" ) ]]; then
+            [[ -z "$latest" || "$latest" == v0.0.1 ]] ||
+              { echo 'Bootstrap cannot run after a later version has been tagged.' >&2; exit 1; }
+            [[ "$BOOTSTRAP_SHA" =~ ^[0-9a-f]{40}$ && "$BOOTSTRAP_SHA" == "$current" &&
+               "$BOOTSTRAP_SHA" == "$GITHUB_SHA" && "$BOOTSTRAP_CI_RUN" =~ ^[1-9][0-9]*$ ]] ||
+              { echo 'Bootstrap requires the approved current master SHA and its CI run ID.' >&2; exit 1; }
+            if ! grep -Fxq 'version = "0.0.1"' pyproject.toml ||
+               ! grep -Fq "FetchCore is at \`0.0.1\`." README.md; then
+              echo 'Merge the v0.0.1 version PR before dispatching publication.' >&2
+              exit 1
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BOOTSTRAP_CI_RUN" |
+              jq -e --arg sha "$current" --arg repo "$GITHUB_REPOSITORY" '
+                .path == ".github/workflows/ci.yml" and .head_sha == $sha and
+                .head_repository.full_name == $repo and .head_branch == "master" and
+                (.event == "push" or .event == "workflow_dispatch") and .conclusion == "success"
+              ' >/dev/null || { echo 'No successful master CI for the approved bootstrap SHA.' >&2; exit 1; }
+            {
+              echo 'action=publish'
+              echo 'tag=v0.0.1'
+              echo "ci_run_id=$BOOTSTRAP_CI_RUN"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          latest="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)"
-          if [[ -z "$latest" && "$EVENT" == workflow_run ]]; then
+          if [[ -z "$latest" ]]; then
             echo "Bootstrap not approved yet. No automatic release."
             echo "action=skip" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$latest" == v0.0.1 ]]; then
+            if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.0.1" --jq '.draft' | grep -Fxq false; then
+              echo 'Complete or reconcile the bootstrap release before preparing a subsequent version.'
+              echo 'action=skip' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [[ "$EVENT" == workflow_run && "$(git rev-list -n 1 "$latest")" == "$current" ]]; then
+              echo 'action=skip' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          # Subsequent release commits only publish after their own CI is green.
+          if [[ "$EVENT" == workflow_run ]] &&
+             [[ "$(git log -1 --format=%s)" =~ ^chore\(release\):\ (v[0-9]+\.[0-9]+\.[0-9]+)\ \[release-publish\]$ ]]; then
+            if [[ "${BASH_REMATCH[1]}" == v0.0.1 ]]; then
+              echo "action=skip" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            {
+              echo 'action=publish'
+              echo "tag=${BASH_REMATCH[1]}"
+              echo "ci_run_id=$CI_RUN"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -102,25 +155,21 @@ jobs:
               echo "action=skip" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            bump=patch
+            bump="patch"
             if grep -Fxq 'release:major' <<< "$labels"; then bump=major;
             elif grep -Fxq 'release:minor' <<< "$labels"; then bump=minor; fi
           else
             bump="$REQUESTED_BUMP"
           fi
 
-          if [[ -z "$latest" ]]; then
-            tag=v0.0.1
-          else
-            version="${latest#v}"
-            IFS=. read -r major minor patch <<< "$version"
-            case "$bump" in
-              major) tag="v$((major+1)).0.0";;
-              minor) tag="v$major.$((minor+1)).0";;
-              patch) tag="v$major.$minor.$((patch+1))";;
-              *) echo "::error::Unsupported bump"; exit 1;;
-            esac
-          fi
+          version="${latest#v}"
+          IFS=. read -r major minor patch <<< "$version"
+          case "$bump" in
+            major) tag="v$((major+1)).0.0";;
+            minor) tag="v$major.$((minor+1)).0";;
+            patch) tag="v$major.$minor.$((patch+1))";;
+            *) echo "::error::Unsupported bump"; exit 1;;
+          esac
           echo "action=prepare" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
@@ -167,7 +216,7 @@ jobs:
         run: |
           set -euo pipefail
           sha="$(git rev-parse HEAD)"
-          for attempt in $(seq 1 40); do
+          for _ in $(seq 1 40); do
             runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/self-dogfood.yml/runs?head_sha=$sha&per_page=100")"
             if jq -e --arg sha "$sha" '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "master" and (.event == "push" or .event == "workflow_dispatch") and .conclusion == "success")] | length > 0' <<< "$runs" >/dev/null; then
               exit 0
@@ -180,7 +229,7 @@ jobs:
       - name: Download exact CI candidates and verify installed-artifact evidence
         if: steps.decide.outputs.action == 'publish'
         env:
-          CI_RUN_ID: ${{ github.event.workflow_run.id }}
+          CI_RUN_ID: ${{ steps.decide.outputs.ci_run_id }}
           TAG: ${{ steps.decide.outputs.tag }}
         run: |
           set -euo pipefail
@@ -240,6 +289,9 @@ jobs:
           TAG: ${{ steps.decide.outputs.tag }}
         run: |
           set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          master="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')"
+          [[ "$sha" == "$master" ]] || { echo 'Master advanced; publication requires fresh approval.' >&2; exit 1; }
           declared="$(python3 - <<'PY'
           import tomllib
           from pathlib import Path
@@ -261,20 +313,24 @@ jobs:
             curated="docs/releases/initial-release.md"
             [[ -s "$curated" ]] || { echo "::error::Missing curated v0.0.1 release notes"; exit 1; }
             generated="$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-              -f tag_name="$TAG" -f target_commitish="$(git rev-parse HEAD)" --jq '.body')"
+              -f tag_name="$TAG" -f target_commitish="$sha" --jq '.body')"
             [[ -n "$generated" && "$generated" != "null" ]] ||
               { echo "::error::Could not generate initial PR history"; exit 1; }
             initial_notes="$RUNNER_TEMP/fetchcore-v0.0.1-notes.md"
             {
-              cat "$curated"
-              printf '\n\n---\n\n## Complete change history (GitHub-generated)\n\n%s\n' "$generated"
+              source_url="https://github.com/$GITHUB_REPOSITORY/blob/$sha"
+              sed -E "s#\]\(\.\./\.\./#]($source_url/#g; s#\]\(\.\./#]($source_url/docs/#g" "$curated"
+              printf '\n\n---\n\n## Change history (GitHub-generated)\n\n%s\n' "$generated"
             } > "$initial_notes"
           fi
 
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            [[ "$(git rev-list -n 1 "$TAG")" == "$(git rev-parse HEAD)" ]] || exit 1
+            [[ "$(git cat-file -t "refs/tags/$TAG")" == tag && "$(git rev-list -n 1 "$TAG")" == "$sha" ]] ||
+              { echo 'Existing tag is not annotated at the approved SHA.' >&2; exit 1; }
           else
-            git tag -a "$TAG" -m "FetchCore $TAG"
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              tag -a "$TAG" -m "FetchCore $TAG"
             git push origin "$TAG"
           fi
           # Keep the release draft until every exact candidate asset is attached.
@@ -294,6 +350,8 @@ jobs:
           ACTION: ${{ steps.decide.outputs.action }}
           TAG: ${{ steps.decide.outputs.tag }}
         run: |
-          echo "### FetchCore release" >> "$GITHUB_STEP_SUMMARY"
-          echo "- action: ${ACTION:-not-decided}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- version: ${TAG:-not-decided}" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### FetchCore release"
+            echo "- action: ${ACTION:-not-decided}"
+            echo "- version: ${TAG:-not-decided}"
+          } >> "$GITHUB_STEP_SUMMARY"

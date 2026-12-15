@@ -18,9 +18,9 @@ FetchCore retrieves technical **evidence and candidates**. It does not decide wh
 ## Scope and limitations
 
 - This is an initial technical preview, not a stability or performance superiority claim. The [Codex pilot](../../studies/codex-utility/CLOSEOUT.md) was inconclusive; MCP remains optional and the skill is not promoted as a default efficiency strategy.
-- Developer Local supports persistent SQLite indexing and bounded symbol/relation navigation; the Server profile supports SolrCloud. See [Developer Local](../guides/developer-local-sqlite.md) and [developer profiles](../guides/developer-local.md). Support depends on advertised capabilities.
+- Developer Local supports explicit SQLite indexing, incremental sync, FTS5/BM25 and bounded symbol/relation navigation. Exact dense and hybrid/RRF on SQLite require the optional vector extra and a configured embedding deployment. The Server profile supports SolrCloud. See [Developer Local](../guides/developer-local-sqlite.md) and [developer profiles](../guides/developer-local.md).
 - Bounded structural navigation and impact evidence build on [#267](https://github.com/oalangomes/fetchcore/issues/267) and [#26](https://github.com/oalangomes/fetchcore/issues/26). Graph navigation is optional and requires supported SolrCloud configuration; coverage is partial and backend-dependent. Experimental federated retrieval (#42/#298) has not been promoted.
 - Qdrant exact path/source_ref parity remains a follow-up ([#86](https://github.com/oalangomes/fetchcore/issues/86)).
 - CI, dogfood and the release gate must be validated against the final release commit before publication.
 
-The release automation appends GitHub-generated changes for the **entire pre-tag history**, including PRs merged after this overview was written. No historical tags are backfilled.
+Install the wheel or source distribution from the GitHub Release. The Docker archive contains the same validated wheel and is loaded with `docker load`. The release automation appends GitHub-generated PR history using the repository's changelog configuration. Earlier revisions remain traceable in Git.
