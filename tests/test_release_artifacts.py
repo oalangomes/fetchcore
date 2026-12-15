@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+from itertools import combinations
 import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
+CONTAINER_FLAGS = ("container-smoke", "image", "image-id", "container-archive")
 
 
 def release_module():
@@ -134,7 +137,12 @@ def test_changed_candidate_cannot_produce_conflicting_manifest_and_checksums(tmp
     assert not (dist / "SHA256SUMS").exists()
 
 
-def test_container_evidence_hashes_exact_export_and_rejects_root(tmp_path, monkeypatch):
+@pytest.mark.parametrize("flags", [
+    pytest.param(flags, id="+".join(flags) or "python-only")
+    for count in range(len(CONTAINER_FLAGS) + 1)
+    for flags in combinations(CONTAINER_FLAGS, count)
+])
+def test_release_evidence_requires_complete_container_arguments(tmp_path, monkeypatch, flags):
     import sys
 
     module, dist, reports = candidates(tmp_path)
@@ -145,26 +153,48 @@ def test_container_evidence_hashes_exact_export_and_rejects_root(tmp_path, monke
     archive = dist / "container.tar"
     archive.write_bytes(b"exact exported image")
     output = dist / "release-evidence.json"
+    values = {
+        "container-smoke": str(container_smoke),
+        "image": "fetchcore:v0.0.1",
+        "image-id": "sha256:" + "b" * 64,
+        "container-archive": str(archive),
+    }
     monkeypatch.setattr(sys, "argv", [
         "release-evidence.py", "--dist", str(dist), "--reports", str(reports),
         "--version", "0.0.1", "--source-sha", "a" * 40,
-        "--container-smoke", str(container_smoke), "--image", "fetchcore:v0.0.1",
-        "--image-id", "sha256:" + "b" * 64, "--container-archive", str(archive),
         "--output", str(output),
+        *(argument for flag in flags for argument in (f"--{flag}", values[flag])),
     ])
+    if 0 < len(flags) < len(CONTAINER_FLAGS):
+        verify = Mock(wraps=module.verify)
+        monkeypatch.setattr(module, "verify", verify)
+        with pytest.raises(ValueError, match="Container evidence arguments must be provided together"):
+            module.main()
+        verify.assert_not_called()
+        assert not output.exists()
+        assert not (dist / "SHA256SUMS").exists()
+        return
+
     module.main()
     evidence = json.loads(output.read_text())
-    expected_kinds = {"candidate.whl": "wheel", "candidate.tar.gz": "sdist",
-                      "container.tar": "docker-image-archive"}
+    expected_kinds = {"candidate.whl": "wheel", "candidate.tar.gz": "sdist"}
+    if flags:
+        assert evidence["container"] == {
+            "image": values["image"], "image_id": values["image-id"], "smoke": smoke,
+        }
+        assert "registry_digest" not in evidence["container"]
+        expected_kinds[archive.name] = "docker-image-archive"
+    else:
+        assert "container" not in evidence
     expected_hashes = {name: hashlib.sha256((dist / name).read_bytes()).hexdigest()
                        for name in (*expected_kinds, output.name)}
     assert {a["filename"]: a["kind"] for a in evidence["artifacts"]} == expected_kinds
     assert all(a["sha256"] == expected_hashes[a["filename"]] for a in evidence["artifacts"])
-    assert "registry_digest" not in evidence["container"]
     assert (dist / "SHA256SUMS").read_text() == "".join(
         f"{digest}  {name}\n" for name, digest in sorted(expected_hashes.items())
     )
-    smoke["non_root"] = False
-    container_smoke.write_text(json.dumps(smoke))
-    with pytest.raises(ValueError, match="Container smoke incomplete"):
-        module.main()
+    if flags:
+        smoke["non_root"] = False
+        container_smoke.write_text(json.dumps(smoke))
+        with pytest.raises(ValueError, match="Container smoke incomplete"):
+            module.main()
