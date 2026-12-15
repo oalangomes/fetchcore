@@ -20,10 +20,12 @@ def sha256(path: Path) -> str:
 def verify(dist: Path, reports: Path, version: str, source_sha: str) -> dict[str, object]:
     if not re.fullmatch(r"[0-9a-f]{40}", source_sha):
         raise ValueError("Source SHA must be immutable")
-    artifacts = sorted([*dist.glob("*.whl"), *dist.glob("*.tar.gz")])
-    if len(artifacts) != 2 or len(list(dist.glob("*.whl"))) != 1:
+    wheels = list(dist.glob("*.whl"))
+    sdists = list(dist.glob("*.tar.gz"))
+    if len(wheels) != 1 or len(sdists) != 1:
         raise ValueError("Expected exactly one wheel and one sdist")
-    expected = {path.name: sha256(path) for path in artifacts}
+    expected_kinds = {wheels[0].name: "wheel", sdists[0].name: "sdist"}
+    expected = {path.name: sha256(path) for path in (*wheels, *sdists)}
     observed = set()
     evidence = []
     for path in sorted(reports.glob("python-*.json")):
@@ -34,9 +36,10 @@ def verify(dist: Path, reports: Path, version: str, source_sha: str) -> dict[str
             raise ValueError("CI evidence source/version mismatch")
         candidates = report["artifacts"]
         if (len(candidates) != 2
-                or {a["filename"]: a["sha256"] for a in candidates} != expected
-                or {a["kind"] for a in candidates} != {"wheel", "sdist"}):
+                or {a["filename"]: a["sha256"] for a in candidates} != expected):
             raise ValueError("Candidate checksums differ from validated CI artifacts")
+        if {a["filename"]: a["kind"] for a in candidates} != expected_kinds:
+            raise ValueError("Candidate types differ from validated CI artifact filenames")
         runtimes = set()
         for candidate in candidates:
             smoke = candidate["smoke"]
@@ -47,13 +50,15 @@ def verify(dist: Path, reports: Path, version: str, source_sha: str) -> dict[str
             runtimes.add(".".join(smoke["python"].split(".")[:2]))
         if len(runtimes) != 1 or observed & runtimes:
             raise ValueError("Inconsistent or duplicate Python smoke evidence")
+        if path.stem.removeprefix("python-") not in runtimes:
+            raise ValueError("Python smoke evidence does not match report filename")
         observed.update(runtimes)
         evidence.append(report)
     if observed != SUPPORTED_PYTHONS:
         raise ValueError("Incomplete supported Python artifact matrix")
     return {"schema_version": 1, "kind": "fetchcore.release", "source_sha": source_sha,
             "version": version, "tag": "v" + version,
-            "artifacts": [{"filename": name, "sha256": value}
+            "artifacts": [{"filename": name, "sha256": value, "kind": expected_kinds[name]}
                           for name, value in sorted(expected.items())],
             "python_validation": evidence}
 
@@ -71,6 +76,8 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     evidence = verify(args.dist, args.reports, args.version, args.source_sha)
+    candidate_paths = {item["filename"]: args.dist / item["filename"]
+                       for item in evidence["artifacts"]}
     if args.container_smoke:
         smoke = json.loads(args.container_smoke.read_text())
         if (smoke["version"] != args.version or smoke.get("non_root") is not True
@@ -82,20 +89,27 @@ def main() -> None:
             raise ValueError("Container identity missing")
         if not args.container_archive or not args.container_archive.is_file():
             raise ValueError("Exported candidate container missing")
+        candidate_paths[args.container_archive.name] = args.container_archive
         evidence["container"] = {"image": args.image, "image_id": args.image_id,
                                  "smoke": smoke}
         evidence["artifacts"].append({
             "filename": args.container_archive.name,
             "sha256": sha256(args.container_archive), "kind": "docker-image-archive",
         })
-    args.output.write_text(json.dumps(evidence, sort_keys=True, indent=2) + "\n")
-    checksums = args.output.with_name("SHA256SUMS")
-    candidates = [*args.dist.glob("*.whl"), *args.dist.glob("*.tar.gz"), args.output]
-    if args.container_archive:
-        candidates.append(args.container_archive)
-    checksums.write_text("".join(
-        f"{sha256(path)}  {path.name}\n" for path in sorted(candidates)
-    ))
+    digests = {item["filename"]: item["sha256"] for item in evidence["artifacts"]}
+    if (len(digests) != len(evidence["artifacts"]) or args.output.name in digests
+            or "SHA256SUMS" in digests or args.output.name == "SHA256SUMS"):
+        raise ValueError("Release evidence filenames must be unique")
+    # Confirm that the files still match the inspected evidence before writing either output.
+    for name, digest in digests.items():
+        if sha256(candidate_paths[name]) != digest:
+            raise ValueError(f"Candidate changed while composing release evidence: {name}")
+    manifest = (json.dumps(evidence, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    digests[args.output.name] = hashlib.sha256(manifest).hexdigest()
+    args.output.write_bytes(manifest)
+    args.output.with_name("SHA256SUMS").write_text("".join(
+        f"{digest}  {name}\n" for name, digest in sorted(digests.items())
+    ), encoding="utf-8")
 
 
 if __name__ == "__main__":

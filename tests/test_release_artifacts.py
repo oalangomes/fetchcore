@@ -54,8 +54,18 @@ def test_exact_candidates_are_traceable_and_deterministic(tmp_path):
     assert len(result["python_validation"]) == len(module.SUPPORTED_PYTHONS)
 
 
-@pytest.mark.parametrize("change", ["source", "version", "entrypoint", "checksum", "matrix"])
-def test_publication_rejects_incomplete_or_mismatched_evidence(tmp_path, change):
+@pytest.mark.parametrize(("change", "error"), [
+    ("source", "source/version mismatch"),
+    ("version", "Incomplete installed-artifact smoke"),
+    ("entrypoint", "Incomplete installed-artifact smoke"),
+    ("checksum", "Candidate checksums differ"),
+    ("matrix", "Incomplete supported Python artifact matrix"),
+    ("mixed_runtime", "Inconsistent or duplicate Python smoke evidence"),
+    ("duplicate_runtime", "Inconsistent or duplicate Python smoke evidence"),
+    ("mislabelled_runtime", "Python smoke evidence does not match report filename"),
+    ("swapped_kind", "Candidate types differ"),
+])
+def test_publication_rejects_incomplete_or_mismatched_evidence(tmp_path, change, error):
     module, dist, reports = candidates(tmp_path)
     path = reports / "python-3.11.json"
     report = json.loads(path.read_text())
@@ -67,11 +77,21 @@ def test_publication_rejects_incomplete_or_mismatched_evidence(tmp_path, change)
         report["artifacts"][0]["smoke"]["checks"]["mcp_initialize"] = False
     elif change == "checksum":
         (dist / "candidate.whl").write_bytes(b"substituted after CI")
+    elif change == "mixed_runtime":
+        report["artifacts"][0]["smoke"]["python"] = "3.12.0"
+    elif change == "duplicate_runtime":
+        path = reports / "python-duplicate.json"
+    elif change == "mislabelled_runtime":
+        path.rename(reports / "python-3.10.json")
+    elif change == "swapped_kind":
+        report["artifacts"][0]["kind"], report["artifacts"][1]["kind"] = (
+            report["artifacts"][1]["kind"], report["artifacts"][0]["kind"],
+        )
     elif change == "matrix":
         path.unlink()
-    if change != "matrix":
+    if change not in ("matrix", "mislabelled_runtime"):
         path.write_text(json.dumps(report))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=error):
         module.verify(dist, reports, "0.0.1", "a" * 40)
 
 
@@ -89,6 +109,29 @@ def test_ci_support_matrix_agrees_with_metadata_and_release_gate():
     assert all((runtime + ".0") in requires for runtime in runtimes)
     assert "3.10.0" not in requires
     assert "3.16.0" not in requires
+
+
+def test_changed_candidate_cannot_produce_conflicting_manifest_and_checksums(tmp_path, monkeypatch):
+    import sys
+
+    module, dist, reports = candidates(tmp_path)
+    verify = module.verify
+
+    def verify_then_replace(*args):
+        evidence = verify(*args)
+        (dist / "candidate.whl").write_bytes(b"substituted after verification")
+        return evidence
+
+    output = dist / "release-evidence.json"
+    monkeypatch.setattr(module, "verify", verify_then_replace)
+    monkeypatch.setattr(sys, "argv", [
+        "release-evidence.py", "--dist", str(dist), "--reports", str(reports),
+        "--version", "0.0.1", "--source-sha", "a" * 40, "--output", str(output),
+    ])
+    with pytest.raises(ValueError, match="Candidate changed while composing release evidence"):
+        module.main()
+    assert not output.exists()
+    assert not (dist / "SHA256SUMS").exists()
 
 
 def test_container_evidence_hashes_exact_export_and_rejects_root(tmp_path, monkeypatch):
@@ -111,10 +154,16 @@ def test_container_evidence_hashes_exact_export_and_rejects_root(tmp_path, monke
     ])
     module.main()
     evidence = json.loads(output.read_text())
-    exported = next(a for a in evidence["artifacts"] if a["filename"] == archive.name)
-    assert exported["sha256"] == hashlib.sha256(archive.read_bytes()).hexdigest()
+    expected_kinds = {"candidate.whl": "wheel", "candidate.tar.gz": "sdist",
+                      "container.tar": "docker-image-archive"}
+    expected_hashes = {name: hashlib.sha256((dist / name).read_bytes()).hexdigest()
+                       for name in (*expected_kinds, output.name)}
+    assert {a["filename"]: a["kind"] for a in evidence["artifacts"]} == expected_kinds
+    assert all(a["sha256"] == expected_hashes[a["filename"]] for a in evidence["artifacts"])
     assert "registry_digest" not in evidence["container"]
-    assert "container.tar" in (dist / "SHA256SUMS").read_text()
+    assert (dist / "SHA256SUMS").read_text() == "".join(
+        f"{digest}  {name}\n" for name, digest in sorted(expected_hashes.items())
+    )
     smoke["non_root"] = False
     container_smoke.write_text(json.dumps(smoke))
     with pytest.raises(ValueError, match="Container smoke incomplete"):

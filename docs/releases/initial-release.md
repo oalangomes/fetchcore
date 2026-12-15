@@ -17,9 +17,9 @@ FetchCore retrieves technical **evidence and candidates**. It does not decide wh
 
 ## Scope and limitations
 
-- This is an initial technical preview, not a stability or performance superiority claim.
-- Operational indexing through the CLI currently targets Solr; support depends on the selected backend's advertised capabilities.
-- Federated multi-repository search and graph expansion are not part of this baseline.
+- This is an initial technical preview, not a stability or performance superiority claim. The [Codex pilot](../../studies/codex-utility/CLOSEOUT.md) was inconclusive; MCP remains optional and the skill is not promoted as a default efficiency strategy.
+- Developer Local supports persistent SQLite indexing and bounded symbol/relation navigation; the Server profile supports SolrCloud. See [Developer Local](../guides/developer-local-sqlite.md) and [developer profiles](../guides/developer-local.md). Support depends on advertised capabilities.
+- Bounded structural navigation and impact evidence build on [#267](https://github.com/oalangomes/fetchcore/issues/267) and [#26](https://github.com/oalangomes/fetchcore/issues/26). Graph navigation is optional and requires supported SolrCloud configuration; coverage is partial and backend-dependent. Experimental federated retrieval (#42/#298) has not been promoted.
 - Qdrant exact path/source_ref parity remains a follow-up ([#86](https://github.com/oalangomes/fetchcore/issues/86)).
 - CI, dogfood and the release gate must be validated against the final release commit before publication.
 
