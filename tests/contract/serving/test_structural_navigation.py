@@ -395,6 +395,53 @@ def test_homonyms_scopes_and_bounds(application: RetrievalApplicationService) ->
         application.find_symbol(FindSymbolRequest("fetch", repository="outside/repo"))
 
 
+@pytest.mark.parametrize(("key", "language", "path", "expected_paths", "status"), [
+    ("fetch", None, None, ["consumer.py", "other.py"], "partial"),
+    ("fetch", "python", "other.py", ["other.py"], "success"),
+    ("Fetch", "python", None, [], "not_found"),
+    ("catalog.Client.Fetch", None, None, ["client.go"], "partial"),
+    ("catalog.Client.fetch", None, None, [], "partial"),
+    ("identity", None, None, ["client.go"], "partial"),
+])
+def test_exact_symbol_whitespace_has_sdk_cli_mcp_parity(
+    application: RetrievalApplicationService, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, key: str, language: str | None, path: str | None,
+    expected_paths: list[str], status: str,
+) -> None:
+    repository = "owner/repo"
+    revision = _git(tmp_path, "rev-parse", "HEAD")
+    if key == "identity":
+        qualified = application.find_symbol(FindSymbolRequest("catalog.Client.Fetch"))
+        key = qualified.results[0].identity
+
+    exact = application.find_symbol(FindSymbolRequest(
+        key, repository=repository, revision=revision, language=language, path=path,
+    ))
+    assert exact.status == status
+    assert exact.repository == repository
+    assert exact.revision == revision
+    assert [item.path for item in exact.results] == expected_paths
+    assert len({item.identity for item in exact.results}) == len(expected_paths)
+    assert all(item.checksum.startswith("sha256:") and item.revision == revision
+               for item in exact.results)
+
+    server = create_mcp_server(application)
+    cli_options = ["--revision", revision]
+    if language is not None:
+        cli_options += ["--language", language]
+    if path is not None:
+        cli_options += ["--path", path]
+    for name in (key, f" \t{key}\t "):
+        assert application.find_symbol(FindSymbolRequest(
+            name, repository=repository, revision=revision, language=language, path=path,
+        )) == exact
+        assert _cli(monkeypatch, application, ["find-symbol", name, *cli_options]) == exact.to_mapping()
+        assert _payload(server, "find_symbol", {
+            "name": name, "repository": repository, "revision": revision,
+            "language": language, "path": path,
+        }) == exact.to_mapping()
+
+
 def test_partial_and_unsupported_are_not_false_misses(
     application: RetrievalApplicationService,
 ) -> None:
@@ -561,6 +608,10 @@ def test_binding_scope_applies_to_symbols_and_relations(
     found = restricted.find_symbol(FindSymbolRequest("fetch"))
     assert len(found.results) == 1
     assert found.results[0].path == "consumer.py"
+    assert restricted.find_symbol(FindSymbolRequest(" \tfetch\t ", revision=found.revision)) == found
+    with pytest.raises(KnowledgeSearchError) as wrong_revision:
+        restricted.find_symbol(FindSymbolRequest(" \tfetch\t ", revision="old"))
+    assert wrong_revision.value.category == "source_revision_mismatch"
     with pytest.raises(KnowledgeSearchError) as caught:
         restricted.get_related(GetRelatedRequest(hidden.identity))
     assert caught.value.category == "source_missing"
