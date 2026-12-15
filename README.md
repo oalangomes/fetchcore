@@ -121,6 +121,6 @@ Collect evidence gaps from real coding tasks before selecting the next increment
 
 ## Project status
 
-FetchCore is at `0.1.0.dev0`. The **technical preview** has evolving APIs and capability-dependent backend support.
+FetchCore is at `0.0.1`. The **technical preview** has evolving APIs and capability-dependent backend support.
 
 **Built for reusable repository evidence — not another agent framework.**
