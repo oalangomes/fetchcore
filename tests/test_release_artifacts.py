@@ -54,7 +54,7 @@ def test_exact_candidates_are_traceable_and_deterministic(tmp_path):
     assert len(result["python_validation"]) == len(module.SUPPORTED_PYTHONS)
 
 
-@pytest.mark.parametrize("change", ["source", "version", "entrypoint", "checksum", "matrix"])
+@pytest.mark.parametrize("change", ["source", "version", "entrypoint", "checksum", "matrix", "swapped_kind"])
 def test_publication_rejects_incomplete_or_mismatched_evidence(tmp_path, change):
     module, dist, reports = candidates(tmp_path)
     path = reports / "python-3.11.json"
@@ -67,6 +67,10 @@ def test_publication_rejects_incomplete_or_mismatched_evidence(tmp_path, change)
         report["artifacts"][0]["smoke"]["checks"]["mcp_initialize"] = False
     elif change == "checksum":
         (dist / "candidate.whl").write_bytes(b"substituted after CI")
+    elif change == "swapped_kind":
+        report["artifacts"][0]["kind"], report["artifacts"][1]["kind"] = (
+            report["artifacts"][1]["kind"], report["artifacts"][0]["kind"],
+        )
     elif change == "matrix":
         path.unlink()
     if change != "matrix":
