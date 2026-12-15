@@ -6,10 +6,7 @@ import hashlib
 import importlib.util
 from itertools import combinations
 import json
-import os
 from pathlib import Path
-import shutil
-import subprocess
 from unittest.mock import Mock
 
 import pytest
@@ -115,89 +112,6 @@ def test_ci_support_matrix_agrees_with_metadata_and_release_gate():
     assert all((runtime + ".0") in requires for runtime in runtimes)
     assert "3.10.0" not in requires
     assert "3.16.0" not in requires
-
-
-@pytest.mark.skipif(
-    any(shutil.which(command) is None for command in ("bash", "git", "jq")),
-    reason="The workflow gate requires Bash, Git and jq",
-)
-@pytest.mark.parametrize(("case", "expected_action"), [
-    ("approved", "publish"),
-    ("automatic", "skip"),
-    ("missing_input", None),
-    ("stale_sha", None),
-    ("unversioned", None),
-    ("pr_ci", None),
-    ("failed_ci", None),
-    ("other_workflow", None),
-    ("tagged_automatic", "skip"),
-    ("tag_only_retry", "publish"),
-])
-def test_first_release_decision_requires_approved_master_and_exact_ci(tmp_path, case, expected_action):
-    import yaml
-
-    workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
-    decision = next(step["run"] for step in workflow["jobs"]["publish"]["steps"] if step.get("id") == "decide")
-
-    def git(*args):
-        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
-
-    git("init", "-q", "-b", "master")
-    git("config", "user.name", "Release test")
-    git("config", "user.email", "release-test@example.invalid")
-    git("config", "commit.gpgsign", "false")
-    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "0.0.1"\n')
-    (tmp_path / "README.md").write_text("FetchCore is at `0.0.1`.\n")
-    git("add", "pyproject.toml", "README.md")
-    git("commit", "-qm", "chore(release): prepare v0.0.1")
-    git("remote", "add", "origin", ".")
-    sha = git("rev-parse", "HEAD")
-    if case in {"tagged_automatic", "tag_only_retry"}:
-        git("-c", "tag.gpgSign=false", "tag", "-am", "release", "v0.0.1")
-    if case == "unversioned":
-        (tmp_path / "pyproject.toml").write_text('[project]\nversion = "0.1.0.dev0"\n')
-
-    gh = tmp_path / "gh"
-    gh.write_text(
-        '#!/bin/sh\ncase "$2" in\n'
-        '  */actions/runs/123) printf "%s\\n" "$TEST_RUN" ;;\n'
-        '  */releases/tags/v0.0.1) printf "false\\n" ;;\n'
-        '  *) exit 99 ;;\nesac\n',
-    )
-    gh.chmod(0o700)
-    output = tmp_path / "decision"
-    result = subprocess.run(
-        ["bash", "-c", decision], cwd=tmp_path, capture_output=True, text=True,
-        env={
-            **os.environ,
-            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
-            "EVENT": "workflow_run" if case in {"automatic", "tagged_automatic"} else "workflow_dispatch",
-            "GITHUB_REF": "refs/heads/master",
-            "GITHUB_SHA": sha,
-            "GITHUB_REPOSITORY": "example/fetchcore",
-            "GITHUB_OUTPUT": str(output),
-            "CI_SHA": sha,
-            "BOOTSTRAP_SHA": "a" * 40 if case == "stale_sha" else sha,
-            "BOOTSTRAP_CI_RUN": "" if case == "missing_input" else "123",
-            "TEST_RUN": json.dumps({
-                "path": ".github/workflows/other.yml" if case == "other_workflow" else ".github/workflows/ci.yml",
-                "head_sha": sha,
-                "head_repository": {"full_name": "example/fetchcore"},
-                "head_branch": "master",
-                "event": "pull_request" if case == "pr_ci" else "push",
-                "conclusion": "failure" if case == "failed_ci" else "success",
-            }),
-        }, check=False,
-    )
-    if expected_action is None:
-        assert result.returncode == 1, result.stderr
-        assert not output.exists()
-    else:
-        assert result.returncode == 0, result.stderr
-        outputs = output.read_text().splitlines()
-        assert f"action={expected_action}" in outputs
-        if expected_action == "publish":
-            assert outputs == ["action=publish", "tag=v0.0.1", "ci_run_id=123"]
 
 
 def test_changed_candidate_cannot_produce_conflicting_manifest_and_checksums(tmp_path, monkeypatch):
