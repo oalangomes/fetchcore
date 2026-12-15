@@ -35,7 +35,8 @@ def verify(dist: Path, reports: Path, version: str, source_sha: str) -> dict[str
         candidates = report["artifacts"]
         if (len(candidates) != 2
                 or {a["filename"]: a["sha256"] for a in candidates} != expected
-                or {a["kind"] for a in candidates} != {"wheel", "sdist"}):
+                or any(a["kind"] != ("wheel" if a["filename"].endswith(".whl") else "sdist")
+                       for a in candidates)):
             raise ValueError("Candidate checksums differ from validated CI artifacts")
         runtimes = set()
         for candidate in candidates:
