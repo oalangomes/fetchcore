@@ -77,7 +77,7 @@ fetchcore repo add .
 fetchcore search "authenticate" --repo owner/project
 ```
 
-Replace `owner/project` with the identity printed by registration and `authenticate` with a term found in the repository. Copy a result's `Source command` to read the exact lines. The default `local-semantic` backend scans the workspace lexically on each request and needs only the registered source. It sees workspace edits on the next search.
+Replace `owner/project` with the identity printed by registration and `authenticate` with a term found in the repository. Copy the command under `Open source` to read the exact lines. The default `local-semantic` backend scans the workspace lexically on each request and needs only the registered source. It sees workspace edits on the next search.
 
 Configure a stdio MCP client with the absolute `fetchcore-mcp` executable and arguments `--repo owner/project --allowed-root /absolute/path/to/project`. The registry supplies the workspace and repository identity. The client can use `search` and `get_source` immediately.
 

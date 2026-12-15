@@ -58,8 +58,8 @@ fetchcore search "authenticate" --repo owner/project
 ```
 
 Use the identity printed by registration in place of `owner/project`. Run a
-search with a term found in the project. Each human-readable hit includes a
-**Source command** for exact lines when its source reference is usable. For JSON,
+search with a term found in the project. Copy the command under **Open source**
+to read exact lines when a hit has a usable source reference. For JSON,
 pass `--json`. To select F1 v1, pass `--response-format f1`.
 
 Local is the default backend when there is no operator override. It scans the
