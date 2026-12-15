@@ -8,8 +8,8 @@ Git workspaces.
 
 ## Install and configure
 
-Install a wheel that includes the adapter using the
-[Developer Local wheel instructions](developer-local.md#install-a-wheel).
+Install FetchCore using the [wheel](developer-local.md#install-a-wheel) or
+[source distribution](developer-local.md#install-from-the-source-distribution).
 Run the following from the workspace you want to authorize. Use the canonical
 absolute path reported by `pwd -P` when supplying the workspace from another
 directory.
@@ -68,6 +68,18 @@ fetchcore search "term from your repository" --repo "$repo_id" --allowed-root "$
 fetchcore search "term from your repository" --repo "$repo_id" --allowed-root "$repo_root" --json --response-format f1
 ```
 
+For a structural lookup, choose an exact declaration name and use the returned
+`identity` to look up its outgoing relations. Use the file-level `source_ref`,
+`revision` and file `checksum` from that declaration to reopen its source span.
+For a lexical hit, the equivalent file checksum is `metadata.source_checksum`.
+
+```bash
+fetchcore find-symbol "$symbol_name" --repo "$repo_id" --allowed-root "$repo_root" --json
+fetchcore get-related "$symbol_identity" --repo "$repo_id" --allowed-root "$repo_root" --json
+fetchcore source "$source_ref" --repo "$repo_id" --allowed-root "$repo_root" \
+  --revision "$revision" --checksum "$checksum" --line-start "$line_start" --line-end "$line_end" --json
+```
+
 After changes, run `fetchcore index --allowed-root "$repo_root" sync "$repo_id"`.
 A compatible snapshot can publish the delta. Repeating sync on the same corpus
 and revision returns `noop`. Readiness checks whether the published corpus
@@ -99,7 +111,7 @@ checksums for files, document checksums for indexed content, and
 | Surface | Before | With publication identity |
 | --- | --- | --- |
 | SDK search, CLI JSON, MCP full | Snapshot revision, corpus checksum and semantic digest in metadata. Source and document checksums per hit. | Adds `metadata.snapshot_generation` once per response. |
-| CLI and MCP F1 search | The full response mapping under `payload`, with normalized observations. | Adds `payload.metadata.snapshot_generation`. The F1 decoder restores the full mapping. |
+| CLI and MCP F1 search | Compact F1 payload with encoded result rows and normalized observations. | Adds `payload.metadata.snapshot_generation`. The F1 decoder restores the full mapping. |
 | CLI text search | Repository in the header and revision per hit. | Prints the generation once above the hits. |
 | Index status (also plan and publication receipts) | Revision, content digests and fingerprints in the snapshot mapping. | Adds `snapshot.snapshot_generation` and, for sync or rebuild, `execution.snapshot.snapshot_generation`. |
 | Runtime inspection and CLI readiness | Indexed revision, fingerprints and semantic digest. | Adds `observations.snapshot_generation` when a snapshot is reported. The readiness flag still describes the checks. |
@@ -119,11 +131,17 @@ generation precondition or historical-read endpoint.
 
 ## Connect MCP and SDK
 
-Launch the installed `fetchcore-mcp` executable with the same config and
-registry environment as above. The argument list is:
+Use the absolute path returned by `command -v fetchcore-mcp` and configure the
+client to use the same registry directory as the CLI. Set
+`FETCHCORE_REPOSITORY_CACHE` explicitly in clients launched outside this shell.
+Adapt the keys to your client:
 
 ```json
-["--config", "/absolute/operator/runtime.yaml", "--repo", "owner/project", "--allowed-root", "/absolute/project"]
+{
+  "command": "/absolute/path/to/fetchcore-mcp",
+  "args": ["--config", "/absolute/state/runtime.yaml", "--repo", "owner/project", "--allowed-root", "/absolute/project"],
+  "env": {"FETCHCORE_REPOSITORY_CACHE": "/absolute/state/cache"}
+}
 ```
 
 The bound repository can be omitted from requests. Use `search` with

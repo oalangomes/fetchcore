@@ -69,15 +69,15 @@ It is **not** an agent framework, a task planner, an artifact-approval system or
 
 ## Quick start
 
-Use CPython 3.11–3.15, Git and a FetchCore wheel from a known build. Run these commands from the repository you want to search:
+Use CPython 3.11–3.15, Git and a [verified FetchCore wheel](docs/guides/developer-local.md#install-a-wheel). Replace `WHEEL_FILENAME.whl` with the downloaded filename and run these commands from the repository you want to search:
 
 ```bash
-uv tool install "fetchcore[mcp] @ file:///absolute/path/to/fetchcore-0.1.0.dev0-py3-none-any.whl"
+uv tool install "fetchcore[mcp] @ file:///absolute/path/to/WHEEL_FILENAME.whl"
 fetchcore repo add .
 fetchcore search "authenticate" --repo owner/project
 ```
 
-Replace `owner/project` with the identity printed by registration. Copy a result's `Source command` to read the exact lines. The default `local-semantic` backend scans the workspace lexically on each request and needs only the registered source. It sees workspace edits on the next search.
+Replace `owner/project` with the identity printed by registration and `authenticate` with a term found in the repository. Copy the command under `Open source` to read the exact lines. The default `local-semantic` backend scans the workspace lexically on each request and needs only the registered source. It sees workspace edits on the next search.
 
 Configure a stdio MCP client with the absolute `fetchcore-mcp` executable and arguments `--repo owner/project --allowed-root /absolute/path/to/project`. The registry supplies the workspace and repository identity. The client can use `search` and `get_source` immediately.
 
@@ -121,6 +121,6 @@ Collect evidence gaps from real coding tasks before selecting the next increment
 
 ## Project status
 
-FetchCore is at `0.1.0.dev0`. It is in **technical preview**: APIs and capabilities may evolve before the first tagged release. The release process will align the declared version with the approved tag; no performance superiority or universal backend compatibility is implied.
+FetchCore is at `0.1.0.dev0`. The **technical preview** has evolving APIs and capability-dependent backend support.
 
 **Built for reusable repository evidence — not another agent framework.**
