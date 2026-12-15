@@ -37,10 +37,20 @@ def test_publication_requires_dispatch_and_only_pushes_tags():
 @pytest.fixture
 def version_tree(tmp_path):
     tree = tmp_path / "tree"
-    for name in ("pyproject.toml", "README.md", "README.pt-BR.md", localize.GLOSSARY, "docs/releases/initial-release.md"):
+    for name in (localize.GLOSSARY, "docs/releases/initial-release.md"):
         destination = tree / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, destination)
+    version = "0.1.0.dev0"
+    (tree / "pyproject.toml").write_text(f'[project]\nname = "fetchcore"\nversion = "{version}"\n', encoding="utf-8")
+    readme = f"# FetchCore\n\nFetchCore is at `{version}`.\n"
+    (tree / "README.md").write_text(readme, encoding="utf-8")
+    localized = localize.header(
+        "README.md", localize.sha(readme.encode("utf-8")),
+        localize.sha((tree / localize.GLOSSARY).read_bytes()),
+        "reviewed-manual", "test-fixture", f"# FetchCore\n\nO FetchCore está na versão `{version}`.\n",
+    )
+    (tree / "README.pt-BR.md").write_text(localized, encoding="utf-8")
     return tree
 
 
