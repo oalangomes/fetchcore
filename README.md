@@ -8,7 +8,7 @@
     <img src="assets/brand/lockup-horizontal.svg" alt="FetchCore — Repositories into evidence" width="420">
   </picture>
 </p>
-<p align="center">Backend-neutral repository knowledge and retrieval for developer tools, MCP clients, and coding agents.</p>
+<p align="center">Code intelligence and repository knowledge infrastructure for AI-assisted software engineering.</p>
 
 <p align="center">
   <a href="pyproject.toml"><img alt="Python 3.11–3.15" src="https://img.shields.io/badge/Python-3.11–3.15-2563EB"></a>
@@ -19,6 +19,7 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="docs/guides/public-demo-v0.0.1.md">Public demo</a> ·
   <a href="#how-it-works">Architecture</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="docs/benchmarks/baseline-v1.md">Benchmarks</a>
@@ -26,9 +27,24 @@
 
 ---
 
-FetchCore automatically builds **structured technical knowledge** from source repositories. It makes that knowledge searchable and composes traceable, navigable knowledge maps for agents, developer tools and people. Source identity and provenance remain attached to the evidence through stable, backend-neutral contracts.
+FetchCore turns software repositories into **canonical, typed and traceable technical knowledge**. It preserves repository identity, revision, path, span and checksums in evidence; lexical, vector and graph indexes are rebuildable projections. CLI, Python SDK and MCP expose bounded retrieval to developer tools and coding agents.
 
 **One repository knowledge boundary. Multiple retrieval backends. Any consumer.**
+
+## Public release: v0.0.1
+
+The first public technical preview is available on GitHub. The release includes a Python wheel, source distribution, validated container archive, SHA-256 manifest and release evidence. FetchCore is **not published to PyPI or GHCR**; install from the GitHub release assets.
+
+- [Release notes and all assets](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1)
+- [Download the Python wheel](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1-py3-none-any.whl)
+- [Source distribution](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1.tar.gz)
+- [Validated container archive](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-v0.0.1-container.tar)
+- [SHA-256 manifest](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/SHA256SUMS)
+- [Release evidence](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/release-evidence.json)
+
+Published wheel SHA-256: `914a4070b01af24a3ed0d548f9ad7420753a908aee7db7adbd39a8bc2a97793e` (verify against the release manifest before installation).
+
+Follow the [pinned v0.0.1 public demo](docs/guides/public-demo-v0.0.1.md) to reproduce registration, SQLite indexing, search, symbols, relations, provenance and MCP integration.
 
 ## Why FetchCore?
 
@@ -69,13 +85,22 @@ It is **not** an agent framework, a task planner, an artifact-approval system or
 
 ## Quick start
 
-Use CPython 3.11–3.15, Git and a [verified FetchCore wheel](docs/guides/developer-local.md#install-a-wheel). Replace `WHEEL_FILENAME.whl` with the downloaded filename and run these commands from the repository you want to search:
+Use CPython 3.11–3.15, Git and the published wheel. Run these commands in Bash (Linux, macOS or WSL):
 
 ```bash
-uv tool install "fetchcore[mcp] @ file:///absolute/path/to/WHEEL_FILENAME.whl"
+WHEEL=fetchcore-0.0.1-py3-none-any.whl
+curl -fL "https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/$WHEEL" -o "$WHEEL"
+if command -v sha256sum >/dev/null 2>&1; then
+  printf '%s  %s\n' '914a4070b01af24a3ed0d548f9ad7420753a908aee7db7adbd39a8bc2a97793e' "$WHEEL" | sha256sum --check
+else
+  printf '%s  %s\n' '914a4070b01af24a3ed0d548f9ad7420753a908aee7db7adbd39a8bc2a97793e' "$WHEEL" | shasum -a 256 --check
+fi
+uv tool install "fetchcore[mcp] @ file://$(pwd)/$WHEEL"
 fetchcore repo add .
 fetchcore search "authenticate" --repo owner/project
 ```
+
+The wheel is a release asset, not a PyPI install. For additional non-Python structural grammars, install the `structure` extra as well. The [public demo](docs/guides/public-demo-v0.0.1.md) uses a fixed public repository revision and a persistent SQLite profile.
 
 Replace `owner/project` with the identity printed by registration and `authenticate` with a term found in the repository. Copy the command under `Open source` to read the exact lines. The default `local-semantic` backend scans the workspace lexically on each request and needs only the registered source. It sees workspace edits on the next search.
 
@@ -99,6 +124,14 @@ For a persistent index with incremental sync, select [Developer Local with SQLit
 
 Backend indexes are rebuildable projections, not semantic authorities. **retrieval ≠ satisfaction ≠ authority**. The consumer retains task satisfaction, approvals and execution decisions.
 
+## Known limitations
+
+- Structural coverage depends on the available language extractor; responses expose partial or unknown coverage rather than implying universal AST support.
+- SQLite is a local persistent profile with lexical retrieval by default and opt-in exact dense/hybrid modes; graph navigation is not a SQLite capability.
+- Graph knowledge maps are optional, bounded and currently tied to a compatible SolrCloud generation.
+- Federated multi-repository retrieval remains planned.
+- Search scores rank candidates. They do not establish semantic correctness, task satisfaction or execution authority.
+
 ## Roadmap
 
 Start with [local adoption on existing repositories](docs/guides/developer-local-sqlite.md#adopt-across-existing-repositories) using the installed version. Use the [frozen SQLite Vector v2 baseline](benchmarks/sqlite-vector-feasibility/product-baseline.md) as the reference for the delivered opt-in modes.
@@ -121,6 +154,6 @@ Collect evidence gaps from real coding tasks before selecting the next increment
 
 ## Project status
 
-FetchCore is at `0.0.1`. The **technical preview** has evolving APIs and capability-dependent backend support.
+FetchCore `v0.0.1` is publicly available as a **technical preview**. APIs are evolving and backend capabilities vary; start with the [release](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1) and [reproducible demo](docs/guides/public-demo-v0.0.1.md).
 
 **Built for reusable repository evidence — not another agent framework.**
