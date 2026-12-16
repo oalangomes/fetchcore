@@ -28,6 +28,40 @@ def test_declarations(language: str, content: str, qualified: str) -> None:
     assert qualified in {symbol.qualified_name for symbol in observed.symbols}
 
 
+def test_csharp_file_scoped_namespace_preserves_declaration_chunks() -> None:
+    pytest.importorskip("tree_sitter_language_pack")
+    source = (
+        "using System;\n"
+        "namespace Demo.Core\n"
+        "    ;\n"
+        "using System.Text;\n"
+        "class Core {\n"
+        "    class Nested { void Bar() {} }\n"
+        "}\n"
+        "class Other {}\n"
+    )
+
+    observed = TreeSitterStructuralExtractor("csharp").extract_structure(source)
+
+    assert observed.package == "Demo.Core"
+    assert observed.imports == ("System", "System.Text")
+    assert [(symbol.qualified_name, symbol.container) for symbol in observed.symbols] == [
+        ("Demo.Core", None),
+        ("Demo.Core.Core", None),
+        ("Demo.Core.Core.Nested", "Core"),
+        ("Demo.Core.Core.Nested.Bar", "Nested"),
+        ("Demo.Core.Other", None),
+    ]
+    assert [
+        (symbol.qualified_name, symbol.line_start, symbol.line_end)
+        for symbol in observed.chunk_symbols
+    ] == [
+        ("Demo.Core", 2, 3),
+        ("Demo.Core.Core", 5, 7),
+        ("Demo.Core.Other", 8, 8),
+    ]
+
+
 @pytest.mark.parametrize(("language", "content", "target"), [
     ("rust", "use std::fmt;", "std::fmt"),
     ("csharp", "using System.Text;", "System.Text"),
