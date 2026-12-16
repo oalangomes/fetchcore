@@ -1,16 +1,30 @@
 name: Deploy FetchCore website
+
 on:
   push:
     branches: [master]
-    paths: ["site/**","assets/brand/mark.svg","assets/launch/visual/repository-to-evidence.png","assets/launch/github/social-preview.png",".github/workflows/pages.yml"]
+    paths:
+      - 'site/**'
+      - 'assets/brand/mark.svg'
+      - 'assets/brand/mark-inverse.svg'
+      - 'assets/launch/github/social-preview.png'
+      - '.github/workflows/pages.yml'
   pull_request:
-    paths: ["site/**","assets/brand/mark.svg","assets/launch/visual/repository-to-evidence.png","assets/launch/github/social-preview.png",".github/workflows/pages.yml"]
+    paths:
+      - 'site/**'
+      - 'assets/brand/mark.svg'
+      - 'assets/brand/mark-inverse.svg'
+      - 'assets/launch/github/social-preview.png'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
+
 concurrency:
   group: fetchcore-pages-${{ github.ref }}
   cancel-in-progress: true
+
 permissions:
   contents: read
+
 jobs:
   validate:
     name: Validate static website
@@ -20,31 +34,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Validate source files and localization
-        shell: bash
+      - name: Assemble and validate Pages artifact
         run: |
-          set -euo pipefail
-          test -s site/index.html
-          test -s site/styles.css
-          test -s site/i18n.js
-          test -s site/favicon.svg
-          node --check site/i18n.js
-          grep -F 'v0.0.1' site/index.html
-          grep -F 'Retrieval ≠ satisfaction ≠ authority.' site/index.html
-          grep -F 'https://oalangomes.github.io/fetchcore/' site/index.html
-          grep -F 'data-lang="pt-BR"' site/index.html
-          test -s assets/brand/mark.svg
-          test -s assets/launch/visual/repository-to-evidence.png
-          test -s assets/launch/github/social-preview.png
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          const html=fs.readFileSync('site/index.html','utf8');
-          const js=fs.readFileSync('site/i18n.js','utf8');
-          const keys=[...html.matchAll(/data-i18n(?:-html|-aria)?="([^"]+)"/g)].map(m=>m[1]);
-          for(const key of keys) if(!js.includes(key+':')) throw new Error('Missing translation key: '+key);
-          NODE
+          node --check site/site.js
+          python3 site/build.py _site
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        with:
+          path: _site
+
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     needs: validate
     environment:
       name: github-pages
@@ -56,27 +56,7 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Prepare Pages artifact
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p _site/assets/brand _site/assets/launch/visual
-          cp -R site/. _site/
-          cp assets/brand/mark.svg _site/assets/brand/mark.svg
-          cp assets/launch/visual/repository-to-evidence.png _site/assets/launch/visual/repository-to-evidence.png
-          cp assets/launch/github/social-preview.png _site/social-preview.png
-          touch _site/.nojekyll
-          test -s _site/index.html
-          test -s _site/assets/brand/mark.svg
-          test -s _site/assets/launch/visual/repository-to-evidence.png
-          test -s _site/social-preview.png
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
       - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
