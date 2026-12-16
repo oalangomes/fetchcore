@@ -18,6 +18,7 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Understand serving | [Serving boundary](architecture/serving.md) |
 | Look up contracts and capabilities | [Contracts](reference/contracts.md) and [capabilities](reference/capabilities.md) |
 | Install and index a repository | [Getting started](guides/getting-started.md) and [self-hosted indexing](guides/self-hosted-indexing.md) |
+| Reproduce the public v0.0.1 journey | [Pinned public demo with SQLite, symbols, provenance and MCP](guides/public-demo-v0.0.1.md) |
 | Follow the Developer Local installation contract | [Developer Local guide](guides/developer-local.md) and [P0.0 audit](operations/p00-installation-contract-2026-10-19.md) |
 | Adopt embedded SQLite across existing repositories | [Developer Local with SQLite](guides/developer-local-sqlite.md#adopt-across-existing-repositories) |
 | Review the Developer Local acceptance gate | [P0.1 acceptance](operations/p01-developer-local-acceptance-2026-10-19.md) |
