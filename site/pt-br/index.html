@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c172a">
+  <meta name="description" content="O FetchCore transforma repositórios de software em evidências canônicas, tipadas e rastreáveis para agentes de código e ferramentas de desenvolvimento.">
+  <meta property="og:title" content="FetchCore — Transforme código em conhecimento rastreável.">
+  <meta property="og:description" content="O FetchCore transforma repositórios de software em evidências canônicas, tipadas e rastreáveis para agentes de código e ferramentas de desenvolvimento.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:url" content="https://oalangomes.github.io/fetchcore/pt-br/">
+  <meta property="og:image" content="https://oalangomes.github.io/fetchcore/social-preview.png">
+  <meta property="og:image:width" content="1774">
+  <meta property="og:image:height" content="887">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>FetchCore — Transforme código em conhecimento rastreável.</title>
+  <link rel="canonical" href="https://oalangomes.github.io/fetchcore/pt-br/">
+  <link rel="alternate" hreflang="en" href="https://oalangomes.github.io/fetchcore/">
+  <link rel="alternate" hreflang="pt-BR" href="https://oalangomes.github.io/fetchcore/pt-br/">
+  <link rel="icon" href="../assets/brand/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir para o conteúdo</a>
+  <div class="opening">
+    <header class="masthead wrap">
+      <a class="brand" href="../pt-br/">
+        <img src="../assets/brand/mark-inverse.svg" alt="" width="38" height="38">
+        FetchCore
+      </a>
+      <nav class="navigation" aria-label="Navegação principal">
+        <a href="#architecture">Arquitetura</a>
+        <a href="#evidence">Evidências</a>
+        <a href="#integrations">Integrações</a>
+      </nav>
+      <nav class="languages" aria-label="Idioma">
+        <a href="../" hreflang="en" lang="en">English</a>
+        <a href="../pt-br/" hreflang="pt-BR" lang="pt-BR" aria-current="page">Português</a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <div class="hero-shell">
+        <section class="hero wrap" aria-labelledby="hero-heading">
+          <div>
+            <a class="release" href="https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1"><b>v0.0.1</b> Prévia técnica <span aria-hidden="true">↗</span></a>
+            <h1 id="hero-heading">Torne repositórios <em>compreensíveis para IA.</em></h1>
+            <p class="tagline">Transforme código em conhecimento rastreável.</p>
+            <p class="lead">Infraestrutura de inteligência de código e conhecimento de repositórios para engenharia de software assistida por IA.</p>
+            <div class="actions">
+              <a class="button primary" href="#demo">Início rápido <span aria-hidden="true">→</span></a>
+              <a class="button outline" href="https://github.com/oalangomes/fetchcore/tree/master/docs">Documentação</a>
+              <a class="quiet" href="https://github.com/oalangomes/fetchcore">GitHub <span aria-hidden="true">↗</span></a>
+            </div>
+          </div>
+          <figure class="pipeline">
+            <figcaption>Fluxo de conhecimento do repositório</figcaption>
+            <ol>
+              <li><strong>Fontes do repositório</strong><span>Código, documentação e configuração</span></li>
+              <li class="canonical-node"><strong>Conhecimento canônico do repositório</strong><span>Evidências tipadas, símbolos, relações e proveniência</span></li>
+              <li>
+                <strong>Projeções reconstruíveis</strong>
+                <ul class="projections"><li>Lexical</li><li>Vetorial</li><li>Grafo opcional</li></ul>
+              </li>
+              <li><strong>API de recuperação independente de backend</strong><span>CLI · SDK · MCP · API</span></li>
+            </ol>
+            <p class="pipeline-output">Evidências para agentes de código e ferramentas de desenvolvimento</p>
+          </figure>
+        </section>
+      </div>
+      <div class="boundary"><p class="wrap">O FetchCore encontra evidências. O consumidor decide o que elas significam e se atendem à tarefa.</p></div>
+
+      <section class="section wrap split" id="evidence" aria-labelledby="problem-heading">
+        <div class="intro">
+          <h2 id="problem-heading">Uma correspondência é o ponto de partida.</h2>
+          <p>A busca textual encontra trechos. Para usar um resultado em uma decisão de engenharia, também é preciso saber de onde ele veio, a qual revisão pertence e como se relaciona com o restante do código.</p>
+        </div>
+        <article class="evidence">
+          <h3>Evidências rastreáveis até a fonte.</h3>
+          <p>Para os tipos de fonte e as linguagens compatíveis, o FetchCore associa identidade e proveniência às observações. Inspecione as linhas originais, verifique o checksum e siga relações resolvidas dentro da cobertura disponível.</p>
+          <ul class="evidence-fields"><li>Repositório e revisão</li><li>Caminho e intervalo de linhas</li><li>Símbolos e relações tipadas</li><li>Checksum da fonte</li></ul>
+        </article>
+      </section>
+
+      <section class="section wash" id="architecture" aria-labelledby="architecture-heading">
+        <div class="wrap">
+          <div class="intro">
+            <p class="eyebrow">Arquitetura</p>
+            <h2 id="architecture-heading">Um modelo. Projeções reconstruíveis.</h2>
+            <p>O registro e o RepositoryIndexer adquirem as fontes e produzem conhecimento canônico do repositório. Os adaptadores expõem capacidades explícitas sobre as projeções derivadas, e o modelo de evidências mantém seu significado entre backends.</p>
+          </div>
+          <div class="grid three">
+          <article>
+            <h3>Conhecimento canônico</h3>
+            <p>A fonte de verdade do conhecimento técnico extraído de um repositório. Os KnowledgePacks agrupam evidências tipadas e relações com proveniência.</p>
+          </article>
+          <article>
+            <h3>Projeções reconstruíveis</h3>
+            <p>Índices lexicais e vetoriais podem ser reconstruídos a partir do conhecimento canônico. A navegação por grafo é opcional e requer uma geração compatível do SolrCloud.</p>
+          </article>
+          <article>
+            <h3>Contratos independentes de backend</h3>
+            <p>Os adaptadores declaram as capacidades disponíveis. A sintaxe de consulta e a pontuação de cada backend ficam atrás do contrato de recuperação.</p>
+          </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section wrap" id="retrieval" aria-labelledby="retrieval-heading">
+        <div class="intro">
+          <h2 id="retrieval-heading">Use o modo de busca adequado à consulta.</h2>
+          <p>O backend e o perfil selecionados determinam as capacidades disponíveis. A pontuação ordena os candidatos para inspeção.</p>
+        </div>
+        <div class="grid four">
+          <article>
+            <h3>Direcionada</h3>
+            <p>Localize um caminho, símbolo ou identificador estruturado conhecido.</p>
+          </article>
+          <article>
+            <h3>Lexical</h3>
+            <p>Encontre termos correspondentes com busca textual e BM25 onde houver suporte.</p>
+          </article>
+          <article>
+            <h3>Densa</h3>
+            <p>Use embeddings para encontrar candidatos semanticamente relacionados em perfis compatíveis.</p>
+          </article>
+          <article>
+            <h3>Híbrida</h3>
+            <p>Combine candidatos lexicais e densos. Perfis compatíveis usam Reciprocal Rank Fusion (RRF).</p>
+          </article>
+        </div>
+        <details class="backends">
+          <summary>Exemplos de backends <span>Comparar capacidades</span></summary>
+          <table aria-label="Exemplos de backends">
+            <thead><tr><th scope="col">Adaptador</th><th scope="col">Capacidades por perfil</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">SQLite</th><td>Indexação local persistente, busca lexical por padrão e modos denso exato e híbrido com RRF opcionais.</td></tr>
+              <tr><th scope="row">Apache Solr</th><td>Busca lexical e híbrida em perfis compatíveis. Uma geração compatível do SolrCloud oferece navegação opcional por grafo.</td></tr>
+              <tr><th scope="row">OpenSearch</th><td>Busca lexical, densa e híbrida em perfis compatíveis.</td></tr>
+              <tr><th scope="row">Qdrant</th><td>Busca densa e híbrida com vetores densos e esparsos em configurações compatíveis.</td></tr>
+            </tbody>
+          </table>
+        </details>
+      </section>
+
+      <section class="section wash" id="integrations" aria-labelledby="integrations-heading">
+        <div class="wrap">
+          <div class="intro"><h2 id="integrations-heading">Integre o FetchCore às suas ferramentas.</h2></div>
+          <div class="grid four">
+          <article>
+            <h3>CLI</h3>
+            <p>Registre repositórios, publique índices, pesquise e inspecione as evidências na fonte.</p>
+            <a href="https://github.com/oalangomes/fetchcore/blob/master/docs/reference/cli-mcp.md">Referência da CLI <span aria-hidden="true">↗</span></a>
+          </article>
+          <article>
+            <h3>MCP</h3>
+            <p>Ofereça a clientes compatíveis ferramentas com escopo definido para busca, leitura de fontes e consultas estruturais.</p>
+            <a href="https://github.com/oalangomes/fetchcore/blob/master/docs/guides/mcp.md">Guia de MCP <span aria-hidden="true">↗</span></a>
+          </article>
+          <article>
+            <h3>SDK Python</h3>
+            <p>Use os contratos da aplicação diretamente no Python.</p>
+            <a href="https://github.com/oalangomes/fetchcore/blob/master/docs/reference/contracts.md">Referência dos contratos <span aria-hidden="true">↗</span></a>
+          </article>
+          <article>
+            <h3>API HTTP</h3>
+            <p>Sirva consultas de um repositório configurado pela aplicação auto-hospedada usada pelo Search Lab.</p>
+            <a href="https://github.com/oalangomes/fetchcore/blob/master/docs/guides/getting-started.md#shared-developer-infrastructure-and-search-lab">Guia da aplicação <span aria-hidden="true">↗</span></a>
+          </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section wrap split" id="demo" aria-labelledby="demo-heading">
+        <div class="intro">
+          <p class="eyebrow">Demonstração pública</p>
+          <h2 id="demo-heading">Rastreie um resultado até as linhas de origem.</h2>
+          <p>O guia da v0.0.1 usa uma revisão fixa de pallets/itsdangerous e SQLite local. Ele mostra como instalar o wheel publicado, publicar um índice, localizar um símbolo, seguir uma chamada local e ler a fonte com verificações de revisão e checksum.</p>
+          <div class="actions">
+            <a class="button dark" href="https://github.com/oalangomes/fetchcore/blob/master/docs/guides/public-demo-v0.0.1.md">Executar o passo a passo <span aria-hidden="true">↗</span></a>
+            <a class="quiet" href="https://github.com/oalangomes/fetchcore/blob/master/docs/guides/developer-local.md">Guia de instalação <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+        <figure class="captured">
+          <figcaption>Evidência capturada no SQLite</figcaption>
+          <p><code>itsdangerous.encoding.base64_encode</code></p>
+          <dl>
+            <dt>Linhas</dt><dd><code>src/itsdangerous/encoding.py:20–25</code></dd>
+            <dt>Chamada local resolvida</dt><dd><code>want_bytes</code></dd>
+            <dt>SHA-256 da fonte</dt><dd><code id="demo-checksum">c304f3e6aff7ccb71a01dba793afef4a84adc06a9859edf4ed997f53ceda4453</code></dd>
+          </dl>
+          <div class="copy">
+            <button type="button" data-copy="demo-checksum" data-success="Checksum copiado." data-error="Selecione e copie o checksum." hidden>Copiar checksum</button>
+            <span role="status"></span>
+          </div>
+          <p class="fixture">Trecho de uma execução do wheel publicado, com três arquivos do repositório original. A revisão da amostra é sintética.</p>
+        </figure>
+      </section>
+
+      <section class="section wash" id="roadmap" aria-labelledby="roadmap-heading">
+        <div class="wrap">
+          <div class="intro"><h2 id="roadmap-heading">Roadmap do site</h2></div>
+          <div class="grid three">
+          <article>
+            <p class="stage">NOW</p>
+            <h3>Site do produto e guia reproduzível</h3>
+            <p>Site bilíngue com arquitetura, guias de integração e um exemplo documentado em SQLite.</p>
+          </article>
+          <article>
+            <p class="stage">NEXT</p>
+            <h3>Demonstração interativa e primeiros passos</h3>
+            <p>Exibir evidências de uma execução real do FetchCore e ampliar os exemplos de instalação e MCP.</p>
+          </article>
+          <article>
+            <p class="stage">LATER</p>
+            <h3>Adoção e uso externo</h3>
+            <p>Apresentar exemplos externos e métricas de adoção à medida que estiverem disponíveis.</p>
+          </article>
+          </div>
+          <p class="roadmap-note">A recuperação federada entre repositórios está planejada para o FetchCore.</p>
+        </div>
+      </section>
+    </main>
+    <footer class="footer">
+      <div class="wrap footer-inner">
+        <div><strong>FetchCore</strong> <a href="https://github.com/oalangomes/fetchcore/blob/master/LICENSE">Licença MIT</a></div>
+        <nav aria-label="Comunidade">
+          <a href="https://github.com/oalangomes/fetchcore/blob/master/CONTRIBUTING.md">Contribuir no GitHub</a>
+          <a href="https://github.com/oalangomes/fetchcore/issues">Issues</a>
+          <a href="https://github.com/oalangomes/fetchcore/discussions">Discussões</a>
+        </nav>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
