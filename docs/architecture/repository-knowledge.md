@@ -115,3 +115,10 @@ Calls retain unresolved syntax status. These adapters do not claim references,
 inheritance or cross-file resolution. Grammar package and adapter contract
 versions participate in the indexing fingerprint; changed extraction requires
 an explicit snapshot rebuild. Go keeps its declaration/import extractor.
+
+For C# file-scoped namespaces, the namespace declaration spans the header through
+its semicolon. Types keep their own chunks even when the grammar groups them
+under the namespace node. The extractor applies the namespace once and preserves
+nested type and member names. The C# extractor contract is now version 5.
+Snapshots built with the earlier C# extractor require an explicit rebuild to
+refresh their declaration identities and chunks.
