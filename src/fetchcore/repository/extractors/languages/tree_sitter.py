@@ -29,7 +29,7 @@ _DECLARATIONS: dict[str, dict[str, str]] = {
     "swift": {"class_declaration": "class", "protocol_declaration": "protocol", "function_declaration": "function", "typealias_declaration": "type"},
     "scala": {"class_definition": "class", "object_definition": "object", "trait_definition": "trait", "function_definition": "function", "type_definition": "type"},
 }
-_SCOPES = {"mod_item", "namespace_declaration", "file_scoped_namespace_declaration", "class_declaration", "struct_declaration", "interface_declaration", "trait_declaration", "enum_declaration", "object_declaration", "module", "class", "struct_item", "trait_item", "impl_item", "object_definition", "class_definition", "trait_definition"}
+_SCOPES = {"mod_item", "namespace_declaration", "class_declaration", "struct_declaration", "interface_declaration", "trait_declaration", "enum_declaration", "object_declaration", "module", "class", "struct_item", "trait_item", "impl_item", "object_definition", "class_definition", "trait_definition"}
 
 
 @lru_cache(maxsize=8)
@@ -55,7 +55,7 @@ class TreeSitterStructuralExtractor:
             ("declarations", "imports", "calls_observed")
             if language in _IMPORT_NODES else ("declarations", "calls_observed")
         )
-        contract_version = "4"
+        contract_version = "5" if language == "csharp" else "4"
         self.indexing_contract_version = f"{contract_version}:{version('tree-sitter-language-pack')}"
 
     def extract(self, content: str) -> tuple[StructuralSymbolSpan, ...]:
@@ -72,6 +72,7 @@ class TreeSitterStructuralExtractor:
         def visit(node, parents: tuple[str, ...], inside_declaration: bool) -> None:  # type: ignore[no-untyped-def]
             nonlocal package
             kind = _DECLARATIONS[self.language].get(node.type)
+            file_scoped_namespace = node.type == "file_scoped_namespace_declaration"
             if node.type in {"package_header", "package_clause", "namespace_definition", "file_scoped_namespace_declaration"}:
                 value = node.child_by_field_name("name")
                 if value is None:
@@ -95,7 +96,13 @@ class TreeSitterStructuralExtractor:
                     name = data[name_node.start_byte:name_node.end_byte].decode("utf-8")
                     qualified = ".".join((*parents, name))
                     line_start = node.start_point.row + 1
-                    line_end = node.end_point.row + (1 if node.end_point.column else 0)
+                    end_point = node.end_point
+                    if file_scoped_namespace:
+                        # Some C# grammars nest the file body under the directive.
+                        # The namespace chunk ends with the directive's semicolon.
+                        terminator = next((child for child in node.children if child.type == ";"), node)
+                        end_point = terminator.end_point
+                    line_end = end_point.row + (1 if end_point.column else 0)
                     observed_kind = kind
                     if self.language == "swift" and node.type == "class_declaration":
                         observed_kind = data[node.start_byte:name_node.start_byte].decode("utf-8").strip().split()[-1]
@@ -110,7 +117,10 @@ class TreeSitterStructuralExtractor:
                         chunks.append(symbol)
                     if node.type in _SCOPES:
                         next_parents = (*parents, name)
-                    next_inside = True
+                    # Package qualification handles file-scoped namespaces below.
+                    # Visit their body at the same chunk depth as sibling types.
+                    if not file_scoped_namespace:
+                        next_inside = True
             for child in node.named_children:
                 visit(child, next_parents, next_inside)
 
