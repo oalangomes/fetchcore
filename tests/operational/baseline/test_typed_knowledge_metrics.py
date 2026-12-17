@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -66,7 +65,7 @@ def test_unapproved_remote_config_stops_before_service_inspection(monkeypatch: p
     assert runner_spec is not None and runner_spec.loader is not None
     runner = importlib.util.module_from_spec(runner_spec)
     runner_spec.loader.exec_module(runner)
-    config = json.loads((MODULE.parent / "run-config.example.json").read_text())
+    config = {"authorization": {"status": "pending"}}
 
     def forbidden(*args: object, **kwargs: object) -> None:
         raise AssertionError("unapproved run inspected or wrote a service")

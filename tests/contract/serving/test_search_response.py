@@ -4,6 +4,7 @@ from copy import deepcopy
 import hashlib
 import json
 import lzma
+import os
 from pathlib import Path
 
 import pytest
@@ -106,7 +107,10 @@ def test_f1_rejects_invalid_provenance_exceptions(mutation, error, payload):
 
 
 def test_f1_round_trips_the_frozen_ranked_capture():
-    artifacts = Path(__file__).resolve().parents[3] / "benchmarks/evidence-context-yield/artifacts"
+    archive = os.environ.get("FETCHCORE_PRIVATE_BENCHMARK_ROOT")
+    if not archive:
+        pytest.skip("requires the authorized frozen benchmark checkout")
+    artifacts = Path(archive) / "benchmarks/evidence-context-yield/artifacts"
     capture = artifacts / "solrcloud-v31-full-response.json.xz"
     report = json.loads((artifacts / "payload-efficiency.json").read_text(encoding="utf-8"))
     assert hashlib.sha256(capture.read_bytes()).hexdigest() == report["full_capture_sha256"]
