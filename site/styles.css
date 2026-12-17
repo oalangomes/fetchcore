@@ -313,7 +313,7 @@ h3 { font-size: 1.16rem; letter-spacing: -0.025em; }
 .copy button { padding: 0.4rem 0.65rem; border: 1px solid #5e7a91; border-radius: 0.3rem; background: var(--navy); color: var(--paper); cursor: pointer; }
 .copy button:hover { border-color: var(--teal); }
 .copy [role="status"] { color: var(--teal); font-size: 0.83rem; }
-.captured .fixture { margin-block: 1rem; color: var(--light); font-size: 0.875rem; }
+.captured .run-context { margin-block: 1rem; color: var(--light); font-size: 0.875rem; }
 .stage { margin-bottom: 0.6rem; }
 .roadmap-note { margin-top: 1rem; color: var(--muted); }
 
