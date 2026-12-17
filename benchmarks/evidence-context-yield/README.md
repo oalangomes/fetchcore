@@ -38,42 +38,10 @@ point is revision `3bad35ece268c0e8c74bef799f5640ca04dc2fbe`.
 
 ## Reproduce the offline results
 
-Use the existing baseline evaluator from the checkout environment. The
-original artifacts stay at their published identities. This command writes
-derived output under a temporary directory.
-
-```bash
-set -e
-evaluation_dir=$(mktemp -d)
-for version in V0.1 V0.2 V0.3 V0.4; do
-  baseline="benchmarks/baseline-v1/artifacts/$version"
-  python benchmarks/baseline-v1/context_yield.py \
-    --artifacts "$baseline" --output "$evaluation_dir/$version.json" \
-    --markdown "$evaluation_dir/$version.md"
-  cmp "$evaluation_dir/$version.json" "$baseline/context-yield.json"
-  cmp "$evaluation_dir/$version.md" "$baseline/context-yield.md"
-done
-
-fusion_path=benchmarks/hybrid-fusion/artifacts/runs/4d9332bf
-fusion_head=e2b315182d3bcef3549f522e30216bfebf821d41
-git show "$fusion_head:$fusion_path/channel-analysis.json" > "$evaluation_dir/channel-analysis.json"
-git show "$fusion_head:$fusion_path/SHA256SUMS" |
-  awk '$2 == "channel-analysis.json"' > "$evaluation_dir/fusion.sha256"
-(cd "$evaluation_dir" && sha256sum --check fusion.sha256)
-python benchmarks/evidence-context-yield/replay.py \
-  --fusion-channel-analysis "$evaluation_dir/channel-analysis.json" \
-  > "$evaluation_dir/frozen-replay.json"
-cmp "$evaluation_dir/frozen-replay.json" \
-  benchmarks/evidence-context-yield/artifacts/frozen-replay.json
-```
-
-The fusion commit belongs to [PR #232](https://github.com/oalangomes/fetchcore/pull/232).
-A checkout without the object can obtain it via its published PR head.
-The historic digest comparison retains the three original audit manifest and
-capture hashes, candidate identities, per-revision reviewed coordinates and
-the derived rankings. It uses the older smoke's doc marker and envelope
-class declaration. The newer digest implementation rubric remains separately
-versioned in the current Ground Truth.
+The original baseline, targeted and fusion replay, and digest chronology are
+retained with the restricted benchmark archive. Run their offline evaluators
+from an authorized restored checkout. The public capture and payload replay
+below keep their original artifact identities.
 
 ## Capture the pinned point
 
@@ -103,8 +71,6 @@ with `sha256sum -c artifacts/SHA256SUMS`.
 
 - [Versioned Ground Truth](ground-truth.json)
 - [SolrCloud v31 capture](artifacts/solrcloud-v31.json.gz)
-- [Frozen targeted and fusion replay](artifacts/frozen-replay.json)
-- [Digest chronology](artifacts/digest-history.json.gz)
 
 ## Payload efficiency replay
 
@@ -116,7 +82,7 @@ The source reader verifies the checksum and returns the actually served
 bounds. The offline replay compares those bounds and content with the
 original projection.
 
-`artifacts/SHA256SUMS` continues to identify the original capture and replay.
+`artifacts/SHA256SUMS` continues to identify the versioned capture.
 Verify this study's files from this directory with
 `sha256sum -c artifacts/PAYLOAD-SHA256SUMS`. Use the repository Python
 environment with the MCP 2.3.0 optional dependency. From the repository root:

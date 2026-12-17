@@ -35,7 +35,7 @@ def _fixture(
     *,
     candidate_order: tuple[str, ...] = ("good", "bad"),
 ) -> tuple[Path, Path]:
-    raw = json.loads((BENCH / "ground-truth.json").read_text(encoding="utf-8"))
+    raw = json.loads((BENCH.parents[1] / "tests/fixtures/benchmark-ground-truth.json").read_text(encoding="utf-8"))
     raw["queries"] = raw["queries"][:1]
     raw["queries"][0]["required_evidence"] = raw["queries"][0]["required_evidence"][:1]
     _write(tmp_path / "ground-truth.json", raw)
@@ -154,7 +154,7 @@ def test_real_evidence_loss(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         iter(compare_runs.compare(baseline, candidate)["arms"]["qdrant-hybrid"]["queries"].values())
     )
     assert query["metrics"]["evidence_recall_at_k"]["delta"] == -1
-    assert query["ranking"]["lost_evidence"] == ["owner-scoped-update"]
+    assert query["ranking"]["lost_evidence"] == ["alpha-region"]
 
 
 @pytest.mark.parametrize(

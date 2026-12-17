@@ -1,0 +1,57 @@
+{
+  "schema_version": 2,
+  "corpus": {
+    "repository": "example/benchmark-fixture",
+    "revision": "0000000000000000000000000000000000000000"
+  },
+  "queries": [
+    {
+      "id": "alpha",
+      "intent": {
+        "semantic_terms": [
+          "alpha"
+        ]
+      },
+      "required_evidence": [
+        {
+          "id": "alpha-region",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/alpha.py",
+                  "line_start": 1,
+                  "line_end": 2
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "beta",
+      "intent": {
+        "semantic_terms": [
+          "beta"
+        ]
+      },
+      "required_evidence": [
+        {
+          "id": "beta-region",
+          "alternatives": [
+            {
+              "regions": [
+                {
+                  "path": "src/beta.py",
+                  "line_start": 1,
+                  "line_end": 2
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

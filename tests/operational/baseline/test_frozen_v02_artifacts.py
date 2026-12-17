@@ -13,7 +13,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+import pytest
+
+SOURCE_ROOT = Path(__file__).resolve().parents[3]
+ARCHIVE = os.environ.get("FETCHCORE_PRIVATE_BENCHMARK_ROOT")
+pytestmark = pytest.mark.skipif(not ARCHIVE, reason="requires the authorized frozen benchmark checkout")
+ROOT = Path(ARCHIVE) if ARCHIVE else SOURCE_ROOT
 ARTIFACTS = ROOT / "benchmarks" / "baseline-v1" / "artifacts"
 V02_BLOBS = {
     "README.md": "4027a8ca7d282a5b302a800d9f1d0a2a1aeeefad",
@@ -52,7 +57,7 @@ def test_frozen_v01_v02_offline_comparison_from_clean_checkout(tmp_path: Path) -
     output = tmp_path / "baseline-v1-v02-comparison.json"
     environment = dict(os.environ)
     environment["PYTHONPATH"] = (
-        str(ROOT / "src") + os.pathsep + environment.get("PYTHONPATH", "")
+        str(SOURCE_ROOT / "src") + os.pathsep + environment.get("PYTHONPATH", "")
     )
     result = subprocess.run(
         [

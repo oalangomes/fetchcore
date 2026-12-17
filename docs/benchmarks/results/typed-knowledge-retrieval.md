@@ -12,7 +12,7 @@ updated two, and produced the same canonical set as a full rebuild.
 
 ## First authorized backend measurement: projection contract revision 3
 
-The [complete measured artifact](../../../benchmarks/typed-knowledge-retrieval/artifacts/backend-measurement-projection-r3.json.gz)
+The complete measured artifact
 is the immutable result of the one authorized run on 2026-10-19. Its uncompressed
 SHA-256 is `c05bcc863fe1a683ce422ac6f2f4ac559fc4dfecb97042e825e0fd5748c683fc`.
 The runner completed with exit code 0 and artifact status `MEASURED`, product
@@ -70,7 +70,7 @@ The embedding cache generated 507 vectors and reused 2,405; its hit rate was
 
 ## Second authorized backend measurement: projection contract revision 4
 
-The [complete revision-4 artifact](../../../benchmarks/typed-knowledge-retrieval/artifacts/backend-measurement-projection-r4.json.gz)
+The complete revision-4 artifact
 is the result of the separately authorized run on 2026-10-19. Its uncompressed
 SHA-256 is `89a1aa5c34fbcc7640b01e94fd46bcd75c0b58d4f282e6bd39bc6c8fee444c9d`.
 The command ran once (PID 223165, 21:33:39–21:35:38 UTC), exited 0 and wrote
@@ -123,7 +123,7 @@ token count and monetary cost remain unavailable.
 
 ## Reserved workload window on the current PC
 
-The [third authorized measurement](../../../benchmarks/typed-knowledge-retrieval/artifacts/backend-measurement-projection-r4-quiescent.json.gz)
+The third authorized measurement
 ran once on clean product revision
 `7b6dabf0e0787ba6aa51c06dc0254375bea1fec9` from 21:44:33 to
 21:46:29 UTC on 2026-10-19 (PID 237625, exit 0, status `MEASURED`). Its
@@ -131,7 +131,7 @@ uncompressed SHA-256 is
 `29ffb618f4d24abdf69147870fbda92d3fc8a1517ece54b96f8cdc10021235b9`.
 The artifact records `performance_comparable=true` for this **temporarily
 reserved workload window**. The separate
-[isolation attestation](../../../benchmarks/typed-knowledge-retrieval/artifacts/isolation-attestation-r4.json)
+isolation attestation
 records the observed conditions and restoration.
 
 Before the run, the three `shared` containers were running, the three
