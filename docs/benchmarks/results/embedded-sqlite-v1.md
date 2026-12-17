@@ -90,7 +90,7 @@ Negative tests exercise an older reported version and operation failures
 for FTS5, WAL, `MATERIALIZED` and `RETURNING`. The 3.35.0 floor follows from
 the SQL features. The oldest runtime exercised here was 3.46.1.
 
-The [verification artifact](../../../benchmarks/embedded-sqlite-v1/gate.json)
+The verification artifact
 records 1,742 passes and 47 skips for the candidate and 1,732 passes and
 47 skips for base `5257fa6c354379be075d467927fa795fa4baa90e`. All 29 failures
 matched by test ID, failure assertion or error, and repository traceback

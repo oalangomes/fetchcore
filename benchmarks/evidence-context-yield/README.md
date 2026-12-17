@@ -69,8 +69,8 @@ see the three linked operating records in the report. Missing fields in those
 captures remain unavailable. Verify the published files from this directory
 with `sha256sum -c artifacts/SHA256SUMS`.
 
-- [Versioned Ground Truth](ground-truth.json)
-- [SolrCloud v31 capture](artifacts/solrcloud-v31.json.gz)
+- Versioned Ground Truth
+- SolrCloud v31 capture
 
 ## Payload efficiency replay
 

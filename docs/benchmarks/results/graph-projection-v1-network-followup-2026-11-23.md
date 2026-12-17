@@ -10,7 +10,7 @@
 - Existing baseline: `get_related`, one hop, status `success`, independent Ground Truth recovered **1/1**.
 - GraphProjection: one hop, status `partial`, the same Ground Truth recovered **1/1**. The partial status records incomplete extraction coverage/inconclusive observations; it must not be reported as complete coverage.
 - Graph projection contains **227** resolved edges in this corpus.
-- The original recorded run remains unchanged: [graph-projection-v1-2026-11-23.json](graph-projection-v1-2026-11-23.json).
+- The original recorded run remains unchanged: graph-projection-v1-2026-11-23.json.
 
 ## Observed results
 

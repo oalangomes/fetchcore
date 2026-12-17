@@ -3,16 +3,16 @@
 The hypothesis is that a persistent projection can improve lexical acquisition
 over the workspace scanner and provide exact structural lookup. The intended
 control is the existing Solr lexical backend. The primary
-[paired run](paired-results.json.gz) covers all three arms on one GitHub
-Actions runner. The initial [Cloud run](results.json.gz) covers SQLite and
+paired run covers all three arms on one GitHub
+Actions runner. The initial Cloud run covers SQLite and
 the scanner. See the [qualification report](../../docs/benchmarks/results/embedded-sqlite-v1.md).
 
 ## Frozen inputs
 
 | Corpus | Revision | Ground Truth | Ground Truth SHA-256 |
 | --- | --- | --- | --- |
-| FetchCore | `3bad35ece268c0e8c74bef799f5640ca04dc2fbe` | [Published 5-query suite](../evidence-context-yield/ground-truth.json) | `31897bc577c5eac7afb2e3d4f3035b37902d828244a48755c42f7aab285d139e` |
-| RetrievalGate | `784d6e77db381960aebca5e6f944768a135b83e3` | [4 queries and seven requirements](retrievalgate-ground-truth.json) | `cc27366fdc9df9c851b15e7b59995bd07f138a585c3c8c17708f879e20c3b500` |
+| FetchCore | `3bad35ece268c0e8c74bef799f5640ca04dc2fbe` | Published 5-query suite | `31897bc577c5eac7afb2e3d4f3035b37902d828244a48755c42f7aab285d139e` |
+| RetrievalGate | `784d6e77db381960aebca5e6f944768a135b83e3` | 4 queries and seven requirements | `cc27366fdc9df9c851b15e7b59995bd07f138a585c3c8c17708f879e20c3b500` |
 
 Use the same installed FetchCore producer and dependency set for each arm.
 The raw cells include the corpus tree SHA, package versions, producer and
@@ -66,4 +66,4 @@ The initial Cloud gzip SHA-256 is
 The uncompressed JSON SHA-256 is
 `197ce3d6b6c89bb39678a7a12c1655401253c6b251ff7352fe5cac4a2444da7e`.
 The base and candidate failure comparison and installed smoke are in
-[gate.json](gate.json).
+gate.json.

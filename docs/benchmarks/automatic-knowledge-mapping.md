@@ -133,7 +133,7 @@ instance binding. The benchmark does not estimate a tail percentile,
 production speedup, ranked retrieval gain, or reduction in an agent's
 final task cost.
 
-See the [observed payloads and timings](../../benchmarks/knowledge-mapping/observed.json).
+See the observed payloads and timings.
 
 ## M3 — separate update flow
 
@@ -162,7 +162,7 @@ independent corpus before projecting any exact subscriber edge.
 
 ## Reproduction
 
-Use the [pinned case list](../../benchmarks/knowledge-mapping/ground-truth.json)
+Use the pinned case list
 and [admission overlay](../../benchmarks/knowledge-mapping/indexing.yaml).
 Copy the overlay into `.fetchcore/indexing.yaml` of a disposable checkout of
 the target revision. Start a disposable SolrCloud with both repository
@@ -206,7 +206,7 @@ It returned 404 for seven paths that the previous FetchCore revision
 paths and kept the router-local dynamic-prefix declaration as an
 inconclusive observation. See the [pinned FastAPI implementation](https://github.com/fastapi/fastapi/blob/0.126.0/fastapi/routing.py#L1398-L1433).
 
-The [separate revalidation artifact](../../benchmarks/knowledge-mapping/registration-revalidation.json)
+The separate revalidation artifact
 records the runtime responses and the repeated Open WebUI results. M1, M2,
 the three reserved routes, and the independent update flow retained the
 same edge IDs and paths. SDK, CLI, MCP, and HTTP returned equivalent maps on

@@ -74,7 +74,7 @@ variables.
 
 The frozen empirical result and its permitted interpretation are recorded in the
 [V1 to V2 controlled conclusion](V1_V2_CONCLUSION.md). The
-[artifact index](../../studies/repository-learning/.artifacts/repository-learning/INDEX.md)
+artifact index
 identifies the canonical baseline, controlled replay, reproduction, and invalid
 historical attempt.
 

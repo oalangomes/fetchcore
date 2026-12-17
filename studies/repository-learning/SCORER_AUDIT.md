@@ -55,4 +55,4 @@ python studies/repository-learning/scorer_audit.py \
   --run-id codex-20261008-002-v2-scorer-audit
 ```
 
-The checked-in result is cataloged in the [artifact index](../../studies/repository-learning/.artifacts/repository-learning/INDEX.md).
+The checked-in result is cataloged in the artifact index.
