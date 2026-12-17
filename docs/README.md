@@ -4,6 +4,16 @@
 
 Use this index to find the current contract. Historical extraction notes and individual experiment results are evidence of earlier work, not the current architecture.
 
+The [official website](https://oalangomes.github.io/fetchcore/) and the documentation index are available in English and Brazilian Portuguese. Detailed documentation is primarily in English.
+
+## Public demo v0.0.1
+
+Start with the [v0.0.1 technical preview and release assets](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1) and the [pinned public walkthrough](guides/public-demo-v0.0.1.md). The walkthrough uses the published wheel and a fixed revision of `pallets/itsdangerous`. It covers local SQLite indexing, lexical search, Python symbols and relations, source verification by revision and checksum, and MCP configuration.
+
+Federated multi-repository retrieval remains planned. Graph navigation requires a compatible SolrCloud generation.
+
+## Guides and references
+
 | I want to… | Start here |
 | --- | --- |
 | Understand the product and its boundaries | [Architecture overview](architecture/overview.md) and [module boundaries](architecture/module-boundaries.md) |
@@ -18,7 +28,6 @@ Use this index to find the current contract. Historical extraction notes and ind
 | Understand serving | [Serving boundary](architecture/serving.md) |
 | Look up contracts and capabilities | [Contracts](reference/contracts.md) and [capabilities](reference/capabilities.md) |
 | Install and index a repository | [Getting started](guides/getting-started.md) and [self-hosted indexing](guides/self-hosted-indexing.md) |
-| Reproduce the public v0.0.1 journey | [Pinned public demo with SQLite, symbols, provenance and MCP](guides/public-demo-v0.0.1.md) |
 | Follow the Developer Local installation contract | [Developer Local guide](guides/developer-local.md) and [P0.0 audit](operations/p00-installation-contract-2026-10-19.md) |
 | Adopt embedded SQLite across existing repositories | [Developer Local with SQLite](guides/developer-local-sqlite.md#adopt-across-existing-repositories) |
 | Review the Developer Local acceptance gate | [P0.1 acceptance](operations/p01-developer-local-acceptance-2026-10-19.md) |
