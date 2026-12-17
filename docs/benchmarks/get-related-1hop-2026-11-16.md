@@ -29,7 +29,7 @@ current navigation contract separately from the optional aspirational
 
 ## Observed baseline
 
-The [initial JSON report](results/get-related-1hop-2026-11-16.json) and
+The initial JSON report and
 [initial Markdown report](results/get-related-1hop-2026-11-16.md) are retained
 as the original MCP measurement against the isolated SolrCloud collection.
 They recorded 7/8 scenarios, 4/4 matched relationships, no missing or
@@ -38,7 +38,7 @@ unexpected relationships, and p50/p95 of 3,744/7,504 ms. Their
 two empty successful responses; it was not evidence that six relationships
 had valid provenance.
 
-The [review JSON report](results/get-related-1hop-review-2026-11-16.json) and
+The review JSON report and
 [review Markdown report](results/get-related-1hop-review-2026-11-16.md) record
 a new MCP run on the same pinned revision. The evaluator and scenario changed;
 the indexed corpus and retrieval behavior did not.

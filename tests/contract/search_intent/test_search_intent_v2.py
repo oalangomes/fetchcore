@@ -447,8 +447,12 @@ def test_all_twenty_frozen_v1_translations_match_pre_change_digest():
     from dataclasses import asdict
     from fetchcore.adapters.retrieval.local.backend import _local_query
 
-    root = Path(__file__).resolve().parents[3]
-    cases = json.loads((root / "benchmarks/baseline-v1/ground-truth.json").read_text())["queries"]
+    import os
+
+    archive = os.environ.get("FETCHCORE_PRIVATE_BENCHMARK_ROOT")
+    if not archive:
+        pytest.skip("requires the authorized frozen benchmark checkout")
+    cases = json.loads((Path(archive) / "benchmarks/baseline-v1/ground-truth.json").read_text())["queries"]
     scoped = SearchScope(Path("."), None, "owner/repo", (), 20)
     snapshot = SimpleNamespace(repository="owner/repo")
     translations = []
@@ -475,7 +479,7 @@ def test_baseline_reader_preserves_v2_instead_of_dropping_new_fields():
     from fetchcore.baseline import BaselineConfigurationError, BaselineSuite
 
     root = Path(__file__).resolve().parents[3]
-    payload = json.loads((root / "benchmarks/baseline-v1/ground-truth.json").read_text())
+    payload = json.loads((root / "tests/fixtures/benchmark-ground-truth.json").read_text())
     intent = SearchIntent(canonical_query=QUERY, expression=BRANCHES)
     payload["queries"][0]["intent"] = intent.to_mapping()
     assert BaselineSuite.from_mapping(payload).cases[0].intent == intent

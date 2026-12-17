@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 from pathlib import Path
 import sys
 
@@ -438,8 +439,11 @@ def test_reevaluation_resolves_relative_script_before_temp_cwd(
 
 
 def test_checked_in_full_fresh_v2_preserves_protocol_invariants() -> None:
+    archive = os.environ.get("FETCHCORE_PRIVATE_BENCHMARK_ROOT")
+    if not archive:
+        pytest.skip("requires the authorized frozen study checkout")
     artifact_path = (
-        RUNNER.parent
+        Path(archive) / "studies" / "repository-learning"
         / ".artifacts"
         / "repository-learning"
         / "codex-20261009-003-v2-fresh"

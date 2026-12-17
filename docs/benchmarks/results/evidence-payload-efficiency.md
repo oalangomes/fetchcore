@@ -52,7 +52,7 @@ each reproduced their adjudicated unit across ten repetitions. The
 contain raw mappings, measured source reads and replay results.
 
 The ranked rubric uses #76's Git-reviewed required spans and adds
-[source-reviewed typed observations and observed relationships](../../../benchmarks/evidence-context-yield/payload-ground-truth.json).
+source-reviewed typed observations and observed relationships.
 The observations and relationship predicates use source path, containing span
 and typed identity. The rubric does not depend on backend scores or which
 variant returned a field. The structural check uses #76's reviewed exact
@@ -112,7 +112,7 @@ D loses 10 of the 12 useful observations that were present in A, including
 `sha256` format marker, and the package filename observation. The text and
 observed call relations in those cases remain available. The source-read
 mapping case still misses both #76 spans across all three acquisition arms.
-The [per-case data](../../../benchmarks/evidence-context-yield/artifacts/payload-efficiency.json)
+The per-case data
 identifies regressions and full counts, including cases with no recovered fact.
 
 ## Volume and follow-up costs

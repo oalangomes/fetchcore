@@ -45,7 +45,7 @@ The pinned point uses SolrCloud 9.10.1 with 6,429 canonical documents and 265
 graph edges. The capture attests CPython 3.15.3, contract v31, the homologated
 extraction constraints, and active physical collections
 `fcg-0226c0ce8a-79737643ccb0` and `fcg-81c09778e3-dae977033888`.
-The [raw artifact](../../../benchmarks/evidence-context-yield/artifacts/solrcloud-v31.json.gz)
+The raw artifact
 records complete producer, snapshot, projection, embedding-serializer and
 metric identities. Search hit source checksums were checked against Git.
 

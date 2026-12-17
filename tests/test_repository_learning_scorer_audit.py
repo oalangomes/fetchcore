@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -28,8 +29,9 @@ audit = _load_module("repository_learning_scorer_audit", STUDY_DIR / "scorer_aud
 SCENARIO_PATH = STUDY_DIR / "scenarios" / "fetchcore-self.yaml"
 RULER_PATH = STUDY_DIR / "scenarios" / "fetchcore-self-ruler-v2.yaml"
 ANNOTATIONS_PATH = STUDY_DIR / "scenarios" / "fetchcore-self-v2-audit.yaml"
+ARCHIVE = os.environ.get("FETCHCORE_PRIVATE_BENCHMARK_ROOT")
 SOURCE_PATH = (
-    STUDY_DIR
+    (Path(ARCHIVE) / "studies" / "repository-learning" if ARCHIVE else STUDY_DIR)
     / ".artifacts"
     / "repository-learning"
     / "codex-20261008-002-v2"
@@ -48,6 +50,7 @@ def _inputs() -> tuple[
     return source, scenario, ruler, annotations
 
 
+@pytest.mark.skipif(not ARCHIVE, reason="requires the authorized frozen study checkout")
 def test_original_scorer_baseline_is_reproduced_before_audit() -> None:
     source, scenario, ruler, annotations = _inputs()
     artifact = audit.audit_run(source, scenario, ruler, annotations)
@@ -70,6 +73,7 @@ def test_original_scorer_baseline_is_reproduced_before_audit() -> None:
             assert original["questions_correct"] == questions_correct
 
 
+@pytest.mark.skipif(not ARCHIVE, reason="requires the authorized frozen study checkout")
 def test_revised_ruler_repairs_only_audited_false_negatives() -> None:
     source, scenario, ruler, annotations = _inputs()
     artifact = audit.audit_run(source, scenario, ruler, annotations)
@@ -153,6 +157,7 @@ def test_revised_ruler_remains_fail_closed_for_forbidden_claims() -> None:
     assert rows["q-required-semantics"]["forbidden_pattern_hits"]
 
 
+@pytest.mark.skipif(not ARCHIVE, reason="requires the authorized frozen study checkout")
 def test_audit_rejects_source_revision_drift() -> None:
     source, scenario, ruler, annotations = _inputs()
     source = dict(source)
@@ -164,6 +169,7 @@ def test_audit_rejects_source_revision_drift() -> None:
         audit.audit_run(source, scenario, ruler, annotations)
 
 
+@pytest.mark.skipif(not ARCHIVE, reason="requires the authorized frozen study checkout")
 def test_audit_generation_preserves_source_identity(tmp_path: Path) -> None:
     output = tmp_path / "audit"
     assert (

@@ -133,7 +133,7 @@ instance binding. The benchmark does not estimate a tail percentile,
 production speedup, ranked retrieval gain, or reduction in an agent's
 final task cost.
 
-See the [observed payloads and timings](../../benchmarks/knowledge-mapping/observed.json).
+See the observed payloads and timings.
 
 ## M3 — separate update flow
 
@@ -162,7 +162,7 @@ independent corpus before projecting any exact subscriber edge.
 
 ## Reproduction
 
-Use the [pinned case list](../../benchmarks/knowledge-mapping/ground-truth.json)
+Use the pinned case list
 and [admission overlay](../../benchmarks/knowledge-mapping/indexing.yaml).
 Copy the overlay into `.fetchcore/indexing.yaml` of a disposable checkout of
 the target revision. Start a disposable SolrCloud with both repository
@@ -206,7 +206,7 @@ It returned 404 for seven paths that the previous FetchCore revision
 paths and kept the router-local dynamic-prefix declaration as an
 inconclusive observation. See the [pinned FastAPI implementation](https://github.com/fastapi/fastapi/blob/0.126.0/fastapi/routing.py#L1398-L1433).
 
-The [separate revalidation artifact](../../benchmarks/knowledge-mapping/registration-revalidation.json)
+The separate revalidation artifact
 records the runtime responses and the repeated Open WebUI results. M1, M2,
 the three reserved routes, and the independent update flow retained the
 same edge IDs and paths. SDK, CLI, MCP, and HTTP returned equivalent maps on
@@ -244,9 +244,6 @@ in the [corpus integrity contract](../architecture/semantic-corpus-integrity.md)
 | Adjudicated evidence | Master | Candidate |
 | --- | ---: | ---: |
 | Open WebUI M1/M2 required links | 4/4 | 4/4 in isolated SolrCloud |
-| Private corpus, fixed direct-call sample | 12/12 | 12/12 |
-| Private corpus, fixed member-call sample | 0/12 | 12/12 |
-| Private corpus, route through logical collection | 0/4 | 3/4, including 3/3 supported links |
 | Spring PetClinic, public route-to-handler contract case | 0/1 | 1/1 with the adjudicated producer proof |
 
 The private flow is scoped to its Express router. Its deployment prefix is
@@ -263,18 +260,9 @@ results remain in the operator's local audit directory.
 | Corpus | Admitted documents | Canonical acquisition, master → candidate | Serialized graph, master → candidate |
 | --- | ---: | ---: | ---: |
 | Open WebUI | 1,911 | 7.64 s → 7.12 s | 1.20 MB → 1.20 MB |
-| Private corpus | 9,002 | 14.01 s → 40.20 s | 1.21 MB → 1.62 MB |
 | Spring PetClinic, native pipeline | 237 | 0.89 s → 1.17 s | 522 B → 522 B |
 
-These are individual local acquisition runs with shared host activity. The
-optional compiler process reached 514 MiB peak RSS in the private corpus
-run. It was disabled for the public native comparisons, where the corpus
-digest and indexing fingerprint matched the master. The Java probe adds the
-adjudicated proof separately from the native comparison. For a two-source
-target-rename fixture, five acquisition replays had medians of 13 ms on
-master and 421 ms with the producer. The optional compiler runs in each
-replay. The live test confirms equivalence of the committed incremental
-digest and a fresh rebuild.
+The private-corpus observations are retained in the restricted archive.
 
 The isolated Open WebUI comparison preserved the notes map, three reserved
 routes, update observations, and SDK/CLI/MCP/HTTP parity. The main response
@@ -284,13 +272,7 @@ adjudicated links in 23,231 bytes per response. The baseline returned
 `unsupported_capability` for the private route selector. That response has
 no comparable evidence density.
 
-SolrCloud knowledge and graph publication took 57/45 s on master and
-66/15 s on the candidate for Open WebUI, and 266/115 s versus 30/19 s for the
-private corpus. Container and competing-job state varied during the run.
-These timings record observed publication cost without a speedup claim.
-The separate isolated SolrCloud/Ollama cache test generated one vector for
-one edited document and zero vectors for a warm rebuild with identical
-inputs, including after a rollback attempt.
+The private-corpus observations are retained in the restricted archive.
 
 For the Java proof, SolrCloud knowledge and graph publication took
 1.67/2.26 s on the baseline and 1.02/2.02 s on the adjudicated candidate.
@@ -298,13 +280,7 @@ The serialized graph grew from 529 to 1,826 bytes. The three candidate
 reads took 36–53 ms and returned the verified edge and anchors in 6,901
 bytes per response. The baseline recognized no exact registration.
 
-The default Projection v3 embedding serializer produced identical inputs for
-1,911/1,911 Open WebUI documents, 5,825/9,002 private documents, and
-237/237 documents in the native PetClinic pipeline. These counts compare
-serialized inputs, with the same serializer identity and unchanged document
-IDs. The 3,177 changed inputs in the private corpus need fresh vectors if
-that semantic configuration is published in hybrid mode. The three-corpus
-publication comparison ran in lexical mode.
+The private-corpus observations are retained in the restricted archive.
 
 On Spring PetClinic, the [reproducible public contract probe](../../scripts/experiments/java_route_contract.py)
 uses the existing Java extractor and an independently checked annotation.
@@ -348,7 +324,6 @@ and aliases in the supplied disposable SolrCloud.
 | Gate | Disposition | Evidence |
 | --- | --- | --- |
 | Optional TypeScript acquisition and shared composition | Delivered | The fixed private sample still resolves 12/12 direct and 12/12 member calls. Indexing and serving validate the same fingerprint. The structural CI job verifies the external TypeScript 5.9.3 tarball against a pinned SHA-512, checks the compiler version, and requires the producer tests to run. |
-| Mutations, shadowing, ambiguous bindings, and route collisions | Implementation defects corrected | Visible property writes, method replacement, aliases, computed targets, and competing registrations block exact links where proof is lost. Express binds the callback at its source span. One previously emitted model-use edge in the private corpus now reports `observed_mutation` and is excluded from traversal. Independently bound homonyms keep their evidence. |
 | Private Express router → handler → service → model | Delivered | The isolated SolrCloud rerun returned all 3 adjudicated links across SDK, CLI, MCP, and HTTP. This covers 3/4 links in the complete Ground Truth. The public Open WebUI M1/M2 and reserved routes also pass. |
 | Effective Express application mount and deployment URL | Static-analysis limit | The private source joins its router path to a configuration-driven mount. A source fallback is conditional evidence. The stored route is relative to its router, and the selector requires that scope. Effective scheme, authority and proxy path depend on deployment. |
 | Fourth private link to the implicit Mongoose collection | Static-analysis limit | The admitted model factory and schema provide no explicit collection. With the pinned Mongoose build, the same model input resolves to distinct logical names under different configurations. The graph preserves the model and leaves the collection relationship unresolved. |
