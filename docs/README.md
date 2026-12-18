@@ -6,9 +6,9 @@ Use this index to find the current contract. Historical extraction notes and ind
 
 The [official website](https://oalangomes.github.io/fetchcore/) and the documentation index are available in English and Brazilian Portuguese. Detailed documentation is primarily in English.
 
-## Public demo v0.0.1
+## Public demo v0.0.2
 
-Start with the [v0.0.1 technical preview and release assets](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1) and the [pinned public walkthrough](guides/public-demo-v0.0.1.md). The walkthrough uses the published wheel and a fixed revision of `pallets/itsdangerous`. It covers local SQLite indexing, lexical search, Python symbols and relations, source verification by revision and checksum, and MCP configuration.
+Start with the [v0.0.2 technical preview and release assets](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.2) and the [pinned public walkthrough](guides/public-demo-v0.0.2.md). The walkthrough uses the wheel once published and a fixed revision of `pallets/itsdangerous`. It covers local SQLite indexing, lexical search, Python symbols and relations, source verification by revision and checksum, and MCP configuration.
 
 Federated multi-repository retrieval remains planned. Graph navigation requires a compatible SolrCloud generation.
 
@@ -49,7 +49,7 @@ Federated multi-repository retrieval remains planned. Graph navigation requires 
 | Guide a consumer's evidence retrieval | [Consumer retrieval skill](guides/consumer-retrieval-skill.md) |
 | Configure or add a backend | [Runtime configuration](guides/runtime-configuration.md), [configuration reference](reference/configuration.md), and [adding a backend](guides/adding-a-backend.md) |
 | Maintain PT-BR documentation | [Documentation localization](guides/documentation-localization.md) |
-| Understand release gates, labels and the initial version | [Release policy](release-policy.md) and [v0.0.1 technical overview](releases/initial-release.md) |
+| Understand release gates, labels and the initial version | [Release policy](release-policy.md) and [v0.0.2 technical overview](releases/initial-release.md) |
 | Review the launch exposure audit and remaining gate | [Public exposure review 2026-10-22](operations/public-exposure-review-2026-10-22.md) |
 | Inspect the frozen operational indexing checkpoint | [Operational indexing freeze 2026-10-18](benchmarks/operational-indexing-freeze-2026-10-18.md) |
 | Review typed knowledge canonical validation | [Typed knowledge canonical result](benchmarks/results/typed-knowledge-canonical.md) |

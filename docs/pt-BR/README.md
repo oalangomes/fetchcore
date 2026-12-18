@@ -1,4 +1,4 @@
-<!-- fetchcore-localization: {"body_sha256":"f6a0a556241571cd17655b8a2a32c8f561fec20c43b1b5385350a35823918e60","fingerprint":"5906349ece48873a9b7a6e6ca43995a89b8952dc49489651c2f320eb789f6731","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"launch-v0.0.1-manual-v2","provider":"reviewed-manual","schema":1,"source":"docs/README.md","source_sha256":"b0bb99a2020859cf66f4c7645e6020ac3dff56463c7e6de8325e71a0d0c5d7bd"} -->
+<!-- fetchcore-localization: {"body_sha256":"58830607de9c8c80fbf2fe16c0b6213a9e55724d9ba52a3123725dca3c91e4cf","fingerprint":"f122ee105fb78f0955ef489136e0a1b25fda448ef28bfc3b686db6d945e6b341","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"sanitized-release-v0.0.2","provider":"reviewed-manual","schema":1,"source":"docs/README.md","source_sha256":"42d9a4c2596577ab03c1cc2728f1f071ac82a95943c80c319ce271abd4737b79"} -->
 # <a id="fetchcore-documentation"></a>Documentação do FetchCore
 
 [English](../README.md) | [Português (Brasil)](README.md)
@@ -7,9 +7,9 @@ Use este índice para consultar o contrato atual. Notas históricas de extraçã
 
 O [site oficial](https://oalangomes.github.io/fetchcore/pt-br/) e o índice da documentação estão disponíveis em inglês e português do Brasil. A maior parte da documentação detalhada está em inglês.
 
-## <a id="public-demo-v001"></a>Demonstração pública da v0.0.1
+## <a id="public-demo-v002"></a>Demonstração pública da v0.0.2
 
-Comece pela [prévia técnica v0.0.1 e pelos artefatos da release (página em inglês)](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1) e siga o [passo a passo com revisão fixa (em inglês)](../guides/public-demo-v0.0.1.md). A demonstração usa o wheel publicado e uma revisão fixa de `pallets/itsdangerous`. O guia cobre indexação local com SQLite, busca lexical, símbolos e relações em Python, verificação do código-fonte por revisão e checksum e configuração do MCP.
+Comece pela [prévia técnica v0.0.2 e pelos artefatos da release (página em inglês)](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.2) e siga o [passo a passo com revisão fixa (em inglês)](../guides/public-demo-v0.0.2.md). A demonstração usa o wheel após a publicação e uma revisão fixa de `pallets/itsdangerous`. O guia cobre indexação local com SQLite, busca lexical, símbolos e relações em Python, verificação do código-fonte por revisão e checksum e configuração do MCP.
 
 A busca federada entre repositórios segue planejada. A navegação por grafo requer uma geração compatível do SolrCloud.
 
@@ -50,7 +50,7 @@ A busca federada entre repositórios segue planejada. A navegação por grafo re
 | Orientar a recuperação de evidências por um consumidor | [Skill de recuperação para consumidores](../guides/consumer-retrieval-skill.md) |
 | Configurar ou adicionar um backend | [Configuração de runtime](../guides/runtime-configuration.md), [referência de configuração](../reference/configuration.md) e [adição de backend](../guides/adding-a-backend.md) |
 | Manter a documentação em PT-BR | [Localização da documentação](../guides/documentation-localization.md) |
-| Entender os critérios e rótulos de publicação e a versão inicial | [Política de releases](../release-policy.md) e [visão técnica da v0.0.1](../releases/initial-release.md) |
+| Entender os critérios e rótulos de publicação e a versão inicial | [Política de releases](../release-policy.md) e [visão técnica da v0.0.2](../releases/initial-release.md) |
 | Revisar a auditoria de exposição pública e a condição pendente do lançamento | [Revisão de exposição pública de 22/10/2026](../operations/public-exposure-review-2026-10-22.md) |
 | Consultar o estado congelado da indexação operacional | [Registro da indexação operacional de 18/10/2026](../benchmarks/operational-indexing-freeze-2026-10-18.md) |
 | Revisar a validação do conhecimento canônico tipado | [Resultados do conhecimento canônico tipado](../benchmarks/results/typed-knowledge-canonical.md) |

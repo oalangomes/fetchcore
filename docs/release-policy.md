@@ -1,28 +1,28 @@
 # FetchCore release and versioning policy
 
-**Status:** active versioning policy for the initial `v0.0.1` bootstrap and subsequent releases.
+**Status:** active versioning policy after the retirement of the original technical preview.
 
-## First release: a single baseline
+## Sanitized successor
 
-- Prior commits and merged PRs remain traceable in Git. Do **not** create retroactive version tags for each previous merge.
-- The maintainer runs `python -m scripts.ci.release_version prepare 0.0.1` in a branch and opens a version-only PR. The command updates `pyproject.toml`, both READMEs and the PT-BR localization metadata. Leave release labels unset for bootstrap and squash-merge the PR through the normal `master` protections. The resulting `master` commit is the release candidate.
-- The first publication requires deliberate `workflow_dispatch` of **Publish FetchCore release** with that exact SHA and its successful `master` CI run ID. Merging the version PR and passing its post-merge checks leave publication pending.
-- Initial notes combine the curated [v0.0.1 technical overview](releases/initial-release.md) with GitHub-generated merged PR history. The workflow pins links into the repository to the approved SHA.
+- The v0.0.1 release identity is retired. Its source, assets and provenance belong to the restricted original archive. Do not recreate its tag or publish any replacement under that version.
+- Prepare v0.0.2 in a patch version PR based on sanitized `master`. Use `python -m scripts.ci.release_version prepare 0.0.2` and the reviewed [technical overview](releases/initial-release.md). A public v0.0.1 release or surviving v0.0.1 tag prevents publication.
+- The release workflow requires the merged version PR, an exact successful master CI run and functional self-dogfood at the same SHA. When no remaining release tag exists, the next version is v0.0.2, with the patch/default label.
 
-### First publication checklist
+### Candidate verification and publication
 
-1. The release owner confirms public repository visibility, MIT license, the installed-artifact Developer Local walkthrough and the scope of the initial notes. Review the target `master` SHA and confirm that `v0.0.1` and its release are absent for a fresh run.
-2. Merge the version-only PR and record the resulting full SHA, successful **CI** run ID, successful **FetchCore self dogfood** run, and any observational evaluation misses. Both runs must refer to that `master` SHA. Verify the Python artifact reports for that run and record explicit owner approval to publish `v0.0.1` from that SHA.
-3. With approval, dispatch the publication workflow on `master`. Set `release_sha` to the approved SHA and `release_ci_run` to the recorded CI run ID. The workflow rejects a stale SHA, an ineligible CI run or an unversioned tree before processing candidates.
+1. Merge the approved version PR through the protected path and record its resulting master SHA, CI run and dogfood outcome.
+2. Dispatch the existing release workflow with `prepare_only=true` to validate and retain the candidate artifacts and evidence without creating a tag or public release.
 
    ```bash
    gh workflow run release.yml --repo oalangomes/fetchcore --ref master \
-     -f release_sha="$release_sha" -f release_ci_run="$ci_run_id"
+     -f release_sha="$release_sha" -f release_ci_run="$ci_run_id" \
+     -F prepare_only=true
    ```
 
-4. Observe the run. Confirm the annotated tag resolves to the approved SHA and the public release contains the wheel, sdist, Docker archive, `release-evidence.json` and `SHA256SUMS`. Download the five assets and verify `sha256sum --check SHA256SUMS`. Record the final SHA, run and release URL before announcing it.
+3. Review the candidate evidence and obtain explicit approval for publication. Dispatch the same workflow with the still-current master SHA, the corresponding successful CI run ID and `prepare_only=false`. The workflow verifies the inputs again.
+4. Observe the run. Verify the annotated tag, all five downloaded assets, their new SHA-256 manifest and the source binding in the new release evidence. The retired version's checksums and proof are not eligible as v0.0.2 evidence.
 
-## After the bootstrap
+## Subsequent versions
 
 The maintainer prepares each subsequent version in its own PR using
 `python -m scripts.ci.release_version prepare VERSION`, with a concrete version
@@ -35,8 +35,7 @@ version PR.
 The workflow runs only through explicit dispatch after the version PR passes the
 protected merge path. It checks the label on the merged version PR against the
 previous published version and the declared package version. Patch is the
-default when the PR has no release label. Use the same SHA and CI approval
-procedure as for the first release.
+default when the PR has no release label. Use the same SHA and CI approval procedure.
 
 | PR label | Version behavior | Use |
 | --- | --- | --- |

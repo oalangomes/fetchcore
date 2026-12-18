@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://oalangomes.github.io/fetchcore/">Official website</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="docs/guides/public-demo-v0.0.1.md">Public demo</a> ·
+  <a href="docs/guides/public-demo-v0.0.2.md">Public demo</a> ·
   <a href="#how-it-works">Architecture</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="docs/benchmarks/baseline-v1.md">Benchmarks</a>
@@ -32,20 +32,22 @@ FetchCore turns software repositories into **canonical, typed and traceable tech
 
 **One repository knowledge boundary. Multiple retrieval backends. Any consumer.**
 
-## Public release: v0.0.1
+## Public release: v0.0.2
 
-The first public technical preview is available on GitHub. The release includes a Python wheel, source distribution, validated container archive, SHA-256 manifest and release evidence. FetchCore is **not published to PyPI or GHCR**; install from the GitHub release assets.
+FetchCore is at `0.0.2`.
 
-- [Release notes and all assets](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1)
-- [Download the Python wheel](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1-py3-none-any.whl)
-- [Source distribution](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1.tar.gz)
-- [Validated container archive](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-v0.0.1-container.tar)
-- [SHA-256 manifest](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/SHA256SUMS)
-- [Release evidence](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/release-evidence.json)
+The sanitized technical preview is distributed on GitHub after release approval. Its artifacts are a Python wheel, source distribution, validated container archive, SHA-256 manifest and release evidence. FetchCore is **not published to PyPI or GHCR**; install from the GitHub release assets.
 
-Published wheel SHA-256: `914a4070b01af24a3ed0d548f9ad7420753a908aee7db7adbd39a8bc2a97793e` (verify against the release manifest before installation).
+- [Release notes and all assets](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.2)
+- [Download the Python wheel](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/fetchcore-0.0.2-py3-none-any.whl)
+- [Source distribution](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/fetchcore-0.0.2.tar.gz)
+- [Validated container archive](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/fetchcore-v0.0.2-container.tar)
+- [SHA-256 manifest](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/SHA256SUMS)
+- [Release evidence](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/release-evidence.json)
 
-Follow the [pinned v0.0.1 public demo](docs/guides/public-demo-v0.0.1.md) to reproduce registration, SQLite indexing, search, symbols, relations, provenance and MCP integration.
+Verify the wheel against the v0.0.2 release manifest once the release is published.
+
+Follow the [pinned v0.0.2 public demo](docs/guides/public-demo-v0.0.2.md) to reproduce registration, SQLite indexing, search, symbols, relations, provenance and MCP integration.
 
 ## Why FetchCore?
 
@@ -89,19 +91,25 @@ It is **not** an agent framework, a task planner, an artifact-approval system or
 Use CPython 3.11–3.15, Git and the published wheel. Run these commands in Bash (Linux, macOS or WSL):
 
 ```bash
-WHEEL=fetchcore-0.0.1-py3-none-any.whl
-curl -fL "https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/$WHEEL" -o "$WHEEL"
-if command -v sha256sum >/dev/null 2>&1; then
-  printf '%s  %s\n' '914a4070b01af24a3ed0d548f9ad7420753a908aee7db7adbd39a8bc2a97793e' "$WHEEL" | sha256sum --check
-else
-  printf '%s  %s\n' '914a4070b01af24a3ed0d548f9ad7420753a908aee7db7adbd39a8bc2a97793e' "$WHEEL" | shasum -a 256 --check
-fi
-uv tool install "fetchcore[mcp] @ file://$(pwd)/$WHEEL"
+(
+  set -e
+  WHEEL=fetchcore-0.0.2-py3-none-any.whl
+  BASE="https://github.com/oalangomes/fetchcore/releases/download/v0.0.2"
+  curl -fL "$BASE/$WHEEL" -o "$WHEEL"
+  curl -fL "$BASE/SHA256SUMS" -o SHA256SUMS
+  CHECKSUM_ENTRY="$(awk -v file="$WHEEL" '$2 == file || $2 == "*" file {print; ++n} END {if (n != 1) exit 1}' SHA256SUMS)"
+  if command -v sha256sum >/dev/null 2>&1; then
+    printf '%s\n' "$CHECKSUM_ENTRY" | sha256sum --check
+  else
+    printf '%s\n' "$CHECKSUM_ENTRY" | shasum -a 256 --check
+  fi
+  uv tool install "fetchcore[mcp] @ file://$(pwd)/$WHEEL"
+)
 fetchcore repo add .
 fetchcore search "authenticate" --repo owner/project
 ```
 
-The wheel is a release asset, not a PyPI install. For additional non-Python structural grammars, install the `structure` extra as well. The [public demo](docs/guides/public-demo-v0.0.1.md) uses a fixed public repository revision and a persistent SQLite profile.
+The wheel is a release asset, not a PyPI install. For additional non-Python structural grammars, install the `structure` extra as well. The [public demo](docs/guides/public-demo-v0.0.2.md) uses a fixed public repository revision and a persistent SQLite profile.
 
 Replace `owner/project` with the identity printed by registration and `authenticate` with a term found in the repository. Copy the command under `Open source` to read the exact lines. The default `local-semantic` backend scans the workspace lexically on each request and needs only the registered source. It sees workspace edits on the next search.
 
@@ -147,7 +155,7 @@ Collect evidence gaps from real coding tasks before selecting the next increment
 - [Contracts and capabilities](docs/reference/contracts.md) — the typed API surface and backend negotiation model.
 - [MCP integration](docs/guides/mcp.md) — connect a consumer and retrieve bounded source evidence.
 - [Consumer retrieval skill](docs/guides/consumer-retrieval-skill.md) — versioned guidance and a shared installation source for MCP clients.
-- [Benchmarks](docs/benchmarks/baseline-v1.md) — reproduce the existing baseline instead of relying on unverified performance claims.
+- [Benchmarks](docs/benchmarks/baseline-v1.md) — read the baseline protocol and its distribution status.
 - [Release policy](docs/release-policy.md) — technical preview, initial bootstrap and versioning rules.
 - [Documentation index](docs/README.md) — guides, references, ADRs, migrations and historical extraction records.
 - [Visual identity](assets/brand/README.md) — SVG marks, GitHub avatar, palette, accessibility and asset provenance.
@@ -155,6 +163,6 @@ Collect evidence gaps from real coding tasks before selecting the next increment
 
 ## Project status
 
-FetchCore `v0.0.1` is publicly available as a **technical preview**. APIs are evolving and backend capabilities vary; start with the [release](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1) and [reproducible demo](docs/guides/public-demo-v0.0.1.md).
+FetchCore `v0.0.2` is the sanitized **technical preview**; published assets are available through its release page after approval. APIs are evolving and backend capabilities vary; start with the [release](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.2) and [reproducible demo](docs/guides/public-demo-v0.0.2.md).
 
 **Built for reusable repository evidence — not another agent framework.**
