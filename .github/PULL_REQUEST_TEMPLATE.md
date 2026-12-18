@@ -26,7 +26,7 @@
 
 ## Release classification
 
-<!-- After v0.0.1: default patch release. Apply release:minor/major only deliberately; use release:skip only for strictly administrative changes with no product or contract impact. See docs/release-policy.md. Do not combine labels. -->
+<!-- After the retired initial release: default patch release. Apply release:minor/major only deliberately; use release:skip only for strictly administrative changes with no product or contract impact. See docs/release-policy.md. Do not combine labels. -->
 
 ## Notes for reviewers
 

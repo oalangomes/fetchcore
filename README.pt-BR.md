@@ -1,4 +1,4 @@
-<!-- fetchcore-localization: {"body_sha256":"4fe8e5577b58c5005d2165b9425c42ac7391f27286ce676bed070c1f08376aa7","fingerprint":"3f170f67f8ff744221f4ad06b72a16b1568f9adad5732b9259758f43e1a97223","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"launch-v0.0.1-manual-v2","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"39ac592afaa923728505521faa03696e30d5b502af15ec670bc81cace40fd688"} -->
+<!-- fetchcore-localization: {"body_sha256":"665f531f270c03e9f5be0822bea97fe16a111ae5fe6be37271740c311cbcf534","fingerprint":"04e4409d36471737418ee514c7b09de8c710ae572416b6e8f939708ad87bb284","glossary_sha256":"5cb83196075b9648d2d58285161323dbb0f59eea97c728e83e111d6e9497d705","locale":"pt-BR","model":"sanitized-release-v0.0.2","provider":"reviewed-manual","schema":1,"source":"README.md","source_sha256":"029c979b1489439770a31530a7e7d36d5aae3a992082f6b8413752f678771623"} -->
 # FetchCore
 
 [English](README.md) | [Português (Brasil)](README.pt-BR.md)
@@ -9,20 +9,22 @@ O FetchCore transforma repositórios em conhecimento técnico canônico, tipado 
 
 O FetchCore é responsável pela varredura de repositórios, extração, conhecimento canônico, projeção, contratos e adaptadores de retrieval, indexação incremental e interfaces CLI/MCP. Ele não é responsável por planejamento de agentes, conclusão de tarefas, aprovação ou autoridade de execução.
 
-## Release pública: v0.0.1
+## Release pública: v0.0.2
 
-A primeira prévia técnica pública está disponível no GitHub. A release inclui wheel Python, distribuição de código-fonte, arquivo de container validado, manifesto SHA-256 e evidências da publicação. O FetchCore **não foi publicado no PyPI nem no GHCR**; a instalação é feita pelos artefatos da release.
+O FetchCore está na versão `0.0.2`.
 
-- [Notas da release e todos os artefatos (página em inglês)](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.1)
-- [Baixar o wheel Python](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1-py3-none-any.whl)
-- [Distribuição de código-fonte](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1.tar.gz)
-- [Arquivo de container validado](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-v0.0.1-container.tar)
-- [Manifesto SHA-256](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/SHA256SUMS)
-- [Evidências da release](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/release-evidence.json)
+A prévia técnica sanitizada é distribuída no GitHub após aprovação da release. A release inclui wheel Python, distribuição de código-fonte, arquivo de container validado, manifesto SHA-256 e evidências da publicação. O FetchCore **não foi publicado no PyPI nem no GHCR**; a instalação é feita pelos artefatos da release.
 
-SHA-256 publicado do wheel: `914a4070b01af24a3ed0d548f9ad7420753a908aee7db7adbd39a8bc2a97793e`. Confira o manifesto antes da instalação.
+- [Notas da release e todos os artefatos (página em inglês)](https://github.com/oalangomes/fetchcore/releases/tag/v0.0.2)
+- [Baixar o wheel Python](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/fetchcore-0.0.2-py3-none-any.whl)
+- [Distribuição de código-fonte](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/fetchcore-0.0.2.tar.gz)
+- [Arquivo de container validado](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/fetchcore-v0.0.2-container.tar)
+- [Manifesto SHA-256](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/SHA256SUMS)
+- [Evidências da release](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/release-evidence.json)
 
-A [demonstração pública da v0.0.1](docs/pt-BR/README.md#public-demo-v001) percorre registro, indexação SQLite, busca lexical, símbolos, relações, proveniência e configuração MCP usando uma revisão pública fixa.
+Confira o wheel com o manifesto SHA-256 da v0.0.2 depois da publicação.
+
+A [demonstração pública da v0.0.2](docs/pt-BR/README.md#public-demo-v002) percorre registro, indexação SQLite, busca lexical, símbolos, relações, proveniência e configuração MCP usando uma revisão pública fixa.
 
 ## Início rápido
 
@@ -38,7 +40,7 @@ Use a identidade exibida pelo registro no lugar de `owner/project` e troque `aut
 
 No cliente MCP, use o caminho absoluto de `fetchcore-mcp` e os argumentos `--repo owner/project --allowed-root /caminho/absoluto/do/projeto`. O stdio usa o mesmo registro do CLI.
 
-Para índice persistente, sincronização incremental, símbolos e relações, use o [Developer Local com SQLite (em inglês)](docs/guides/developer-local-sqlite.md) ou o [perfil Server com um recurso Solr próprio (em inglês)](docs/guides/developer-local.md#server-with-an-owned-solr-resource). Configure o backend e execute `fetchcore index rebuild owner/project` explicitamente antes da primeira busca. No SQLite, a busca lexical é o padrão e os modos vetorial exato e híbrido/RRF são opcionais. O [passo a passo da demonstração (em inglês)](docs/guides/public-demo-v0.0.1.md) contém os comandos completos e a configuração MCP para Codex.
+Para índice persistente, sincronização incremental, símbolos e relações, use o [Developer Local com SQLite (em inglês)](docs/guides/developer-local-sqlite.md) ou o [perfil Server com um recurso Solr próprio (em inglês)](docs/guides/developer-local.md#server-with-an-owned-solr-resource). Configure o backend e execute `fetchcore index rebuild owner/project` explicitamente antes da primeira busca. No SQLite, a busca lexical é o padrão e os modos vetorial exato e híbrido/RRF são opcionais. O [passo a passo da demonstração (em inglês)](docs/guides/public-demo-v0.0.2.md) contém os comandos completos e a configuração MCP para Codex.
 
 ## Limitações conhecidas
 
@@ -58,4 +60,4 @@ Repository sources → registry / indexer → canonical Repository Knowledge
 
 O Repository Knowledge canônico mantém a identidade e a proveniência da fonte; os armazenamentos de backend são projeções substituíveis. Os adaptadores de retrieval atuais são local semantic, Solr, OpenSearch e Qdrant vector. O adaptador de embedding atual é Ollama. O retrieval oferece caminhos lexical, dense e hybrid quando o backend escolhido declara suporte; a indexação operacional pela CLI precisa de um backend persistente compatível. `find_symbol` e `get_related` de um hop usam a projeção estrutural disponível no backend. A GraphProjection v1 opcional usa SolrCloud para mapas de até três hops com relações resolvidas e limites explícitos; extração de fluxos de negócio completos e busca federada ainda não são capacidades gerais.
 
-O FetchCore `v0.0.1` está disponível publicamente como **prévia técnica**. As APIs continuam evoluindo e as capacidades variam por backend. Consulte a [política de releases (em inglês)](docs/release-policy.md) e o [índice da documentação em português](docs/pt-BR/README.md) para encontrar arquitetura, contratos, guias, benchmarks, decisões e migrações.
+O FetchCore `v0.0.2` é a **prévia técnica** sanitizada; os artefatos ficam disponíveis na página da release após aprovação. As APIs continuam evoluindo e as capacidades variam por backend. Consulte a [política de releases (em inglês)](docs/release-policy.md) e o [índice da documentação em português](docs/pt-BR/README.md) para encontrar arquitetura, contratos, guias, benchmarks, decisões e migrações.

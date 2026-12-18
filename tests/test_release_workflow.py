@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_publication_requires_dispatch_and_only_pushes_tags():
     config = yaml.load((ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader)
     assert set(config["on"]) == {"workflow_dispatch"}
+    assert config["on"]["workflow_dispatch"]["inputs"]["prepare_only"]["default"] == "true"
+    publication = next(step for step in config["jobs"]["publish"]["steps"] if step.get("name") == "Publish validated version")
+    assert publication["if"] == "${{ inputs.prepare_only == false }}"
     job = config["jobs"]["publish"]
     assert job["permissions"]["actions"] == "read"
     assert [
@@ -227,8 +230,8 @@ def run_step(release_fixture, name, state=None, **overrides):
 
 
 @pytest.mark.parametrize(("version", "previous", "labels"), [
-    ("0.0.1", None, ()),
-    ("0.0.2", "v0.0.1", ()),
+    ("0.0.2", None, ()),
+    ("0.0.3", "v0.0.2", ()),
     ("0.1.0", "v0.0.8", ("release:minor", "documentation")),
     ("2.0.0", "v1.5.0", ("release:major",)),
 ])
@@ -255,7 +258,7 @@ def test_approved_version_from_protected_pr_can_publish(release_fixture, version
     ("conclusion", "failure"),
 ])
 def test_rejects_ineligible_ci(release_fixture, field, value):
-    state = candidate(release_fixture, "0.0.1")
+    state = candidate(release_fixture, "0.0.2")
     state["ci"][field] = value
     result = run_step(release_fixture, "Verify the approved release", state)
     assert result.returncode != 0
@@ -275,7 +278,7 @@ def test_rejects_ineligible_ci(release_fixture, field, value):
 def test_rejects_stale_sha_and_inconsistent_release_policy(release_fixture, failure, message):
     labels = {"skip": ["release:skip"], "conflict": ["release:minor", "release:major"],
               "wrong-bump": ["release:minor"]}.get(failure, ())
-    state = candidate(release_fixture, "0.0.2", previous="v0.0.1", labels=labels)
+    state = candidate(release_fixture, "0.0.3", previous="v0.0.2", labels=labels)
     if failure == "master-advanced":
         state["master"] = "a" * 40
     elif failure == "direct-push":
@@ -283,16 +286,16 @@ def test_rejects_stale_sha_and_inconsistent_release_policy(release_fixture, fail
     elif failure == "previous-tag-only":
         state["releases"] = []
     elif failure == "tag-points-elsewhere":
-        git(release_fixture[0], "tag", "-am", "Unrelated commit", "v0.0.2", "HEAD^")
+        git(release_fixture[0], "tag", "-am", "Unrelated commit", "v0.0.3", "HEAD^")
     dispatch = {"GITHUB_REF": "refs/heads/topic"} if failure == "wrong-ref" else {}
     result = run_step(release_fixture, "Verify the approved release", state, **dispatch)
     assert result.returncode != 0
     assert message in result.stderr
 
 
-@pytest.mark.parametrize("version", ["0.0.1", "0.0.2"])
+@pytest.mark.parametrize("version", ["0.0.2", "0.0.3"])
 def test_retry_after_tag_only_failure_and_refuse_duplicate_release(release_fixture, version):
-    state = candidate(release_fixture, version, previous="v0.0.1" if version == "0.0.2" else None)
+    state = candidate(release_fixture, version, previous="v0.0.2" if version == "0.0.3" else None)
     tree, temp = release_fixture
     state["fail"] = "create"
     tag = f"v{version}"
@@ -312,7 +315,7 @@ def test_retry_after_tag_only_failure_and_refuse_duplicate_release(release_fixtu
 
 
 def test_upload_failure_leaves_draft_and_rerun_does_not_touch_assets(release_fixture):
-    state = candidate(release_fixture, "0.0.2", previous="v0.0.1")
+    state = candidate(release_fixture, "0.0.2")
     _, temp = release_fixture
     state["fail"] = "upload"
     result = run_step(release_fixture, "Publish validated version", state, TAG="v0.0.2")
@@ -325,11 +328,31 @@ def test_upload_failure_leaves_draft_and_rerun_does_not_touch_assets(release_fix
 
 
 def test_master_advancing_after_validation_prevents_creating_tag(release_fixture):
-    state = candidate(release_fixture, "0.0.1")
+    state = candidate(release_fixture, "0.0.2")
     _, temp = release_fixture
     assert run_step(release_fixture, "Verify the approved release", state).returncode == 0
     state["master"] = "a" * 40
-    result = run_step(release_fixture, "Publish validated version", state, TAG="v0.0.1")
+    result = run_step(release_fixture, "Publish validated version", state, TAG="v0.0.2")
     assert result.returncode != 0
     assert "Master advanced" in result.stderr
     assert git(temp / "remote", "tag", "--list") == ""
+
+
+def test_retired_identity_cannot_be_reissued(release_fixture):
+    state = candidate(release_fixture, "0.0.1")
+    result = run_step(release_fixture, "Verify the approved release", state)
+    assert result.returncode != 0
+    assert "permanently retired" in result.stderr
+    result = run_step(release_fixture, "Publish validated version", TAG="v0.0.1")
+    assert result.returncode != 0
+    assert "Retired version" in result.stderr
+
+
+@pytest.mark.parametrize("public_tag", [True, False])
+def test_successor_requires_retired_distribution_removed(release_fixture, public_tag):
+    state = candidate(release_fixture, "0.0.2", previous="v0.0.1" if public_tag else None)
+    if not public_tag:
+        state["releases"] = [{"tag_name": "v0.0.1", "draft": False}]
+    result = run_step(release_fixture, "Verify the approved release", state)
+    assert result.returncode != 0
+    assert "Retire the v0.0.1" in result.stderr

@@ -1,6 +1,6 @@
-# Public demo: FetchCore v0.0.1
+# Public demo: FetchCore v0.0.2
 
-This walkthrough uses the published `v0.0.1` wheel and a fixed public source revision:
+After publication, this walkthrough uses the `v0.0.2` wheel and a fixed public source revision:
 
 - Repository: [pallets/itsdangerous](https://github.com/pallets/itsdangerous)
 - Upstream revision: `672971d66a2ef9f85151e53283113f33d642dabd`
@@ -19,17 +19,18 @@ The release asset is installed directly from GitHub. It is not a PyPI installati
 ```bash
 (
   set -e
-  mkdir -p "$HOME/.cache/fetchcore-v0.0.1-demo/downloads"
-  cd "$HOME/.cache/fetchcore-v0.0.1-demo/downloads"
+  mkdir -p "$HOME/.cache/fetchcore-v0.0.2-demo/downloads"
+  cd "$HOME/.cache/fetchcore-v0.0.2-demo/downloads"
 
-  WHEEL=fetchcore-0.0.1-py3-none-any.whl
-  curl -fL "https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/$WHEEL" -o "$WHEEL"
+  WHEEL=fetchcore-0.0.2-py3-none-any.whl
+  curl -fL "https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/$WHEEL" -o "$WHEEL"
 
-  EXPECTED_SHA256='914a4070b01af24a3ed0d548f9ad7420753a908aee7db7adbd39a8bc2a97793e'
+  curl -fL "https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/SHA256SUMS" -o SHA256SUMS
+  CHECKSUM_ENTRY="$(awk -v file="$WHEEL" '$2 == file || $2 == "*" file {print; ++n} END {if (n != 1) exit 1}' SHA256SUMS)"
   if command -v sha256sum >/dev/null 2>&1; then
-    printf '%s  %s\n' "$EXPECTED_SHA256" "$WHEEL" | sha256sum --check
+    printf '%s\n' "$CHECKSUM_ENTRY" | sha256sum --check
   else
-    printf '%s  %s\n' "$EXPECTED_SHA256" "$WHEEL" | shasum -a 256 --check
+    printf '%s\n' "$CHECKSUM_ENTRY" | shasum -a 256 --check
   fi
 
   uv tool install --python "$(command -v python3)" "./$WHEEL[mcp]"
@@ -38,14 +39,14 @@ The release asset is installed directly from GitHub. It is not a PyPI installati
 
 The block exits before running uv if the download or checksum verification fails.
 
-The same release provides the [SHA-256 manifest](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/SHA256SUMS), [source distribution](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/fetchcore-0.0.1.tar.gz) and [release evidence](https://github.com/oalangomes/fetchcore/releases/download/v0.0.1/release-evidence.json). For non-Python structural grammars, install the `structure` extra as well; this Python demo does not require it.
+The same release provides the [SHA-256 manifest](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/SHA256SUMS), [source distribution](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/fetchcore-0.0.2.tar.gz) and [release evidence](https://github.com/oalangomes/fetchcore/releases/download/v0.0.2/release-evidence.json). For non-Python structural grammars, install the `structure` extra as well; this Python demo does not require it.
 
-**Verification caveat:** the `v0.0.1` Git tag is annotated but unsigned. The SHA-256 manifest checks downloaded bytes against the published manifest; it is not a detached signature. For provenance, also confirm that the tag targets commit `f8bf72e97ddf2542364c14aabad3f25b59854d7f` and inspect the release evidence.
+**Verification caveat:** the SHA-256 manifest checks downloaded bytes. Confirm that the annotated tag and the release evidence identify the same validated source revision. Use the v0.0.2 release's own evidence; the retired v0.0.1 artifacts and evidence belong to the original private archive.
 
 ## 2. Materialize the pinned public repository
 
 ```bash
-cd "$HOME/.cache/fetchcore-v0.0.1-demo"
+cd "$HOME/.cache/fetchcore-v0.0.2-demo"
 git clone https://github.com/pallets/itsdangerous.git
 git -C itsdangerous checkout --detach 672971d66a2ef9f85151e53283113f33d642dabd
 
@@ -61,7 +62,7 @@ The local Git revision is now the public upstream revision. The remote origin al
 ## 3. Configure persistent local SQLite
 
 ```bash
-STATE="$HOME/.cache/fetchcore-v0.0.1-demo/state"
+STATE="$HOME/.cache/fetchcore-v0.0.2-demo/state"
 mkdir -p "$STATE"
 STATE="$(cd "$STATE" && pwd -P)"
 mkdir -p -m 700 "$STATE/sqlite" "$STATE/cache"
@@ -171,30 +172,19 @@ For the pinned upstream file, the symbol is in `src/itsdangerous/encoding.py`, l
 
 ### Captured SQLite output
 
-The following excerpt was captured on 2026-12-17 from the published v0.0.1 wheel installed with uv 0.12.8. The run used a fresh HOME on Ubuntu 24.04.3 LTS (WSL2, x86-64) with `umask 022`, CPython 3.12.3 and SQLite 3.45.1. It cloned the full public repository, checked out the pinned upstream commit and created the SQLite data directory with mode `0700` using step 3.
+The pre-publication v0.0.2 candidate was exercised on 2026-12-18 from independent wheel and source-distribution installations, outside the FetchCore checkout, using CPython 3.11.16 and SQLite 3.53.1. Both full clones used the pinned upstream revision.
 
-```text
-doctor: healthy (SQLite 3.45.1)
-repository: pallets/itsdangerous
-provider: local-workspace
-indexed upstream revision: 672971d66a2ef9f85151e53283113f33d642dabd
-index plan: initial (snapshot_missing)
-index rebuild: document_count=116, added=116, updated=0, deleted=0
-index status: currentness=current, snapshot.status=ready
-snapshot generation: 95fdc3fbf847420b9568d3344995a537
-lexical search: success, 5 results; first hit src/itsdangerous/__init__.py:1-17
-symbol: itsdangerous.encoding.base64_encode
-source_ref: repository://pallets/itsdangerous/src/itsdangerous/encoding.py
-span: 20-25
-checksum: sha256:c304f3e6aff7ccb71a01dba793afef4a84adc06a9859edf4ed997f53ceda4453
-calls: want_bytes -> resolved (exact-unique)
-calls: base64.urlsafe_b64encode -> unresolved (import_binding)
-imports: 17 resolved edges from src/itsdangerous/__init__.py
-imports example: .encoding -> src/itsdangerous/encoding.py (exact-unique)
-source: revision/checksum preconditions accepted; returned lines 20-25
-```
+| Check | Observed for both candidate installations |
+| --- | --- |
+| Index | 116 documents; ready and current |
+| Search | 5 lexical results |
+| Symbol | `src/itsdangerous/encoding.py:20–25` |
+| Source checksum | `sha256:c304f3e6aff7ccb71a01dba793afef4a84adc06a9859edf4ed997f53ceda4453` |
+| Local call and external binding | `want_bytes` resolved; external call unresolved |
+| Package imports | 17 edges |
+| Exact source | Returned lines match the pinned Git file |
 
-The returned source matched the six lines at the pinned Git revision. The file's SHA-256 was also checked against the Git blob. In separate negative checks, a mismatched wheel digest stopped installation and an SQLite directory with mode `0755` was rejected during `index plan` with `unsafe_storage_path`.
+This rehearsal is candidate evidence. Final release validation identifies the approved source SHA and its artifacts.
 
 ## 8. Connect MCP to Codex
 
@@ -227,31 +217,17 @@ The MCP server exposes retrieval, source access, symbol lookup and relation navi
 
 ### Captured MCP stdio checks
 
-A direct client using MCP SDK 2.3.0 launched the installed `fetchcore-mcp` with the args and environment above and negotiated MCP protocol `2025-11-25`. It reused the CLI's SQLite state and repository allowlist.
-
-| Tool and request | Observed result |
-| --- | --- |
-| `search` for `base64 url safe encoding` (limit 5) | Same five ordered hits as the CLI. |
-| `find_symbol` for `base64_encode` | One exact declaration with the CLI's identity, revision, span and checksum. |
-| `get_related` for that symbol's calls and the package entry point's imports | Same call and import edges as the CLI, including the unresolved external call. |
-| `get_source` with the symbol's reference, revision, checksum and lines 20–25 | Same source response and snapshot generation as the CLI. |
-| `get_source` with a wrong revision or, separately, a wrong checksum | Both returned `source_revision_mismatch`. |
-| `search` for another repository or `get_source` with a foreign repository reference | Both returned `unauthorized_repository`. |
-| `get_source` for the bound repository's `.git/HEAD`, outside the indexed content | Returned `unauthorized_source`. |
-
-All five rejected requests returned MCP tool errors without source or search evidence. The recorded checks cover protocol calls. The Codex configuration is provided for readers to try with their client.
+Both candidate installations initialized MCP stdio and advertised six tools. Search, symbol, call/import navigation and the exact source matched the CLI on the same SQLite state. Separate wrong-revision and wrong-checksum source requests returned tool errors. The repository allowlist remains part of the demonstrated configuration.
 
 ## What this demo proves — and does not prove
 
 It demonstrates release-wheel installation, local repository registration, SQLite indexing, lexical search, Python symbol extraction, bounded relation navigation, checksum/revision-guarded source reads and scoped MCP stdio calls.
 
-It does **not** establish universal language coverage, ranking superiority, semantic correctness, token savings, task satisfaction or execution authority. SQLite does not provide graph navigation. Graph knowledge maps are optional and backend-capability-dependent; federated multi-repository retrieval is not part of v0.0.1.
+It does **not** establish universal language coverage, ranking superiority, semantic correctness, token savings, task satisfaction or execution authority. SQLite does not provide graph navigation. Graph knowledge maps are optional and backend-capability-dependent; federated multi-repository retrieval is not part of v0.0.2.
 
 ### Release validation evidence
 
-The published release workflow installed the exact v0.0.1 wheel with the `mcp` extra and built the validated container from that wheel: [release workflow](https://github.com/oalangomes/fetchcore/actions/runs/49651193856).
-
-The full FetchCore repository was also indexed at release commit `f8bf72e97ddf2542364c14aabad3f25b59854d7f` in the [self-dogfood run](https://github.com/oalangomes/fetchcore/actions/runs/49632447200). That run used the Solr backend, indexed 7,217 documents, initialized MCP, advertised six tools and verified source retrieval. Its diagnostic evaluation passed 5 of 6 scenarios; `targeted-incremental-sync` did not recover its expected path. This is useful evidence, not a claim that every retrieval scenario passes.
+The v0.0.2 GitHub release provides its own install and container smoke reports and SHA-256 manifest once approved and published. The exact source revision is recorded in the new release evidence. The operational and dogfood results are independently observed against that revision.
 
 ## Feedback and early adoption
 

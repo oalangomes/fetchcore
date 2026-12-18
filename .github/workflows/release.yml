@@ -11,6 +11,10 @@ on:
         description: Successful master CI run ID for release_sha
         type: string
         required: true
+      prepare_only:
+        description: Validate candidates without creating a tag or GitHub release
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -60,6 +64,8 @@ jobs:
             ' >/dev/null || { echo 'No successful master CI for the approved SHA.' >&2; exit 1; }
 
           tag="v$(python -m scripts.ci.release_version check)"
+          [[ "$tag" != v0.0.1 ]] ||
+            { echo 'v0.0.1 is permanently retired; its identity cannot be reused.' >&2; exit 1; }
           prs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$sha/pulls")"
           labels="$(jq -ser --arg sha "$sha" '
             [.[][] | select(.merged_at != null and .base.ref == "master" and .merge_commit_sha == $sha)] |
@@ -83,9 +89,14 @@ jobs:
             latest="${tags[1]:-}"
           fi
 
+          if [[ "$latest" == v0.0.1 ]] ||
+             jq -se 'any(.[][]; .tag_name == "v0.0.1" and .draft == false)' <<< "$releases" >/dev/null; then
+            echo 'Retire the v0.0.1 public tag and release before publishing again.' >&2
+            exit 1
+          fi
           if [[ -z "$latest" ]]; then
-            [[ -z "$labels" ]] || { echo 'Bootstrap requires an unlabeled version bump.' >&2; exit 1; }
-            expected=v0.0.1
+            [[ -z "$labels" ]] || { echo 'The sanitized successor requires an unlabeled patch version.' >&2; exit 1; }
+            expected=v0.0.2
           else
             jq -se --arg tag "$latest" 'any(.[][]; .tag_name == $tag and .draft == false)' \
               <<< "$releases" >/dev/null ||
@@ -172,6 +183,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish validated version
+        if: ${{ inputs.prepare_only == false }}
         env:
           TAG: ${{ steps.decide.outputs.tag }}
         run: |
@@ -186,22 +198,15 @@ jobs:
             echo 'Release already exists; refusing to overwrite assets' >&2
             exit 1
           fi
-          # Assemble the first release notes before pushing its immutable tag.
-          initial_notes=""
-          if [[ "$TAG" == "v0.0.1" ]] &&
-             ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          # Avoid a generated changelog linking to pre-remediation PR history.
+          [[ "$TAG" != v0.0.1 ]] || { echo 'Retired version cannot be published.' >&2; exit 1; }
+          sanitized_notes=""
+          if [[ "$TAG" == "v0.0.2" ]]; then
             curated="docs/releases/initial-release.md"
-            [[ -s "$curated" ]] || { echo "::error::Missing curated v0.0.1 release notes"; exit 1; }
-            generated="$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-              -f tag_name="$TAG" -f target_commitish="$sha" --jq '.body')"
-            [[ -n "$generated" && "$generated" != "null" ]] ||
-              { echo "::error::Could not generate initial PR history"; exit 1; }
-            initial_notes="$RUNNER_TEMP/fetchcore-v0.0.1-notes.md"
-            {
-              source_url="https://github.com/$GITHUB_REPOSITORY/blob/$sha"
-              sed -E "s#\]\(\.\./\.\./#]($source_url/#g; s#\]\(\.\./#]($source_url/docs/#g" "$curated"
-              printf '\n\n---\n\n## Change history (GitHub-generated)\n\n%s\n' "$generated"
-            } > "$initial_notes"
+            [[ -s "$curated" ]] || { echo "::error::Missing curated v0.0.2 release notes"; exit 1; }
+            sanitized_notes="$RUNNER_TEMP/fetchcore-v0.0.2-notes.md"
+            source_url="https://github.com/$GITHUB_REPOSITORY/blob/$sha"
+            sed -E "s#\]\(\.\./\.\./#]($source_url/#g; s#\]\(\.\./#]($source_url/docs/#g" "$curated" > "$sanitized_notes"
           fi
 
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
@@ -214,9 +219,9 @@ jobs:
             git push origin "refs/tags/$TAG"
           fi
           # Keep the release draft until every exact candidate asset is attached.
-          if [[ "$TAG" == "v0.0.1" ]]; then
+          if [[ "$TAG" == "v0.0.2" ]]; then
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --draft --title "FetchCore $TAG" --notes-file "$initial_notes"
+              --draft --title "FetchCore $TAG" --notes-file "$sanitized_notes"
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
               --draft --title "FetchCore $TAG" --generate-notes

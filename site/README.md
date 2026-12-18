@@ -22,5 +22,5 @@ Set the GitHub Pages source to **GitHub Actions** before the first deployment.
 Pull requests build and validate. A matching push to `master` or a manual run
 on `master` deploys the validated artifact to the `github-pages` environment.
 
-The demo excerpt comes from the [captured full-clone SQLite run](../docs/guides/public-demo-v0.0.1.md#captured-sqlite-output).
+The demo excerpt comes from the [captured full-clone SQLite run](../docs/guides/public-demo-v0.0.2.md#captured-sqlite-output).
 Keep the source revision, run scope and link to the reproducible guide in sync across both languages.
