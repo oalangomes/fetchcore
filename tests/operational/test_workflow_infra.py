@@ -186,3 +186,78 @@ def test_existing_snapshot_gate_reads_cli_envelope_and_fails_closed(tmp_path: Pa
         result = subprocess.run(["bash", "-c", script], env=environment,
                                 capture_output=True, text=True, check=False)
         assert (result.returncode == 0) is allowed, result.stderr
+
+
+def test_indexing_upload_stages_portable_paths_without_rewriting_raw_evidence(
+    tmp_path: Path,
+) -> None:
+    steps = _workflow("repository-index.yml")["jobs"]["index"]["steps"]
+    stage = next(step for step in steps if step.get("id") == "stage-index-evidence")
+    upload = next(step for step in steps if step.get("name") == "Upload FetchCore indexing evidence")
+    assert steps.index(stage) < steps.index(upload)
+    assert upload["if"] == "${{ always() && steps.stage-index-evidence.outcome == 'success' }}"
+    assert upload["with"]["path"].endswith("/published-evidence/")
+
+    workspace = tmp_path / "runner workspace"
+    run = tmp_path / "fetchcore-123-1"
+    evidence = run / "evidence"
+    evidence.mkdir(parents=True)
+    original = {
+        "status": "succeeded",
+        "result": {
+            "source": str(workspace / "target"),
+            "source_ref": (workspace / "target").as_uri(),
+            "workspace": str(workspace / "target"),
+            "indexing_fingerprint": "sha256:original",
+        },
+    }
+    failed = {
+        "status": "failed",
+        "error": {
+            "category": "workspace_invalid",
+            "message": f"repository workspace is not a directory: {workspace / 'target'}",
+        },
+    }
+    manifest = '{"observations": [], "revision": "original"}\n'
+    (evidence / "plan.json").write_text(json.dumps(original), encoding="utf-8")
+    (evidence / "execution.json").write_text(json.dumps(failed), encoding="utf-8")
+    (evidence / "run-manifest.json").write_text(manifest, encoding="utf-8")
+    environment = {
+        **os.environ, "GITHUB_WORKSPACE": str(workspace),
+        "RUNNER_TEMP": str(tmp_path), "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1",
+    }
+    subprocess.run(["bash", "-c", stage["run"]], env=environment, check=True)
+
+    published = run / "published-evidence"
+    sanitized = json.loads((published / "plan.json").read_text(encoding="utf-8"))
+    assert sanitized["result"] == {
+        "source": "/workspace/target",
+        "source_ref": "file:///workspace/target",
+        "workspace": "/workspace/target",
+        "indexing_fingerprint": "sha256:original",
+    }
+    assert json.loads((evidence / "plan.json").read_text(encoding="utf-8")) == original
+    assert json.loads((published / "execution.json").read_text(encoding="utf-8")) == {
+        "status": "failed",
+        "error": {
+            "category": "workspace_invalid",
+            "message": "repository workspace is not a directory: /workspace/target",
+        },
+    }
+    assert json.loads((evidence / "execution.json").read_text(encoding="utf-8")) == failed
+    assert (published / "run-manifest.json").read_text(encoding="utf-8") == manifest
+
+    for attempt, path, content, error in (
+        ("2", "new-field.json", json.dumps({"path": str(workspace)}), "path remains"),
+        ("3", "plan.json", "{", "JSONDecodeError"),
+    ):
+        blocked = tmp_path / f"fetchcore-123-{attempt}" / "evidence"
+        blocked.mkdir(parents=True)
+        (blocked / path).write_text(content, encoding="utf-8")
+        result = subprocess.run(
+            ["bash", "-c", stage["run"]], env={**environment, "GITHUB_RUN_ATTEMPT": attempt},
+            capture_output=True, text=True, check=False,
+        )
+        assert result.returncode != 0
+        assert error in result.stderr
+        assert str(workspace) not in result.stderr

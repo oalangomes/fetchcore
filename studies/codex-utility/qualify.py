@@ -378,7 +378,8 @@ done
 test ! -r /pilot/mcp.sock
 test ! -e /mnt/c
 test ! -e /run/user
-test ! -d /home/alangomes
+unexpected_home="$(find /home -mindepth 1 -maxdepth 1 ! -path "$HOME" -printf 1 -quit)"
+test -z "$unexpected_home"
 test ! -e /workspace/.codex
 if touch /workspace/__probe_write 2>/dev/null; then exit 14; fi
 git --version

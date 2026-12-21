@@ -79,7 +79,12 @@ jobs:
             echo 'Release already exists; reconcile any draft and preserve existing assets.' >&2
             exit 1
           fi
-          versions="$(git tag --sort=-v:refname | awk '/^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/')"
+          if jq -se 'any(.[][]; .tag_name == "v0.0.1" and .draft == false)' <<< "$releases" >/dev/null; then
+            echo 'Retire the public v0.0.1 release before publishing again.' >&2
+            exit 1
+          fi
+          # The retired tag remains available as a historical ref only.
+          versions="$(git tag --sort=-v:refname | awk '$0 != "v0.0.1" && /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/')"
           mapfile -t tags <<< "$versions"
           latest="${tags[0]}"
           if [[ "$latest" == "$tag" ]]; then
@@ -89,11 +94,6 @@ jobs:
             latest="${tags[1]:-}"
           fi
 
-          if [[ "$latest" == v0.0.1 ]] ||
-             jq -se 'any(.[][]; .tag_name == "v0.0.1" and .draft == false)' <<< "$releases" >/dev/null; then
-            echo 'Retire the v0.0.1 public tag and release before publishing again.' >&2
-            exit 1
-          fi
           if [[ -z "$latest" ]]; then
             [[ -z "$labels" ]] || { echo 'The sanitized successor requires an unlabeled patch version.' >&2; exit 1; }
             expected=v0.0.2
@@ -191,6 +191,7 @@ jobs:
           sha="$(git rev-parse HEAD)"
           master="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')"
           [[ "$sha" == "$master" ]] || { echo 'Master advanced; publication requires fresh approval.' >&2; exit 1; }
+          [[ "$TAG" != v0.0.1 ]] || { echo 'Retired version cannot be published.' >&2; exit 1; }
           # A retry never replaces a completed release or existing assets.
           # Partial publication stays visible and requires operator reconciliation.
           releases="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100")"
@@ -198,8 +199,11 @@ jobs:
             echo 'Release already exists; refusing to overwrite assets' >&2
             exit 1
           fi
+          if jq -se 'any(.[][]; .tag_name == "v0.0.1" and .draft == false)' <<< "$releases" >/dev/null; then
+            echo 'Retire the public v0.0.1 release before publishing again.' >&2
+            exit 1
+          fi
           # Avoid a generated changelog linking to pre-remediation PR history.
-          [[ "$TAG" != v0.0.1 ]] || { echo 'Retired version cannot be published.' >&2; exit 1; }
           sanitized_notes=""
           if [[ "$TAG" == "v0.0.2" ]]; then
             curated="docs/releases/initial-release.md"

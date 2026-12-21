@@ -285,6 +285,14 @@ jobs:
     timeout-minutes: 45
 
     steps:
+      - name: Mask runner paths in job logs
+        shell: bash
+        run: |
+          printf '::add-mask::%s\n' "$GITHUB_WORKSPACE"
+          if [[ "$HOME" == /home/* ]]; then
+            printf '::add-mask::%s\n' "$HOME"
+          fi
+
       - name: Checkout target repository
         uses: actions/checkout@v4
         with:
@@ -763,12 +771,78 @@ jobs:
             --outcome "$RUN_OUTCOME" --configuration "${FETCHCORE_DOGFOOD_OUTPUT%/evidence}/configuration.json" \
             --directory "$FETCHCORE_DOGFOOD_OUTPUT" --output "$FETCHCORE_DOGFOOD_OUTPUT/run-manifest.json"
 
-      - name: Upload FetchCore indexing evidence
+      - name: Stage indexing evidence with portable workspace paths
+        id: stage-index-evidence
         if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/fetchcore-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/evidence"
+          test -d "$evidence" || exit 0
+          python - "$evidence" <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import shutil
+          import sys
+
+          evidence = Path(sys.argv[1])
+          staging = evidence.with_name("published-evidence")
+          shutil.copytree(evidence, staging)
+          workspace = Path(os.environ["GITHUB_WORKSPACE"])
+          prefixes = {}
+          for path in (workspace, workspace.resolve()):
+              prefixes[str(path)] = "/workspace"
+              prefixes[path.as_uri()] = "file:///workspace"
+
+          for name in (
+              "repository-registration.json", "status-before.json", "plan.json",
+              "execution.json", "status-after.json", "graph-rebuild.json", "graph-status.json",
+          ):
+              report = staging / name
+              if not report.is_file() or not report.stat().st_size:
+                  continue
+              payload = json.loads(report.read_text(encoding="utf-8"))
+              result = payload.get("result")
+              changed = False
+              if isinstance(result, dict):
+                  for key in ("source", "source_ref", "workspace"):
+                      value = result.get(key)
+                      if not isinstance(value, str):
+                          continue
+                      for private, portable in prefixes.items():
+                          if value == private or value.startswith(private + "/"):
+                              result[key] = portable + value[len(private):]
+                              changed = True
+                              break
+              error = payload.get("error")
+              if isinstance(error, dict) and isinstance(error.get("message"), str):
+                  message = error["message"]
+                  for private, portable in prefixes.items():
+                      message = message.replace(private, portable)
+                  changed |= message != error["message"]
+                  error["message"] = message
+              if changed:
+                  report.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+          private_paths = {
+              form.encode("utf-8")
+              for private in prefixes
+              for form in (private, json.dumps(private)[1:-1])
+          }
+          for report in staging.rglob("*"):
+              if report.is_file():
+                  content = report.read_bytes()
+                  if any(private in content for private in private_paths):
+                      raise SystemExit("Runner checkout path remains in indexing evidence")
+          PY
+
+      - name: Upload FetchCore indexing evidence
+        if: ${{ always() && steps.stage-index-evidence.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: fetchcore-index-${{ inputs.collection }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/fetchcore-${{ github.run_id }}-${{ github.run_attempt }}/evidence/
+          path: ${{ runner.temp }}/fetchcore-${{ github.run_id }}-${{ github.run_attempt }}/published-evidence/
           if-no-files-found: warn
           include-hidden-files: true
           retention-days: ${{ inputs.artifact_retention_days }}

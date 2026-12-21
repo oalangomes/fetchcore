@@ -82,7 +82,7 @@ self-dogfood explicitly; those settings are outside source control.
 
 ## Operational run manifest
 
-The active Solr OPERATIONAL workflow emits `run-manifest.json` alongside existing command JSON and the legacy Solr `run-evidence.json`. The `fetchcore.operational-run` schema version 1 composes existing validated `IndexRunArtifact` observations. Historical OpenSearch/Qdrant manifest artifacts remain valid evidence, but no longer have active OPERATIONAL publishers. The original command and legacy evidence formats remain unchanged.
+The active Solr OPERATIONAL workflow emits `run-manifest.json` alongside existing command JSON and the legacy Solr `run-evidence.json`. The `fetchcore.operational-run` schema version 1 composes existing validated `IndexRunArtifact` observations. Historical OpenSearch/Qdrant manifest artifacts remain valid evidence, but no longer have active OPERATIONAL publishers. Before upload, the workflow stages a copy of its evidence and replaces the runner checkout prefix in command `source`, `source_ref` and `workspace` fields with `/workspace` or `file:///workspace`. The recorded paths refer to this virtual workspace. Runtime checks use the original command output on the runner, and the manifest retains its original fingerprints and observations.
 
 The manifest records run/repository/revision/backend/destination identity, a hash
 of effective runtime configuration, requested lifecycle, workflow outcome and
