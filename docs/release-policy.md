@@ -4,9 +4,9 @@
 
 ## Sanitized successor
 
-- The v0.0.1 release identity is retired. Its source, assets and provenance belong to the restricted original archive. Do not recreate its tag or publish any replacement under that version.
-- Prepare v0.0.2 in a patch version PR based on sanitized `master`. Use `python -m scripts.ci.release_version prepare 0.0.2` and the reviewed [technical overview](releases/initial-release.md). A public v0.0.1 release or surviving v0.0.1 tag prevents publication.
-- The release workflow requires the merged version PR, an exact successful master CI run and functional self-dogfood at the same SHA. When no remaining release tag exists, the next version is v0.0.2, with the patch/default label.
+- The v0.0.1 release identity is retired. Preserve the existing annotated tag as a historical reference and retain the legacy draft and original evidence in their existing custody. The workflow rejects any publication under v0.0.1 and blocks successor publication while a public v0.0.1 release exists.
+- Prepare v0.0.2 in a patch version PR based on sanitized `master`. Use `python -m scripts.ci.release_version prepare 0.0.2` and the reviewed [technical overview](releases/initial-release.md). The workflow excludes the historical v0.0.1 tag from release version selection. With no other eligible release tag, the expected successor is v0.0.2 with the default patch behavior.
+- The release workflow requires a protected merge for the candidate, an exact successful master CI run and functional self-dogfood at the same SHA. If a release-readiness PR advances `master` after the version PR, qualify the corrective merge with the declared version and rerun all release checks on its SHA.
 
 ### Candidate verification and publication
 

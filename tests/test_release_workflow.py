@@ -338,21 +338,70 @@ def test_master_advancing_after_validation_prevents_creating_tag(release_fixture
     assert git(temp / "remote", "tag", "--list") == ""
 
 
-def test_retired_identity_cannot_be_reissued(release_fixture):
+@pytest.mark.parametrize("legacy_exists", [False, True])
+def test_retired_identity_cannot_be_reissued(release_fixture, legacy_exists):
     state = candidate(release_fixture, "0.0.1")
+    tree, temp = release_fixture
+    remote = temp / "remote"
+    if legacy_exists:
+        git(tree, "tag", "-am", "Retired preview", "v0.0.1", "HEAD^")
+        git(tree, "push", "-q", "origin", "refs/tags/v0.0.1")
+        state["releases"] = [{"tag_name": "v0.0.1", "draft": True}]
+    original_refs = git(remote, "show-ref", "--tags") if legacy_exists else ""
     result = run_step(release_fixture, "Verify the approved release", state)
     assert result.returncode != 0
     assert "permanently retired" in result.stderr
     result = run_step(release_fixture, "Publish validated version", TAG="v0.0.1")
     assert result.returncode != 0
     assert "Retired version" in result.stderr
+    if legacy_exists:
+        assert git(remote, "show-ref", "--tags") == original_refs
+    else:
+        assert git(remote, "tag", "--list") == ""
+    assert json.loads((temp / "state.json").read_text())["releases"] == state["releases"]
+    calls = (temp / "calls").read_text().splitlines()
+    assert all(json.loads(call)[0] != "release" for call in calls)
 
 
-@pytest.mark.parametrize("public_tag", [True, False])
-def test_successor_requires_retired_distribution_removed(release_fixture, public_tag):
-    state = candidate(release_fixture, "0.0.2", previous="v0.0.1" if public_tag else None)
-    if not public_tag:
-        state["releases"] = [{"tag_name": "v0.0.1", "draft": False}]
+@pytest.mark.parametrize(("version", "previous", "legacy_draft"), [
+    ("0.0.2", None, False),
+    ("0.0.2", None, True),
+    ("0.0.3", "v0.0.2", True),
+])
+def test_preserved_legacy_tag_allows_successor_without_mutation(
+    release_fixture, version, previous, legacy_draft,
+):
+    tree, temp = release_fixture
+    git(tree, "tag", "-am", "Retired preview", "v0.0.1")
+    git(tree, "push", "-q", "origin", "refs/tags/v0.0.1")
+    remote = temp / "remote"
+    historical_tag = git(remote, "rev-parse", "refs/tags/v0.0.1")
+    state = candidate(release_fixture, version, previous=previous)
+    if legacy_draft:
+        state["releases"].append({"tag_name": "v0.0.1", "draft": True})
+    result = run_step(release_fixture, "Verify the approved release", state)
+    assert result.returncode == 0, result.stderr
+    assert (temp / "decision").read_text() == f"tag=v{version}\n"
+    assert git(remote, "tag", "--list") == "v0.0.1"
+    assert json.loads((temp / "state.json").read_text())["releases"] == state["releases"]
+
+    result = run_step(release_fixture, "Publish validated version", TAG=f"v{version}")
+    assert result.returncode == 0, result.stderr
+    assert git(remote, "rev-parse", "refs/tags/v0.0.1") == historical_tag
+    assert git(remote, "rev-list", "-n", "1", f"v{version}") == git(tree, "rev-parse", "HEAD")
+    assert json.loads((temp / "state.json").read_text())["releases"] == [
+        *state["releases"], {"tag_name": f"v{version}", "draft": False},
+    ]
+
+
+def test_successor_rejects_public_legacy_release_during_validation_and_publication(release_fixture):
+    state = candidate(release_fixture, "0.0.2")
+    assert run_step(release_fixture, "Verify the approved release", state).returncode == 0
+    state["releases"] = [{"tag_name": "v0.0.1", "draft": False}]
     result = run_step(release_fixture, "Verify the approved release", state)
     assert result.returncode != 0
-    assert "Retire the v0.0.1" in result.stderr
+    assert "Retire the public v0.0.1 release" in result.stderr
+    result = run_step(release_fixture, "Publish validated version", TAG="v0.0.2")
+    assert result.returncode != 0
+    assert "Retire the public v0.0.1 release" in result.stderr
+    assert git(release_fixture[1] / "remote", "tag", "--list") == ""
