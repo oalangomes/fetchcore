@@ -75,3 +75,5 @@ Para repetir o diagnóstico autorizado com a cópia restrita e os dois corpora c
 ```
 
 Os diretórios de corpus precisam conter `publication.json` e `workspace/`. O script verifica os hashes dos recibos e da captura pública usada no replay e emite apenas agregados.
+
+A [comparação da #308](bounded-evidence-delivery.md) mede a redundância remanescente depois do F1 em um replay separado.
