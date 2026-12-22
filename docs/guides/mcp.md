@@ -67,6 +67,12 @@ revision; the returned `SourceReadResult.revision` remains the observed revision
 `kind`, exact `path`, and `limit` (1..100). Names, qualified names and returned
 canonical identity keys are exact lookups, not BM25/dense queries.
 
+For a lookup in the repository bound to a single-repository MCP server, omit
+`repository` or use its exact canonical ID. An explicit ID outside the binding
+returns `unauthorized_repository` before symbol lookup. To inspect another
+repository, use an MCP server authorized for that repository.
+[Scope replay and capability matrix](../benchmarks/code-intelligence-scope.md)
+
 `get_related` accepts `source` (a returned symbol `identity` or a file
 `source_ref`), optional `repository`, `revision`, `relation_types`, `direction`
 (`outgoing` or `incoming`), `depth` (only `1`), `limit` (1..100), and

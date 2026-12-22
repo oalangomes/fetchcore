@@ -105,7 +105,11 @@ def create_mcp_server(
         path: str | None = None,
         limit: int = 20,
     ) -> dict[str, object]:
-        """Find exact names, qualified names or canonical identities; report coverage."""
+        """Find exact names, qualified names or canonical identities and report coverage.
+
+        For the repository bound to a single-repository server, omit `repository`
+        or provide its exact canonical ID.
+        """
         try:
             return service.find_symbol(FindSymbolRequest(
                 name=name, repository=repository, revision=revision,
