@@ -16,7 +16,7 @@ from fetchcore.repository.index_fingerprint import (
     indexing_components_fingerprint,
     indexing_contract_components,
 )
-from fetchcore.repository.incremental import GitDeltaPlan
+from fetchcore.repository.incremental import GitDeltaPlan, GitRepositoryChangeDetector
 from fetchcore.repository.indexing import RepositoryIndexer, RepositoryIndexResult, _source_admission
 from fetchcore.repository.safe_scan import scan_repository_text
 from fetchcore.repository.semantic_indexing import SemanticDocumentRepositoryIndexer
@@ -157,6 +157,11 @@ class DependencyDecision:
         observation = _source_admission(scan)
         if observation is None or observation[0] != self.admission_checksum or "csharp" in observation[1]:
             return DependencyDecision("component_reuse_requires_unchanged_admission")
+        latest = GitRepositoryChangeDetector().plan(
+            workspace, previous_revision=discovery.base_revision, current_revision=discovery.current_revision,
+        )
+        if latest.mode != "git-delta" or latest.targeted_paths:
+            return DependencyDecision("component_reuse_requires_unchanged_revision")
         return self
 
 

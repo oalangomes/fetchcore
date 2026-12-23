@@ -25,11 +25,13 @@ from fetchcore.application.runtime_config import FetchCoreRuntimeConfig, service
 from fetchcore.application.runtime_inspection import RuntimeInspectionService
 from fetchcore.application.service import SearchRequest, SourceReadRequest
 from fetchcore.repository import index_fingerprint
+from fetchcore.repository import snapshot_dependencies
 from fetchcore.repository.extractors.languages.tree_sitter import TreeSitterStructuralExtractor
 from fetchcore.repository.indexing import RepositoryIndexer
 from fetchcore.repository.semantic import SemanticRelationEvidence
 from fetchcore.retrieval.config import RetrievalConfig
 from fetchcore.retrieval.contracts import KnowledgeSearchError
+from fetchcore.retrieval.source_ref import format_source_ref
 
 
 class Producer:
@@ -185,7 +187,9 @@ def test_sqlite_reuse_matches_clean_rebuild(tmp_path: Path, producer: Producer, 
     def context(data, at=revision, profile=retrieval):
         data.mkdir(mode=0o700, exist_ok=True)
         return build_index_context(workspace=root, repository=repo, branch="main", revision=at,
-                                   backend="sqlite", backend_settings={"data_dir": str(data)},
+                                   backend="sqlite", backend_settings={
+                                       "data_dir": str(data), "component_snapshot_reuse": True,
+                                   },
                                    retrieval=profile, providers=providers)
 
     data = tmp_path / "active"
@@ -213,7 +217,9 @@ def test_sqlite_reuse_matches_clean_rebuild(tmp_path: Path, producer: Producer, 
 
     def config(directory):
         return FetchCoreRuntimeConfig(backend="sqlite", workspace=root, repository=repo, branch="main",
-                                     revision=revision, backend_settings={"data_dir": str(directory)},
+                                     revision=revision, backend_settings={
+                                         "data_dir": str(directory), "component_snapshot_reuse": True,
+                                     },
                                      **({"retrieval": retrieval} if retrieval else {}))
 
     assert RuntimeInspectionService(config(data), providers=providers).readiness()["ready"]
@@ -304,7 +310,9 @@ def test_sqlite_unsafe_dependencies_require_rebuild(tmp_path, producer, monkeypa
 
     def context():
         return build_index_context(workspace=root, repository="component/control", branch="main",
-                                   revision=revision, backend="sqlite", backend_settings={"data_dir": str(data)})
+                                   revision=revision, backend="sqlite", backend_settings={
+                                       "data_dir": str(data), "component_snapshot_reuse": True,
+                                   })
 
     prior = context()
     if control == "documents":
@@ -343,6 +351,59 @@ def test_sqlite_unsafe_dependencies_require_rebuild(tmp_path, producer, monkeypa
         assert next_context.store.load_snapshot(prior.runtime.repository).semantic_corpus_digest != old_digest
 
 
+def test_sqlite_default_does_not_require_a_component_manifest(tmp_path, producer) -> None:
+    root = tmp_path / "corpus"
+    revision = _fixture(root)
+    data = tmp_path / "data"
+    data.mkdir(mode=0o700)
+
+    def context(**settings):
+        return build_index_context(workspace=root, repository="component/default", branch="main",
+                                   revision=revision, backend="sqlite",
+                                   backend_settings={"data_dir": str(data), **settings})
+
+    current = context()
+    current.driver.run("rebuild")
+    snapshot = current.store.load_snapshot(current.runtime.repository)
+    assert snapshot.indexing_dependencies is None
+    assert not current.runtime.indexer.capture_source_admission
+    assert current.driver.run("sync")["mode"] == "noop"
+    _blocked(context(component_snapshot_reuse=True).driver, "dependency_manifest_missing")
+    assert current.store.load_snapshot(current.runtime.repository) == snapshot
+
+
+def test_sqlite_component_reuse_stops_on_head_change_during_scan(tmp_path, producer, monkeypatch) -> None:
+    root = tmp_path / "corpus"
+    revision = _fixture(root)
+    data = tmp_path / "data"
+    data.mkdir(mode=0o700)
+
+    def context():
+        return build_index_context(workspace=root, repository="component/race", branch="main",
+                                   revision=revision, backend="sqlite", backend_settings={
+                                       "data_dir": str(data), "component_snapshot_reuse": True,
+                                   })
+
+    prior = context()
+    prior.driver.run("rebuild")
+    snapshot = prior.store.load_snapshot(prior.runtime.repository)
+    producer.csharp_version = "5:0.13.0"
+    scan = snapshot_dependencies.scan_repository_text
+
+    def advance_after_scan(*args, **kwargs):
+        sources = scan(*args, **kwargs)
+        _git(root, "-c", "user.name=Component Test", "-c", "user.email=test@example.invalid",
+             "commit", "--allow-empty", "-qm", "concurrent revision")
+        return sources
+
+    monkeypatch.setattr(snapshot_dependencies, "scan_repository_text", advance_after_scan)
+    upgraded = context()
+    with pytest.raises(KnowledgeSearchError) as exc:
+        upgraded.driver.run("sync")
+    assert exc.value.metadata["reason"] == "component_reuse_requires_unchanged_revision"
+    assert upgraded.store.load_snapshot(prior.runtime.repository) == snapshot
+
+
 @pytest.mark.skipif("FETCHCORE_SOLR_CLOUD_LIFECYCLE_URL" not in os.environ, reason="needs a disposable SolrCloud")
 @pytest.mark.parametrize("hybrid", [False, True], ids=["lexical", "hybrid"])
 def test_solrcloud_reuse_matches_clean_rebuild(tmp_path, producer, hybrid, monkeypatch) -> None:
@@ -366,7 +427,7 @@ def test_solrcloud_reuse_matches_clean_rebuild(tmp_path, producer, hybrid, monke
 
     def settings(name):
         return {"url": endpoint, "collection": name, "deployment_mode": "solrcloud", "configset": configset,
-                "timeout_seconds": 45}
+                "timeout_seconds": 45, "component_snapshot_reuse": True}
 
     def context(name, at=revision, profile=retrieval):
         return build_index_context(workspace=root, repository=repo, branch="main", revision=at,
@@ -447,7 +508,20 @@ def test_solrcloud_reuse_matches_clean_rebuild(tmp_path, producer, hybrid, monke
         _blocked(context(clean_alias).driver, "parser_runtime_changed")
         with pytest.raises(KnowledgeSearchError, match="dependencies require"):
             service_from_runtime_config(config(clean_alias), providers=providers).search(SearchRequest("component proof"))
+        with pytest.raises(KnowledgeSearchError, match="snapshot indexing contract"):
+            service_from_runtime_config(replace(config(clean_alias), branch=None), providers=providers).get_source(
+                SourceReadRequest(format_source_ref(repo, "b.py"), revision=revision),
+            )
         producer.grammar = None
+        if not hybrid:
+            _git(root, "-c", "user.name=Component Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--allow-empty", "-qm", "advance revision without touching source bytes")
+            advanced = _git(root, "rev-parse", "HEAD")
+            fresh = context(clean_alias, advanced)
+            assert fresh.driver.run("sync")["mode"] == "incremental"
+            assert any(doc.revision == revision for doc in fresh.store.load_documents(repo))
+            reader = service_from_runtime_config(replace(config(clean_alias), revision=advanced, branch=None))
+            assert reader.get_source(SourceReadRequest(format_source_ref(repo, "b.py"), revision=advanced)).revision == advanced
         (root / "New.cs").write_text("namespace Demo;\nclass Foo { void Bar() {} }\n", encoding="utf-8")
         current = _commit(root)
         _blocked(context(alias, current).driver, "component_reuse_requires_unchanged_revision")

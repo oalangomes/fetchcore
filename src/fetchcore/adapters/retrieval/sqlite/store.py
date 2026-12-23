@@ -256,7 +256,11 @@ class SQLiteIndexStore:
             (source_scope if source_scope is not None else str(self.workspace)).encode(),
         ).hexdigest()
         self.indexing_fingerprint = indexing_fingerprint
-        self.dependencies = None if indexer is None else SnapshotDependencyContext.from_indexer(indexer)
+        component_reuse = settings.get("component_snapshot_reuse", False)
+        if not isinstance(component_reuse, bool) or (component_reuse and indexer is None):
+            raise _error("SQLite component_snapshot_reuse requires a boolean and a bound indexer", "schema_mismatch")
+        self.dependencies = (SnapshotDependencyContext.from_indexer(indexer)
+                             if component_reuse and indexer is not None else None)
         self.vectors = vectors
         self.source_path = Path(source_scope).resolve() if source_scope and Path(source_scope).is_absolute() else None
         self.directory = data_directory(settings)
@@ -450,9 +454,9 @@ class SQLiteIndexStore:
         require_semantic_corpus_digest(snapshot.semantic_corpus_digest)
         if not re.fullmatch(r"[0-9a-f]{64}", snapshot.corpus_checksum):
             raise _error("SQLite snapshot corpus checksum is invalid", "schema_mismatch")
-        dependencies = db.execute(
+        dependencies = (db.execute(
             "SELECT sql FROM sqlite_schema WHERE name = 'indexing_dependencies'",
-        ).fetchone()
+        ).fetchone() if self.dependencies is not None else None)
         if dependencies is not None:
             if dependencies["sql"] != _DEPENDENCIES_SCHEMA:
                 raise _error("SQLite dependency manifest schema is incompatible", "schema_mismatch")
@@ -636,6 +640,8 @@ class SQLiteIndexStore:
                 db.execute(_DEPENDENCIES_SCHEMA.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1))
                 db.execute("INSERT OR REPLACE INTO indexing_dependencies VALUES (1, ?)",
                            (snapshot.indexing_dependencies,))
+            else:
+                db.execute("DROP TABLE IF EXISTS indexing_dependencies")
             self.snapshot(db)
             if publication is not None:
                 SQLiteVectorIndex.publish(db, snapshot, publication, rebuild=rebuild, removed_slots=removed_slots)

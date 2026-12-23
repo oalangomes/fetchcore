@@ -6,7 +6,7 @@ The [producer manifest](../../../src/fetchcore/repository/snapshot_dependencies.
 
 The rule allows exactly the C# extractor `4:0.13.0` → `5:0.13.0` transition. All other fingerprint inputs and parser versions must match. The built-in import-bound resolver qualifies because it consumes canonical Python and JS/TS observations. Additional resolvers, interpreters, enrichers, custom extractors and the document extraction channel have no proof of source-local isolation in this slice. API sanitizer activity and incomplete or partial admission also preclude selective reuse. Git revision, branch and admitted source bytes must match during lifecycle operations. Plan and status are read-only. Sync returns a no-op for the same generation and cannot publish a delta across the compatible fingerprint mismatch.
 
-SQLite adds a dependency row in the transaction that publishes its head and projections. SolrCloud stores the manifest in the existing canonical snapshot payload and publishes with the existing alias and recovery protocol. The manifest is bound to the producer fingerprint, publication identity, scope, checksums and projection identity. Existing vector checks retain responsibility for embedding deployment and vector identity. Existing graph generations continue to reference the original knowledge publication and its original producer fingerprint. Snapshots published before the manifest require explicit rebuild before lifecycle reuse. Readers keep the existing legacy behavior within their supported profiles. Older writers that leave stale metadata require an explicit rebuild when returning to this implementation.
+Set `component_snapshot_reuse: true` in the SQLite or SolrCloud backend configuration to opt in. The default lifecycle continues to use exact fingerprint checks, so merging the change keeps matching legacy snapshots usable without a rebuild. An opted-in lifecycle requires an explicit rebuild for a missing or unusable manifest. Keep the setting consistent between the indexer and serving processes of the test deployment. SQLite adds a dependency row in the transaction that publishes its head and projections. SolrCloud stores the manifest in the existing canonical snapshot payload and publishes with the existing alias and recovery protocol. Search resolves the physical SolrCloud collection before reading its manifest and data. The original publication identity, scope, checksums, projection and vector guards remain in force. Existing graph generations continue to reference the original producer fingerprint.
 
 ### Qualification of the implementation
 
@@ -33,7 +33,20 @@ python -m pytest -qs tests/integration/test_snapshot_component_compatibility.py 
 
 A separate SQLite process pair used the actual C# grammar wheels 0.24.0 and 0.25.0. The second process reported `parser_runtime_changed` and retained the generation with the identical global fingerprint. The suite also exercises a shared resolver whose output depends on the producer, malformed and legacy manifests, mismatched embedding deployments, new C# input, transactional rollback on SQLite, and SolrCloud alias restoration after interrupted promotion.
 
-**Operational NO-GO for general rollout.** The new code qualifies only this producer transition and the tested backend profiles. Operational corpus performance is unmeasured. Hybrid tests used a deterministic provider. Legacy snapshots still need an explicit rebuild before lifecycle reuse. Use the current rebuild path for source changes after selective reuse, affected components and indeterminate dependencies.
+**Operational NO-GO for general rollout.** The new code qualifies only this producer transition and the tested backend profiles. Performance in the deployed environment remains unmeasured. Hybrid tests used a deterministic provider. With opt-in enabled, legacy snapshots still require an explicit rebuild before lifecycle reuse. The current rebuild path covers source changes after selective reuse, affected components and indeterminate dependencies.
+
+### Review on pinned repositories
+
+The review used isolated SQLite lexical databases and real repository contents. It measured seven warm admission scans per repository, including the admission digest. The extractor version marker was varied only inside the test process. Existing operational snapshots and infrastructure were outside this measurement.
+
+| Repository and revision | Sources / bytes read | Admission median | Selective result |
+| --- | --- | --- | --- |
+| FetchCore `e01dfd73e186ffeff7578202a86d213fae5a4157` | 759 / 7,206,186 | 196 ms | Five API artifact observations made the corpus ineligible. The driver required an explicit rebuild before attempting re-admission. |
+| AgentsOrchNext `75e1b3dc2290399f0dfee22b9c99faedec419736` | 847 / 9,866,440 | 268 ms | Median status 5.76 s, sync 5.65 s and clean rebuild 33.65 s. |
+
+AgentsOrchNext kept the original SQLite generation and database bytes. Its 10,177 complete canonical mappings, corpus checksum and semantic digest matched the clean rebuild after excluding indexing timestamps. Sync performed zero source extractions, embedding inputs and index publications. Admission took 293–308 ms inside the status calls. Most of the observed status time was outside admission, including loading and validating the canonical corpus. These are local lexical measurements. The hybrid and graph evidence remains the controlled fixture evidence above.
+
+The new manifest was absent in the operational format that preceded this change. Bootstrapping it with the current C# v5 producer does not create a v4 proof. The single qualified transition therefore yields no immediate rebuild avoidance for existing unversioned snapshots. A concurrent change of Git HEAD during admission now requires an explicit rebuild even when the file bytes are identical. Activation and subsequent production rollout remain separate decisions.
 
 ## Historical precheck
 

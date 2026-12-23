@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 RUNTIME_CONFIG_VERSION = 1
 RuntimeConfigValueSource = Literal["default", "config_file", "environment", "explicit"]
 _BACKEND_FIELDS = {
-    "sqlite": frozenset({"data_dir"}),
+    "sqlite": frozenset({"data_dir", "component_snapshot_reuse"}),
     "local-semantic": frozenset({
         "file_patterns", "exclude_dirs", "max_files_scanned", "max_file_bytes",
         "max_total_bytes", "max_matches", "context_lines", "merge_adjacent_lines",
@@ -38,7 +38,7 @@ _BACKEND_FIELDS = {
         "url", "collection", "deployment_mode", "configset", "timeout_seconds",
         "projection_version", "field_boosts", "signal_type_boosts", "batch_size",
         "diagnostic_candidate_window",
-        "ann_search_breadth",
+        "ann_search_breadth", "component_snapshot_reuse",
     }),
     "opensearch": frozenset({
         "url", "index", "collection", "timeout_seconds", "projection_version",
@@ -245,6 +245,8 @@ def validate_backend_settings(backend: str, settings: Mapping[str, object]) -> N
     """Reject unknown or malformed deployment values before adapter execution."""
     data = _mapping(settings, f"backends.{backend}")
     _fields(data, _BACKEND_FIELDS[backend], f"backends.{backend}")
+    if "component_snapshot_reuse" in data and type(data["component_snapshot_reuse"]) is not bool:
+        raise ValueError(f"backends.{backend}.component_snapshot_reuse must be a boolean")
     if "url" in data:
         _url(data["url"], f"backends.{backend}.url")
     if "embedding_url" in data:

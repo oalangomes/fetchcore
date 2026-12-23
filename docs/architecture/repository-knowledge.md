@@ -122,15 +122,18 @@ For C# file-scoped namespaces, the namespace declaration spans the header throug
 its semicolon. Types keep their own chunks even when the grammar groups them
 under the namespace node. The extractor applies the namespace once and preserves
 nested type and member names. The C# extractor contract is now version 5.
-SQLite and SolrCloud publications record producer dependencies at publication.
+SQLite and SolrCloud record producer dependencies when
+`component_snapshot_reuse: true` is set on the corresponding backend.
+The setting defaults to false. The default lifecycle continues to use the
+exact fingerprint contract and accepts matching legacy snapshots.
 For the C# v4 to v5 transition on language pack 0.13.0, the lifecycle can reuse
 the active generation at the same Git revision when a complete observation
 rules out direct C# dispatch and unqualified shared dependencies. Plan, status
 and sync verify the admitted inputs without running extractors or writing a
-new publication. The original producer fingerprint stays bound to the
-publication and its graph.
+new publication. They recheck the Git revision after admission. The original
+producer fingerprint stays bound to the publication and its graph.
 
-The lifecycle requires explicit rebuild for a legacy or incomplete manifest,
+With the setting enabled, the lifecycle requires explicit rebuild for a legacy or incomplete manifest,
 applicable parser version changes, C# input, unknown shared dependencies or a
 changed source revision after selective reuse. Serving on a legacy publication
 still follows its existing exact-identity checks. SQLite hybrid and SolrCloud

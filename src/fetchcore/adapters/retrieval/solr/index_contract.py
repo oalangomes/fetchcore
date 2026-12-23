@@ -165,7 +165,7 @@ def bind_indexing_contract_store(
         return store
     fingerprint = indexing_contract_fingerprint(indexer)
     dependencies = (SnapshotDependencyContext.from_indexer(indexer)
-                    if store.settings.deployment_mode == "solrcloud" else None)
+                    if store.settings.component_snapshot_reuse else None)
     if isinstance(store, IndexContractSolrIndexStore):
         store.indexing_fingerprint = fingerprint
         store.dependencies = dependencies
@@ -188,7 +188,7 @@ def solr_indexing_decision(
     snapshot: SolrIndexSnapshot, store: SolrIndexStore, indexer: RepositoryIndexer, expected: str,
     *, require_manifest: bool = False,
 ) -> DependencyDecision:
-    if getattr(getattr(store, "settings", None), "deployment_mode", None) == "solrcloud":
+    if getattr(getattr(store, "settings", None), "component_snapshot_reuse", False):
         dependencies = getattr(store, "dependencies", None) or SnapshotDependencyContext.from_indexer(indexer)
         return dependencies.check(snapshot, expected, require_manifest=require_manifest)
     return DependencyDecision("exact" if snapshot_indexing_fingerprint(snapshot) == expected

@@ -365,6 +365,7 @@ class SolrSettings:
     batch_size: int = 200
     diagnostic_candidate_window: int | None = None
     ann_search_breadth: int | None = None
+    component_snapshot_reuse: bool = False
 
     @classmethod
     def from_mapping(cls, value: Mapping[str, object] | None) -> SolrSettings:
@@ -387,6 +388,12 @@ class SolrSettings:
         if deployment_mode not in {"standalone", "solrcloud"}:
             raise KnowledgeSearchError(
                 "Solr deployment_mode must be standalone or solrcloud",
+                category="schema_mismatch",
+            )
+        component_reuse = data.get("component_snapshot_reuse", False)
+        if not isinstance(component_reuse, bool) or (component_reuse and deployment_mode != "solrcloud"):
+            raise KnowledgeSearchError(
+                "Solr component_snapshot_reuse must be a boolean and requires SolrCloud when enabled",
                 category="schema_mismatch",
             )
         configset = str(data.get("configset", cls.configset)).strip()
@@ -430,6 +437,7 @@ class SolrSettings:
             url=url,
             collection=collection,
             deployment_mode=deployment_mode,
+            component_snapshot_reuse=component_reuse,
             configset=configset,
             timeout_seconds=timeout,
             projection_version=controls.projection_version,
@@ -2026,17 +2034,26 @@ class SolrBackend:
                 "Solr candidate budget must be positive", category="schema_mismatch"
             )
         settings = SolrSettings.from_mapping(scope.settings)
-        transport = self._transport_for(settings)
-        store = SolrIndexStore(transport, settings)
         repository = scope.repository or RepositoryIndexer().resolve_repository_identity(
             scope.workspace
         )
-        if settings.deployment_mode == "solrcloud":
+        store: SolrIndexStore
+        if settings.component_snapshot_reuse:
+            from fetchcore.adapters.retrieval.solr.cloud_lifecycle import UrllibSolrCloudCollectionsApi, _alias_targets
             from fetchcore.adapters.retrieval.solr.index_contract import IndexContractSolrIndexStore
 
+            targets = _alias_targets(UrllibSolrCloudCollectionsApi(settings).list_aliases().get(settings.collection))
+            if len(targets) != 1:
+                raise KnowledgeSearchError("snapshot reuse requires one physical SolrCloud alias target",
+                                           category="repository_resource_collision")
+            settings = replace(settings, collection=targets[0])
+            transport = self._transport_for(settings)
             store = IndexContractSolrIndexStore(transport, settings)
+        else:
+            transport = self._transport_for(settings)
+            store = SolrIndexStore(transport, settings)
         snapshot = store.load_snapshot(repository)
-        if getattr(snapshot, "indexing_dependencies", None) is not None:
+        if settings.component_snapshot_reuse:
             from fetchcore.adapters.retrieval.solr.index_contract import solr_indexing_decision
             from fetchcore.application.index_operations import prepare_repository_index_runtime
 

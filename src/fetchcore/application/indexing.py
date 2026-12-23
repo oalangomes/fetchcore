@@ -210,6 +210,7 @@ def build_index_context(
         from fetchcore.adapters.retrieval.sqlite.store import SQLiteIndexStore
         from fetchcore.adapters.retrieval.sqlite.vectors import SQLiteVectorIndex
 
+        runtime.indexer.capture_source_admission = backend_settings.get("component_snapshot_reuse") is True
         vectors = None
         if retrieval is not None:
             validate_retrieval(retrieval)
@@ -323,6 +324,7 @@ def build_index_context(
             OpenSearchOperationalIndex(store_os, runtime),
         )
     settings = SolrSettings.from_mapping(backend_settings)
+    runtime.indexer.capture_source_admission = settings.component_snapshot_reuse
     embedding_provider = None
     if retrieval is not None and retrieval.mode in {"dense", "hybrid"}:
         configured_dimensions = retrieval.dense.embedding.dimensions
@@ -555,7 +557,7 @@ class SolrCloudOperationalIndex:
         if operation == "reconcile":
             report = self.manager.reconciliation_report(self.runtime.repository)
             active = report.get("active_collection")
-            if report["ready"] and isinstance(active, str):
+            if self.store.settings.component_snapshot_reuse and report["ready"] and isinstance(active, str):
                 status = repository_index_status(self._store_for_collection(active), self.runtime)
                 self.manager.assert_active_generation(active)
                 if status["state"] == "rebuild_required":

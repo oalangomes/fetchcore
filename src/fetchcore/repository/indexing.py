@@ -625,6 +625,7 @@ class RepositoryIndexer:
         }
         self.clock = clock
         self.timer = timer
+        self.capture_source_admission = False
 
     def resolve_repository_identity(self, workspace: Path) -> str:
         """Resolve the canonical repository before any persisted state is loaded."""
@@ -700,7 +701,8 @@ class RepositoryIndexer:
             capture_sources(scan.sources)
         admission = (
             _source_admission(scan)
-            if "csharp" in self.symbol_extractors and selected_paths is None and reuse_source is None
+            if self.capture_source_admission and "csharp" in self.symbol_extractors
+            and selected_paths is None and reuse_source is None
             else None
         )
         observation = None
