@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 import json
 import os
 from pathlib import Path
@@ -47,8 +47,15 @@ class Producer:
 
 @pytest.fixture
 def producer(monkeypatch: pytest.MonkeyPatch) -> Producer:
-    if version("tree-sitter-language-pack") != "0.13.0":
-        pytest.skip("the first compatibility rule qualifies the 0.13.0 language-pack transition")
+    try:
+        language_pack = version("tree-sitter-language-pack")
+    except PackageNotFoundError:
+        language_pack = None
+    if language_pack != "0.13.0":
+        message = "component qualification requires the optional tree-sitter-language-pack==0.13.0"
+        if "FETCHCORE_SOLR_CLOUD_LIFECYCLE_URL" in os.environ:
+            pytest.fail(message)
+        pytest.skip(message)
     current = Producer()
     original_init = TreeSitterStructuralExtractor.__init__
     original_extract = RepositoryIndexer._documents_for_source
