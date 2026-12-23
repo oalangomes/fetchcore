@@ -31,6 +31,8 @@ class SQLiteOperationalIndex:
         snapshot: SQLiteSnapshot | None = None
         previous: tuple[KnowledgeDocument, ...] = ()
         issue: str | None = None
+        issue_metadata: dict[str, object] = {}
+        indexing_compatible: bool | None = None
         if operation == "rebuild":
             generation = self.store.generation()
             if generation is not None:
@@ -48,9 +50,17 @@ class SQLiteOperationalIndex:
                 if exc.category not in {"snapshot_missing", "schema_mismatch", "rebuild_required", "index_stale"}:
                     raise
                 issue = exc.category
+                issue_metadata = dict(exc.metadata)
+                if "snapshot_indexing_fingerprint" in issue_metadata:
+                    indexing_compatible = False
             if snapshot is not None:
                 generation = snapshot.generation
-                if self.store.vectors is not None:
+                decision = self.store.dependency_decision(snapshot, require_manifest=True)
+                indexing_compatible = decision.compatible
+                if not decision.compatible:
+                    issue = "rebuild_required"
+                    issue_metadata = {"reason": decision.reason}
+                if issue is None and self.store.vectors is not None:
                     try:
                         self.store.validate_vector_snapshot(generation=generation)
                     except KnowledgeSearchError as exc:
@@ -62,19 +72,23 @@ class SQLiteOperationalIndex:
         report: dict[str, object] = {
             "indexed_revision": snapshot.revision if snapshot else None,
             "schema_compatible": issue != "schema_mismatch",
-            "projection_compatible": True if snapshot else False if issue == "rebuild_required" else None,
+            "projection_compatible": (True if snapshot or "snapshot_indexing_fingerprint" in issue_metadata
+                                      else False if issue == "rebuild_required" else None),
+            "indexing_compatible": indexing_compatible,
             "indexing_fingerprint": self.runtime.fingerprint,
             "projection_fingerprint": self.store.projection_fingerprint,
-            "snapshot_indexing_fingerprint": snapshot.indexing_fingerprint if snapshot else None,
+            "snapshot_indexing_fingerprint": (snapshot.indexing_fingerprint if snapshot else
+                                              issue_metadata.get("snapshot_indexing_fingerprint")),
             "snapshot_projection_fingerprint": snapshot.projection_fingerprint if snapshot else None,
             "snapshot": snapshot.to_mapping() if snapshot else None,
         }
         if issue is not None and issue != "snapshot_missing" and operation != "rebuild":
+            reason = issue_metadata.get("reason", issue)
             if operation == "sync":
                 raise KnowledgeSearchError("SQLite snapshot requires an explicit rebuild",
-                                           category="rebuild_required", metadata={"reason": issue})
+                                           category="rebuild_required", metadata={"reason": reason})
             return {**report, "mode": "rebuild_required", "currentness": "incompatible",
-                    "reason": issue, "incremental_possible": False}
+                    "reason": reason, "incremental_possible": False}
         if operation == "sync" and snapshot is None:
             raise KnowledgeSearchError("SQLite index is absent; run index rebuild", category="snapshot_missing")
         if operation == "status" and snapshot is None:
@@ -100,6 +114,38 @@ class SQLiteOperationalIndex:
                                                category="rebuild_required", metadata={"reason": branch_problem})
                 return {**report, "mode": "rebuild_required", "currentness": "incompatible",
                         "reason": branch_problem, "incremental_possible": False}
+            decision = self.store.dependency_decision(snapshot)
+            if decision.reused:
+                decision = decision.verify_workspace(self.runtime.indexer, self.runtime.workspace, discovery)
+                if not decision.compatible:
+                    if operation == "sync":
+                        raise KnowledgeSearchError("SQLite component reuse requires an explicit rebuild",
+                                                   category="rebuild_required", metadata={"reason": decision.reason})
+                    return {**report, "mode": "rebuild_required", "currentness": "incompatible",
+                            "reason": decision.reason, "indexing_compatible": False, "incremental_possible": False}
+                if self.store.generation() != generation:
+                    raise KnowledgeSearchError("SQLite publication changed during observation",
+                                               category="concurrent_write")
+                reused: dict[str, object] = {
+                    **report, "mode": "noop", "currentness": "current", "reason": decision.reason,
+                    "incremental_possible": False, "discovery": discovery.to_mapping(),
+                    "changed_indexing_components": ["extractors.csharp.version"],
+                    "stage_timings_ms": {**timings, "component_reuse_check_ms": elapsed_ms(started, time.monotonic())},
+                }
+                if operation == "sync":
+                    reused["previous_indexed_revision"] = reused.pop("indexed_revision")
+                    reused["previous_currentness"] = reused.pop("currentness")
+                    reused["execution"] = {
+                        "snapshot": snapshot.to_mapping(), "noop": True,
+                        "added": 0, "updated": 0, "deleted": 0, "document_count": snapshot.document_count,
+                    }
+                if operation == "plan":
+                    reused["planned_mutations"] = {
+                        "added": 0, "updated": 0, "deleted": 0, "unchanged": snapshot.document_count,
+                        "upsert_documents": 0, "previous_document_count": snapshot.document_count,
+                        "resulting_document_count": snapshot.document_count, "replace_repository": False,
+                    }
+                return reused
             indexed = index_repository_delta(self.runtime.indexer, self.runtime.workspace, previous, discovery)
             if indexed is None and discovery.mode == "git-delta":
                 if getattr(self.runtime, "branch_scoped", False):

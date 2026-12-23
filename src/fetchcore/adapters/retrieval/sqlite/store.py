@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import closing, contextmanager
 from copy import copy
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from functools import cache
 import hashlib
@@ -26,8 +26,9 @@ from fetchcore.projection import (
     PROJECTION_VERSION, ProjectionError, ProjectionV3CanonicalDocumentReader,
     ProjectionV3Compiler, corpus_checksum,
 )
-from fetchcore.repository.indexing import KnowledgeDocument, RepositoryIndexResult
+from fetchcore.repository.indexing import KnowledgeDocument, RepositoryIndexer, RepositoryIndexResult
 from fetchcore.repository.registry import validate_reference
+from fetchcore.repository.snapshot_dependencies import DependencyDecision, SnapshotDependencyContext
 from fetchcore.repository.structure_lookup import (
     structural_coverage_summary, structural_lookup_fingerprint,
     structural_lookup_keys,
@@ -71,6 +72,9 @@ _SCHEMA = (
 )
 _DB_OBJECTS = ("snapshot", "documents", "documents_by_path", "documents_by_source",
                "keys", "keys_by_document", "lexical")
+_DEPENDENCIES_SCHEMA = (
+    "CREATE TABLE indexing_dependencies (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), payload TEXT NOT NULL)"
+)
 Compiler = ProjectionV3Compiler()
 Reader = ProjectionV3CanonicalDocumentReader()
 
@@ -188,6 +192,7 @@ class SQLiteSnapshot:
     lookup_fingerprint: str
     structural_coverage: str
     indexed_at: str
+    indexing_dependencies: str | None = None
 
     @property
     def status(self) -> str:
@@ -199,7 +204,7 @@ class SQLiteSnapshot:
 
     def to_mapping(self) -> dict[str, object]:
         result = asdict(self)
-        for key in ("source_identity", "generation", "structural_coverage"):
+        for key in ("source_identity", "generation", "structural_coverage", "indexing_dependencies"):
             result.pop(key)
         return {**result, "status": self.status, "snapshot_generation": self.snapshot_generation}
 
@@ -242,6 +247,7 @@ class SQLiteIndexStore:
         self, settings: Mapping[str, object], *, repository: str, workspace: Path,
         indexing_fingerprint: str, source_scope: str | None = None,
         vectors: SQLiteVectorIndex | None = None,
+        indexer: RepositoryIndexer | None = None,
     ) -> None:
         validate_reference(repository)
         self.repository = repository
@@ -250,6 +256,7 @@ class SQLiteIndexStore:
             (source_scope if source_scope is not None else str(self.workspace)).encode(),
         ).hexdigest()
         self.indexing_fingerprint = indexing_fingerprint
+        self.dependencies = None if indexer is None else SnapshotDependencyContext.from_indexer(indexer)
         self.vectors = vectors
         self.source_path = Path(source_scope).resolve() if source_scope and Path(source_scope).is_absolute() else None
         self.directory = data_directory(settings)
@@ -443,11 +450,24 @@ class SQLiteIndexStore:
         require_semantic_corpus_digest(snapshot.semantic_corpus_digest)
         if not re.fullmatch(r"[0-9a-f]{64}", snapshot.corpus_checksum):
             raise _error("SQLite snapshot corpus checksum is invalid", "schema_mismatch")
+        dependencies = db.execute(
+            "SELECT sql FROM sqlite_schema WHERE name = 'indexing_dependencies'",
+        ).fetchone()
+        if dependencies is not None:
+            if dependencies["sql"] != _DEPENDENCIES_SCHEMA:
+                raise _error("SQLite dependency manifest schema is incompatible", "schema_mismatch")
+            record = db.execute("SELECT payload FROM indexing_dependencies WHERE singleton = 1").fetchone()
+            snapshot = replace(snapshot, indexing_dependencies="" if record is None else record["payload"])
         if (snapshot.projection_version != PROJECTION_VERSION
                 or snapshot.projection_fingerprint != self.projection_fingerprint
-                or snapshot.lookup_fingerprint != structural_lookup_fingerprint()
-                or snapshot.indexing_fingerprint != self.indexing_fingerprint):
+                or snapshot.lookup_fingerprint != structural_lookup_fingerprint()):
             raise _error("SQLite snapshot fingerprints require an explicit rebuild", "rebuild_required")
+        decision = self.dependency_decision(snapshot)
+        if not decision.compatible:
+            raise KnowledgeSearchError(
+                "SQLite indexing dependencies require an explicit rebuild", category="rebuild_required",
+                metadata={"reason": decision.reason, "snapshot_indexing_fingerprint": snapshot.indexing_fingerprint},
+            )
         require_snapshot_branch(branch, snapshot.branch)
         if revision is not None and revision != snapshot.revision:
             raise _error("SQLite snapshot does not match the requested revision", "snapshot_revision_mismatch")
@@ -457,6 +477,12 @@ class SQLiteIndexStore:
         if (counts[0], counts[1]) != (snapshot.document_count, snapshot.document_count):
             raise _error("SQLite snapshot has incomplete documents or lexical rows", "index_stale")
         return snapshot
+
+    def dependency_decision(self, snapshot: SQLiteSnapshot, *, require_manifest: bool = False) -> DependencyDecision:
+        if self.dependencies is None:
+            return DependencyDecision("exact" if snapshot.indexing_fingerprint == self.indexing_fingerprint
+                                      else "indexing_contract_changed")
+        return self.dependencies.check(snapshot, self.indexing_fingerprint, require_manifest=require_manifest)
 
     def document(self, row: sqlite3.Row) -> KnowledgeDocument:
         try:
@@ -546,6 +572,10 @@ class SQLiteIndexStore:
         self._require_identity(result.repository)
         if not complete_corpus_observation(result):
             raise _error("SQLite requires a complete corpus observation", "unsafe_snapshot")
+        if not rebuild:
+            decision = self.dependency_decision(self.load_snapshot(self.repository), require_manifest=True)
+            if not decision.compatible or decision.reused:
+                raise _error("SQLite incremental publication requires the exact producer contract", "rebuild_required")
         snapshot = SQLiteSnapshot(
             repository=self.repository, source_identity=self.source_identity, generation=uuid4().hex,
             branch=result.branch, revision=result.revision, corpus_checksum=corpus_checksum(result.documents),
@@ -555,6 +585,8 @@ class SQLiteIndexStore:
             lookup_fingerprint=structural_lookup_fingerprint(),
             structural_coverage=structural_coverage_summary(result.documents), indexed_at=datetime.now(UTC).isoformat(),
         )
+        if self.dependencies is not None:
+            snapshot = replace(snapshot, indexing_dependencies=self.dependencies.encode(snapshot, result))
         changes = result.changes
         if rebuild:
             upserts = result.documents
@@ -579,6 +611,9 @@ class SQLiteIndexStore:
                 db.execute("DELETE FROM documents")
             else:
                 active = self.snapshot(db)
+                decision = self.dependency_decision(active, require_manifest=True)
+                if not decision.compatible or decision.reused:
+                    raise _error("SQLite incremental publication requires the exact producer contract", "rebuild_required")
                 if publication is not None:
                     SQLiteVectorIndex.require_snapshot(db, active, publication.fingerprint)
                 for identifier in removals:
@@ -591,10 +626,16 @@ class SQLiteIndexStore:
                 self._insert(db, document)
             # Immutable schema, bound values and one commit cover canonical, derivative and head rows.
             db.execute("DELETE FROM snapshot")
+            head_values = asdict(snapshot)
+            head_values.pop("indexing_dependencies")
             db.execute(
-                "INSERT INTO snapshot VALUES (1, " + ", ".join("?" for _ in asdict(snapshot)) + ")",
-                tuple(asdict(snapshot).values()),
+                "INSERT INTO snapshot VALUES (1, " + ", ".join("?" for _ in head_values) + ")",
+                tuple(head_values.values()),
             )
+            if snapshot.indexing_dependencies is not None:
+                db.execute(_DEPENDENCIES_SCHEMA.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1))
+                db.execute("INSERT OR REPLACE INTO indexing_dependencies VALUES (1, ?)",
+                           (snapshot.indexing_dependencies,))
             self.snapshot(db)
             if publication is not None:
                 SQLiteVectorIndex.publish(db, snapshot, publication, rebuild=rebuild, removed_slots=removed_slots)

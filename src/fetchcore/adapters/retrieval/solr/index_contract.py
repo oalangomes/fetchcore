@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import cast
 
 from fetchcore.knowledge.semantic_digest import (
@@ -12,6 +12,7 @@ from fetchcore.knowledge.semantic_digest import (
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.retrieval.embedding import vector_snapshot_payload
 from fetchcore.repository.index_fingerprint import indexing_contract_fingerprint
+from fetchcore.repository.snapshot_dependencies import DependencyDecision, SnapshotDependencyContext
 from fetchcore.repository.structure_lookup import structural_coverage_summary
 from fetchcore.repository.indexing import RepositoryIndexer, RepositoryIndexResult
 from fetchcore.adapters.retrieval.solr.backend import (
@@ -26,10 +27,13 @@ class IndexContractSolrSnapshot(SolrIndexSnapshot):
 
     indexing_fingerprint: str | None = None
     structural_coverage: str | None = None
+    indexing_dependencies: str | None = None
 
     def _snapshot_metadata(self) -> dict[str, object]:
         return {**super()._snapshot_metadata(), "indexing_fingerprint": self.indexing_fingerprint,
-                "structural_coverage": self.structural_coverage}
+                "structural_coverage": self.structural_coverage,
+                **({"indexing_dependencies": self.indexing_dependencies}
+                   if self.indexing_dependencies is not None else {})}
 
     def to_mapping(self) -> dict[str, object]:
         """Return a stable mapping representation of the index-contract snapshot."""
@@ -50,6 +54,7 @@ class IndexContractSolrSnapshot(SolrIndexSnapshot):
         decoded = vector_snapshot_payload(value.get("canonical_payload"))
         fingerprint = decoded.get("indexing_fingerprint")
         coverage = decoded.get("structural_coverage")
+        dependencies = decoded.get("indexing_dependencies")
         if coverage is not None and not isinstance(coverage, str):
             raise KnowledgeSearchError("Solr structural coverage is invalid",
                                        category="response_parsing_failure")
@@ -73,6 +78,8 @@ class IndexContractSolrSnapshot(SolrIndexSnapshot):
             projection_fingerprint=base.projection_fingerprint,
             indexing_fingerprint=None if fingerprint is None else str(fingerprint),
             structural_coverage=coverage,
+            indexing_dependencies=(dependencies if isinstance(dependencies, str)
+                                   else "" if "indexing_dependencies" in decoded else None),
         )
 
 
@@ -80,6 +87,7 @@ class IndexContractSolrIndexStore(SolrIndexStore):
     """Solr store variant that reads/writes the indexing fingerprint atomically."""
 
     indexing_fingerprint: str | None = None
+    dependencies: SnapshotDependencyContext | None = None
 
     def load_snapshot(self, repository: str) -> IndexContractSolrSnapshot:
         """Load and validate the active repository snapshot and indexing contract."""
@@ -117,7 +125,7 @@ class IndexContractSolrIndexStore(SolrIndexStore):
 
     def _snapshot(self, result: RepositoryIndexResult) -> IndexContractSolrSnapshot:
         identity = self._embedding_snapshot_identity()
-        return IndexContractSolrSnapshot(
+        snapshot = IndexContractSolrSnapshot(
             embedding_deployment=self.embedding_deployment,
             repository=result.repository,
             branch=result.branch,
@@ -142,6 +150,9 @@ class IndexContractSolrIndexStore(SolrIndexStore):
             indexing_fingerprint=self.indexing_fingerprint,
             structural_coverage=structural_coverage_summary(result.documents),
         )
+        if self.dependencies is None:
+            return snapshot
+        return replace(snapshot, indexing_dependencies=self.dependencies.encode(snapshot, result))
 
 
 def bind_indexing_contract_store(
@@ -150,11 +161,14 @@ def bind_indexing_contract_store(
 ) -> SolrIndexStore:
     """Bind the current canonical indexing contract to a Solr store."""
 
+    if not isinstance(store, SolrIndexStore):
+        return store
     fingerprint = indexing_contract_fingerprint(indexer)
+    dependencies = (SnapshotDependencyContext.from_indexer(indexer)
+                    if store.settings.deployment_mode == "solrcloud" else None)
     if isinstance(store, IndexContractSolrIndexStore):
         store.indexing_fingerprint = fingerprint
-        return store
-    if not isinstance(store, SolrIndexStore):
+        store.dependencies = dependencies
         return store
     bound = IndexContractSolrIndexStore(
         store.transport,
@@ -166,7 +180,19 @@ def bind_indexing_contract_store(
         timer=store.timer,
     )
     bound.indexing_fingerprint = fingerprint
+    bound.dependencies = dependencies
     return bound
+
+
+def solr_indexing_decision(
+    snapshot: SolrIndexSnapshot, store: SolrIndexStore, indexer: RepositoryIndexer, expected: str,
+    *, require_manifest: bool = False,
+) -> DependencyDecision:
+    if getattr(getattr(store, "settings", None), "deployment_mode", None) == "solrcloud":
+        dependencies = getattr(store, "dependencies", None) or SnapshotDependencyContext.from_indexer(indexer)
+        return dependencies.check(snapshot, expected, require_manifest=require_manifest)
+    return DependencyDecision("exact" if snapshot_indexing_fingerprint(snapshot) == expected
+                              else "indexing_contract_changed")
 
 
 def snapshot_indexing_fingerprint(snapshot: SolrIndexSnapshot) -> str | None:

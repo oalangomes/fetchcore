@@ -71,7 +71,7 @@ def extraction_runtime_manifest(indexer: RepositoryIndexer) -> dict[str, object]
     }
 
 
-def indexing_contract_fingerprint(indexer: RepositoryIndexer) -> str:
+def indexing_contract_components(indexer: RepositoryIndexer) -> dict[str, object]:
     """Fingerprint corpus-producing policy without repository identity/revision.
 
     Semantic implementation changes that are not represented by configuration
@@ -89,7 +89,7 @@ def indexing_contract_fingerprint(indexer: RepositoryIndexer) -> str:
         if isinstance(raw_document_contract, Mapping)
         else None
     )
-    payload = {
+    return {
         "contract_version": INDEXING_CONTRACT_VERSION,
         "config": config,
         "extractors": _extractor_contracts(indexer),
@@ -98,5 +98,17 @@ def indexing_contract_fingerprint(indexer: RepositoryIndexer) -> str:
         "document_sources": document_contract,
         "structural_lookup": structural_lookup_fingerprint(),
     }
-    rendered = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def indexing_contract_fingerprint(indexer: RepositoryIndexer) -> str:
+    """Hash the established canonical producer contract."""
+    return indexing_components_fingerprint(indexing_contract_components(indexer))
+
+
+def indexing_components_fingerprint(components: Mapping[str, object]) -> str:
+    rendered = json.dumps(components, sort_keys=True, separators=(",", ":"), default=str)
     return "sha256:" + hashlib.sha256(rendered.encode("utf-8")).hexdigest()
+
+
+def extraction_dependencies_fingerprint(components: Mapping[str, object], parsers: object) -> str:
+    return indexing_components_fingerprint({"components": components, "parsers": parsers})

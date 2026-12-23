@@ -2031,7 +2031,20 @@ class SolrBackend:
         repository = scope.repository or RepositoryIndexer().resolve_repository_identity(
             scope.workspace
         )
+        if settings.deployment_mode == "solrcloud":
+            from fetchcore.adapters.retrieval.solr.index_contract import IndexContractSolrIndexStore
+
+            store = IndexContractSolrIndexStore(transport, settings)
         snapshot = store.load_snapshot(repository)
+        if getattr(snapshot, "indexing_dependencies", None) is not None:
+            from fetchcore.adapters.retrieval.solr.index_contract import solr_indexing_decision
+            from fetchcore.application.index_operations import prepare_repository_index_runtime
+
+            runtime = prepare_repository_index_runtime(scope.workspace, repository=repository, branch=None, revision=None)
+            decision = solr_indexing_decision(snapshot, store, runtime.indexer, runtime.fingerprint)
+            if not decision.compatible:
+                raise KnowledgeSearchError("Solr indexing dependencies require an explicit rebuild",
+                                           category="rebuild_required", metadata={"reason": decision.reason})
         require_snapshot_branch(scope.branch, snapshot.branch)
         if scope.revision is not None and scope.revision != snapshot.revision:
             raise KnowledgeSearchError(

@@ -561,6 +561,13 @@ class RepositoryIndexTelemetry:
 
 
 @dataclass(frozen=True)
+class SourceAdmissionObservation:
+    checksum: str
+    languages: tuple[str, ...]
+    producer: str
+
+
+@dataclass(frozen=True)
 class RepositoryIndexResult:
     """Return canonical indexed documents, changes and telemetry for one repository."""
 
@@ -570,6 +577,8 @@ class RepositoryIndexResult:
     documents: tuple[KnowledgeDocument, ...]
     changes: RepositoryIndexChanges
     telemetry: RepositoryIndexTelemetry
+    # Only a complete full scan can prove absence of an extractor's inputs.
+    source_admission: SourceAdmissionObservation | None = None
 
     def to_mapping(self) -> dict[str, object]:
         """Serialize the complete repository indexing result."""
@@ -689,6 +698,22 @@ class RepositoryIndexer:
         )
         if capture_sources is not None:
             capture_sources(scan.sources)
+        admission = (
+            _source_admission(scan)
+            if "csharp" in self.symbol_extractors and selected_paths is None and reuse_source is None
+            else None
+        )
+        observation = None
+        if admission is not None:
+            from fetchcore.repository.index_fingerprint import (
+                extraction_dependencies_fingerprint, extraction_runtime_manifest, indexing_contract_components,
+            )
+
+            observation = SourceAdmissionObservation(
+                *admission, extraction_dependencies_fingerprint(
+                    indexing_contract_components(self), extraction_runtime_manifest(self)["parsers"],
+                ),
+            )
         repository = self.resolve_repository_identity(root)
         branch = self.config.branch if self.config.branch is not None else _git_value(
             root, ("branch", "--show-current")
@@ -754,6 +779,7 @@ class RepositoryIndexer:
             documents=documents,
             changes=changes,
             telemetry=telemetry,
+            source_admission=observation,
         )
 
     def _documents_for_source(
@@ -1273,6 +1299,17 @@ def _removal_detection_blockers(scan: SafeScanResult) -> tuple[str, ...]:
         | unknown_reasons
     )
     return tuple(sorted(blockers))
+
+
+def _source_admission(scan: SafeScanResult) -> tuple[str, tuple[str, ...]] | None:
+    # The first compatibility rule excludes API sanitization and only needs the
+    # superset of languages eligible for dispatch, including sources with no chunks.
+    if scan.coverage.api_artifact_status_counts or _removal_detection_blockers(scan):
+        return None
+    sources = sorted((source.relative, source.checksum) for source in scan.sources)
+    rendered = json.dumps(sources, separators=(",", ":"))
+    languages = tuple(sorted({_detect_language(path) or "" for path, _ in sources}))
+    return (_checksum(rendered.encode("utf-8")), languages)
 
 
 def _telemetry(

@@ -112,13 +112,27 @@ The `structure` extra enables grammar-backed declarations and syntax-observed
 calls for Rust, C#, Kotlin, Ruby, PHP, Swift and Scala. Rust, C#, Kotlin, PHP,
 Swift and Scala also expose observed import targets; Ruby has no import claim.
 Calls retain unresolved syntax status. These adapters do not claim references,
-inheritance or cross-file resolution. Grammar package and adapter contract
-versions participate in the indexing fingerprint; changed extraction requires
-an explicit snapshot rebuild. Go keeps its declaration/import extractor.
+inheritance or cross-file resolution. The indexing fingerprint includes the
+extractor contract versions and the language-pack version carried by those
+contracts. Standalone grammar distribution versions can appear in diagnostics
+without contributing to the fingerprint. Go keeps its declaration/import
+extractor.
 
 For C# file-scoped namespaces, the namespace declaration spans the header through
 its semicolon. Types keep their own chunks even when the grammar groups them
 under the namespace node. The extractor applies the namespace once and preserves
 nested type and member names. The C# extractor contract is now version 5.
-Snapshots built with the earlier C# extractor require an explicit rebuild to
-refresh their declaration identities and chunks.
+SQLite and SolrCloud publications record producer dependencies at publication.
+For the C# v4 to v5 transition on language pack 0.13.0, the lifecycle can reuse
+the active generation at the same Git revision when a complete observation
+rules out direct C# dispatch and unqualified shared dependencies. Plan, status
+and sync verify the admitted inputs without running extractors or writing a
+new publication. The original producer fingerprint stays bound to the
+publication and its graph.
+
+The lifecycle requires explicit rebuild for a legacy or incomplete manifest,
+applicable parser version changes, C# input, unknown shared dependencies or a
+changed source revision after selective reuse. Serving on a legacy publication
+still follows its existing exact-identity checks. SQLite hybrid and SolrCloud
+retain their projection and embedding checks.
+[Reproduction and qualification](../benchmarks/results/component-index-invalidation.md).
