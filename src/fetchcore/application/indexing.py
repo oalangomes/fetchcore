@@ -32,7 +32,7 @@ from fetchcore.adapters.retrieval.solr.backend import (
     UrllibSolrTransport,
 )
 from fetchcore.adapters.retrieval.solr.index_contract import (
-    bind_indexing_contract_store, snapshot_indexing_fingerprint,
+    bind_indexing_contract_store, snapshot_indexing_fingerprint, solr_indexing_decision,
 )
 from fetchcore.adapters.retrieval.solr.incremental_persistence import (
     TargetedGitAwareSolrSynchronizer,
@@ -52,11 +52,12 @@ from fetchcore.adapters.retrieval.qdrant.backend import (
 )
 from fetchcore.adapters.retrieval.qdrant.operational import QdrantOperationalIndex
 from fetchcore.repository.sources import LocalWorkspaceSourceProvider
+from fetchcore.repository.snapshot_dependencies import UNUSED_CSHARP
 from fetchcore.repository.registry import RepositoryRegistryError, normalize_sync_branch, validate_sync_revision
 from fetchcore.retrieval.document_embeddings import DocumentEmbeddingCache
 from fetchcore.retrieval.config import EmbeddingConfig, RetrievalConfig
 from fetchcore.retrieval.contracts import KnowledgeSearchError
-from fetchcore.telemetry import IndexStageTelemetry, elapsed_ms
+from fetchcore.telemetry import IndexStageTelemetry, IndexSyncTelemetry, elapsed_ms
 from fetchcore.retrieval.embedding import (
     VECTOR_EMBEDDING_SERIALIZATION_VERSION,
     validate_vector_dimensions,
@@ -209,6 +210,7 @@ def build_index_context(
         from fetchcore.adapters.retrieval.sqlite.store import SQLiteIndexStore
         from fetchcore.adapters.retrieval.sqlite.vectors import SQLiteVectorIndex
 
+        runtime.indexer.capture_source_admission = backend_settings.get("component_snapshot_reuse") is True
         vectors = None
         if retrieval is not None:
             validate_retrieval(retrieval)
@@ -221,7 +223,7 @@ def build_index_context(
                 )
         sqlite_store = SQLiteIndexStore(
             backend_settings, repository=runtime.repository, workspace=root,
-            source_scope=source_scope, indexing_fingerprint=runtime.fingerprint, vectors=vectors,
+            source_scope=source_scope, indexing_fingerprint=runtime.fingerprint, vectors=vectors, indexer=runtime.indexer,
         )
         return IndexContext(
             root, backend, runtime, sqlite_store, retrieval, SQLiteOperationalIndex(sqlite_store, runtime),
@@ -322,6 +324,7 @@ def build_index_context(
             OpenSearchOperationalIndex(store_os, runtime),
         )
     settings = SolrSettings.from_mapping(backend_settings)
+    runtime.indexer.capture_source_admission = settings.component_snapshot_reuse
     embedding_provider = None
     if retrieval is not None and retrieval.mode in {"dense", "hybrid"}:
         configured_dimensions = retrieval.dense.embedding.dimensions
@@ -456,17 +459,18 @@ def _observe(context: IndexContext, *, verify_workspace: bool = False) -> IndexO
                                 indexed_revision=snapshot.revision,
                                 snapshot_indexing_fingerprint=snapshot_indexing_fingerprint(snapshot),
                                 snapshot_projection_fingerprint=snapshot.projection_fingerprint)
-    if snapshot_indexing_fingerprint(snapshot) != runtime.fingerprint:
-        return IndexObservation("rebuild_required", "incompatible", "indexing_contract_changed",
-                                snapshot.revision, projection_compatible=True,
-                                snapshot_indexing_fingerprint=snapshot_indexing_fingerprint(snapshot),
-                                snapshot_projection_fingerprint=snapshot.projection_fingerprint)
     if check_vectors and not store.embedding_snapshot_matches(snapshot):
         return IndexObservation("rebuild_required", "incompatible", "embedding_identity_changed",
                                 snapshot.revision, projection_compatible=True,
                                 snapshot_indexing_fingerprint=snapshot_indexing_fingerprint(snapshot),
                                 snapshot_projection_fingerprint=snapshot.projection_fingerprint)
     status = repository_index_status(store, runtime, verify_workspace=verify_workspace)
+    if status["state"] == "rebuild_required":
+        return IndexObservation(
+            "rebuild_required", "incompatible", str(status["reason"]), snapshot.revision, projection_compatible=True,
+            snapshot_indexing_fingerprint=snapshot_indexing_fingerprint(snapshot),
+            snapshot_projection_fingerprint=snapshot.projection_fingerprint,
+        )
     currentness: Literal["current", "stale", "unknown"] = (
         "current" if status["state"] == "ready" else
         "unknown" if (
@@ -514,17 +518,34 @@ class SolrCloudOperationalIndex:
             publisher = GraphPublicationService(self.manager, graph_settings)
             if operation == "graph-status":
                 return publisher.inspect(self.runtime.repository)
-            indexed = self.runtime.indexer.index(self.runtime.workspace)
-            if not complete_corpus_observation(indexed):
-                raise KnowledgeSearchError("graph source observation is incomplete", category="unsafe_snapshot")
+            snapshot = self.store.load_snapshot(self.runtime.repository)
+            decision = solr_indexing_decision(snapshot, self.store, self.runtime.indexer, self.runtime.fingerprint)
+            if not decision.compatible:
+                raise KnowledgeSearchError("graph source requires an explicit knowledge rebuild",
+                                           category="rebuild_required", metadata={"reason": decision.reason})
+            if decision.reused:
+                if (self.runtime.revision != snapshot.revision
+                        or self.runtime.branch is not None and self.runtime.branch != snapshot.branch):
+                    raise KnowledgeSearchError("graph source revision differs from active knowledge",
+                                               category="snapshot_revision_mismatch")
+                documents = tuple(replace(document, revision=snapshot.revision)
+                                  for document in self.store.load_documents(snapshot.repository))
+                revision = snapshot.revision
+            else:
+                indexed = self.runtime.indexer.index(self.runtime.workspace)
+                if not complete_corpus_observation(indexed):
+                    raise KnowledgeSearchError("graph source observation is incomplete", category="unsafe_snapshot")
+                documents = indexed.documents
+                revision = indexed.revision
+            fingerprint = snapshot_indexing_fingerprint(snapshot)
+            assert fingerprint is not None
             projection = project_graph(
-                indexed.documents, generation="graph-" + uuid4().hex,
-                indexing_fingerprint=self.runtime.fingerprint,
+                documents, generation="graph-" + uuid4().hex, indexing_fingerprint=fingerprint,
             )
             published = publisher.publish(projection)
             return {
-                "repository": indexed.repository,
-                "revision": indexed.revision,
+                "repository": snapshot.repository,
+                "revision": revision,
                 "generation": projection.generation,
                 "graph_collection": published.active_collection,
                 "previous_graph_collection": published.previous_collection,
@@ -534,7 +555,16 @@ class SolrCloudOperationalIndex:
                 "graph_projection_fingerprint": projection.fingerprint,
             }
         if operation == "reconcile":
-            return self.manager.reconciliation_report(self.runtime.repository)
+            report = self.manager.reconciliation_report(self.runtime.repository)
+            active = report.get("active_collection")
+            if self.store.settings.component_snapshot_reuse and report["ready"] and isinstance(active, str):
+                status = repository_index_status(self._store_for_collection(active), self.runtime)
+                self.manager.assert_active_generation(active)
+                if status["state"] == "rebuild_required":
+                    report.update(action="rebuild_required", ready=False, reason=status["reason"])
+                elif status["reason"] == UNUSED_CSHARP:
+                    report["reason"] = UNUSED_CSHARP
+            return report
         if operation == "bootstrap":
             self.store.validate_schema(require_vectors=self.store.embedding_provider is not None)
             self.manager.require_active_generation(self.runtime.repository)
@@ -548,9 +578,11 @@ class SolrCloudOperationalIndex:
                 result["embedding_probe"] = _probe_embedding_provider(self.store)
             return result
 
+        active_collection = None
+        started = time.monotonic()
         try:
             if operation != "rebuild":
-                self.manager.require_active_generation(self.runtime.repository)
+                active_collection = self.manager.require_active_generation(self.runtime.repository)
         except KnowledgeSearchError as exc:
             absent_alias = exc.category == "repository_resource_collision" and exc.metadata.get("targets") == ()
             if not self.runtime.branch_scoped or not (absent_alias or exc.category == "schema_mismatch"):
@@ -572,7 +604,7 @@ class SolrCloudOperationalIndex:
             self.runtime.workspace,
             "solr",
             self.runtime,
-            self.store,
+            self._store_for_collection(active_collection) if active_collection is not None else self.store,
             driver=None,
         )
         observation = _observe(context, verify_workspace=operation == "status")
@@ -590,6 +622,36 @@ class SolrCloudOperationalIndex:
             "snapshot_projection_fingerprint": observation.snapshot_projection_fingerprint,
             "deployment_mode": "solrcloud",
         }
+        if observation.mode == "noop" and observation.reason == UNUSED_CSHARP:
+            # The alias check is read-only. The selected physical generation
+            # was validated before comparison and is never copied or locked.
+            assert active_collection is not None
+            active_store = cast(SolrIndexStore, context.store)
+            snapshot = active_store.load_snapshot(self.runtime.repository)
+            self.manager.assert_active_generation(active_collection)
+            result.update(
+                incremental_possible=False, noop=True, discovery=observation.discovery,
+                stage_timings_ms={"component_reuse_check_ms": elapsed_ms(started, time.monotonic())},
+                changed_indexing_components=["extractors.csharp.version"], snapshot_generation=active_collection,
+            )
+            if operation == "sync":
+                result["previous_indexed_revision"] = result.pop("indexed_revision")
+                result["previous_currentness"] = result.pop("currentness")
+                result["execution"] = _execution_result(SolrIndexSyncResult(
+                    mode="incremental", snapshot=snapshot, added=0, updated=0, deleted=0,
+                    unchanged=snapshot.document_count, duration_ms=0,
+                    telemetry=IndexSyncTelemetry(
+                        duration_ms=0, backend_writes=0, backend_deletes=0,
+                        embedding_requests=0, embedding_vectors=0, embedding_duration_ms=0,
+                    ),
+                )) | {"noop": True}
+            elif operation in {"plan", "dry-run"}:
+                result["planned_mutations"] = {
+                    "added": 0, "updated": 0, "deleted": 0, "unchanged": snapshot.document_count,
+                    "upsert_documents": 0, "resulting_document_count": snapshot.document_count,
+                    "replace_repository": False,
+                }
+            return result
         if operation == "status":
             if observation.discovery is not None:
                 result["discovery"] = observation.discovery

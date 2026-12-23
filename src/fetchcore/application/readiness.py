@@ -286,7 +286,7 @@ def inspect_readiness(inspector: RuntimeInspectionService) -> ReadinessReport:
             fingerprints["indexing"] = actual
             fingerprints["expected_indexing"] = expected
             checks["indexing_fingerprint"] = (
-                ReadinessFact("ready") if actual == expected
+                ReadinessFact("ready") if actual == expected or status["reason"] == "unused_csharp_extractor"
                 else ReadinessFact("incompatible", "indexing_contract_changed")
             )
             if status["state"] == "rebuild_required":
@@ -482,6 +482,8 @@ def _inspect_sqlite(
                 checks["snapshot"] = ReadinessFact("incompatible", reason)
                 if reason == "rebuild_required":
                     checks["indexing_fingerprint"] = ReadinessFact("incompatible", reason)
+            if status.get("indexing_compatible") is False:
+                checks["indexing_fingerprint"] = ReadinessFact("incompatible", reason)
             if config.revision is not None and indexed_revision is not None and indexed_revision != config.revision:
                 checks["currentness"] = ReadinessFact("stale", "snapshot_revision_mismatch")
             elif currentness == "current":

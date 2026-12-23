@@ -283,6 +283,7 @@ class SQLiteBackend:
         return SQLiteIndexStore(
             scope.settings, repository=repository, workspace=scope.workspace,
             indexing_fingerprint=runtime.fingerprint, source_scope=source_scope if isinstance(source_scope, str) else None,
+            indexer=runtime.indexer,
         )
 
     def _vector_search(

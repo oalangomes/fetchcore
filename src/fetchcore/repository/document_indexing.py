@@ -262,6 +262,7 @@ class DocumentRepositoryIndexer(HtmlRepositoryIndexer):
             documents=documents,
             changes=changes,
             telemetry=telemetry,
+            source_admission=base.source_admission if overall_complete and not self.document_policy.enabled else None,
         )
 
     def _index_document_sources(

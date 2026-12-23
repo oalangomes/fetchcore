@@ -551,7 +551,7 @@ def test_live_legacy_snapshot_keeps_lexical_reads_and_upgrades_explicitly(
     try:
         old_store = driver.manager.store_factory(seed)
         seeded = old_store.full_rebuild(runtime.indexer.index(tmp_path)).snapshot
-        legacy = replace(seeded, semantic_corpus_digest=None)
+        legacy = replace(seeded, semantic_corpus_digest=None, indexing_dependencies=None)
         old_store._stage_snapshot(legacy)
         old_store._commit()
         api.set_alias(alias, seed)

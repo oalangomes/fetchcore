@@ -263,7 +263,7 @@ def _git_commit_exists(workspace: Path, revision: str) -> bool:
 def _git_returncode(workspace: Path, args: Sequence[str]) -> int | None:
     try:
         completed = subprocess.run(
-            ["git", *args],
+            ["git", "--no-optional-locks", *args],
             cwd=workspace,
             capture_output=True,
             timeout=10,
@@ -284,7 +284,7 @@ def _git_text(workspace: Path, args: Sequence[str]) -> str | None:
 def _git_bytes(workspace: Path, args: Sequence[str]) -> bytes | None:
     try:
         completed = subprocess.run(
-            ["git", *args],
+            ["git", "--no-optional-locks", *args],
             cwd=workspace,
             capture_output=True,
             timeout=10,

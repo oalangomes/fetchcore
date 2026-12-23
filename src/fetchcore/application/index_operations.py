@@ -40,6 +40,7 @@ from fetchcore.adapters.retrieval.solr.index_contract import (
     bind_indexing_contract_store,
     snapshot_indexing_fingerprint,
     snapshot_mapping,
+    solr_indexing_decision,
 )
 from fetchcore.repository.index_fingerprint import (
     extraction_runtime_manifest,
@@ -67,6 +68,7 @@ from fetchcore.repository.semantic_indexing import (
     SemanticDocumentRepositoryIndexer,
 )
 from fetchcore.repository.safe_scan import SafeScanResult, scan_repository_text
+from fetchcore.repository.snapshot_dependencies import DependencyDecision
 from fetchcore.retrieval.contracts import KnowledgeSearchError
 from fetchcore.telemetry import IndexStageTelemetry, elapsed_ms
 
@@ -345,10 +347,19 @@ def repository_index_status(
     payload["snapshot_error"] = None
     payload["snapshot_fingerprint_matches"] = snapshot_fingerprint == runtime.fingerprint
 
+    plan = (detector or GitRepositoryChangeDetector()).plan(
+        runtime.workspace, previous_revision=snapshot.revision, current_revision=runtime.revision,
+    )
+    decision = solr_indexing_decision(snapshot, bound, runtime.indexer, runtime.fingerprint, require_manifest=True)
+    if decision.reused:
+        if runtime.branch is not None and snapshot.branch != runtime.branch:
+            decision = DependencyDecision("snapshot_branch_mismatch")
+        else:
+            decision = decision.verify_workspace(runtime.indexer, runtime.workspace, plan)
     incompatibility_reason = (
         "embedding_deployment_changed"
         if bound.embedding_provider is not None and bound.embedding_deployment != snapshot.embedding_deployment
-        else "indexing_contract_changed" if snapshot_fingerprint != runtime.fingerprint else None
+        else decision.reason if not decision.compatible else None
     )
     if incompatibility_reason is not None:
         payload.update(
@@ -365,14 +376,9 @@ def repository_index_status(
         )
         return payload
 
-    plan = (detector or GitRepositoryChangeDetector()).plan(
-        runtime.workspace,
-        previous_revision=snapshot.revision,
-        current_revision=runtime.revision,
-    )
     clean = _is_clean_same_snapshot(snapshot, runtime, plan)
     unsafe = False
-    if verify_workspace and runtime.revision is not None:
+    if verify_workspace and runtime.revision is not None and not decision.reused:
         previous = bound.load_documents(snapshot.repository)
         validate_semantic_corpus(snapshot, previous)
         planner = DocumentAwareGitSolrSynchronizer(bound, runtime.indexer)
@@ -384,7 +390,8 @@ def repository_index_status(
     payload.update(
         {
             "state": "ready" if clean else "changes_pending",
-            "reason": "unsafe_snapshot" if unsafe else "up_to_date" if clean else (
+            "reason": "unsafe_snapshot" if unsafe else decision.reason if clean and decision.reused
+            else "up_to_date" if clean else (
                 "snapshot_revision_mismatch" if snapshot.revision != runtime.revision
                 else "worktree_changes" if plan.mode == "git-delta" and plan.targeted_paths
                 else "canonical_changes" if verify_workspace and plan.mode == "git-delta"

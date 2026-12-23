@@ -12,7 +12,7 @@ from fetchcore.adapters.retrieval.solr.document_incremental import (
 )
 from fetchcore.adapters.retrieval.solr.incremental import RepositorySyncOutcome
 from fetchcore.application.index_store import can_skip_publication, validate_semantic_corpus
-from fetchcore.adapters.retrieval.solr.index_contract import snapshot_indexing_fingerprint
+from fetchcore.adapters.retrieval.solr.index_contract import solr_indexing_decision
 from fetchcore.repository.indexing import KnowledgeDocument, RepositoryIndexResult
 from fetchcore.telemetry import IndexSyncTelemetry, elapsed_ms
 from fetchcore.adapters.retrieval.solr.backend import (
@@ -52,11 +52,14 @@ class TargetedGitAwareSolrSynchronizer(DocumentAwareGitSolrSynchronizer):
             getattr(self.store, "embedding_deployment", None), snapshot.embedding_deployment,
             category="rebuild_required",
         )
-        if snapshot_indexing_fingerprint(snapshot) != self.indexing_fingerprint:
+        decision = solr_indexing_decision(
+            snapshot, self.store, self.indexer, self.indexing_fingerprint, require_manifest=True,
+        )
+        if not decision.compatible or decision.reused:
             return self._full_rebuild_outcome(
                 workspace,
                 previous_revision=snapshot.revision,
-                reason="indexing_contract_changed",
+                reason="indexing_contract_changed" if decision.reused else decision.reason,
             )
         embedding_mismatch = not self.store.embedding_snapshot_matches(snapshot)
         lexical_view_of_vector_snapshot = (
@@ -134,7 +137,10 @@ class TargetedGitAwareSolrSynchronizer(DocumentAwareGitSolrSynchronizer):
         started = self.timer()
         snapshot = self.store.load_snapshot(repository)
         stages = {"snapshot_load_ms": elapsed_ms(started, self.timer())}
-        if snapshot_indexing_fingerprint(snapshot) != self.indexing_fingerprint:
+        decision = solr_indexing_decision(
+            snapshot, self.store, self.indexer, self.indexing_fingerprint, require_manifest=True,
+        )
+        if not decision.compatible or decision.reused:
             return None
         embedding_mismatch = not self.store.embedding_snapshot_matches(snapshot)
         lexical_view_of_vector_snapshot = (

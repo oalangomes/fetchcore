@@ -29,6 +29,7 @@ from .graph_navigation import (
 from fetchcore.repository.navigation import NavigationDirection, RelatedEvidence, StructuralNavigationError, SymbolDefinition
 from fetchcore.repository.indexing import KnowledgeDocument
 from fetchcore.repository.incremental import committed_repository_paths
+from fetchcore.repository.snapshot_dependencies import SnapshotDependencyContext
 from fetchcore.repository.route_entities import RouteRegistration, registered_routes, route_proofs_match
 from fetchcore.repository.table_entities import mapped_storage
 from fetchcore.knowledge.graph_projection import ROUTE_GRAPH_PROJECTION_VERSION
@@ -48,6 +49,7 @@ from fetchcore.retrieval.contracts import (
 
 if TYPE_CHECKING:
     from .graph_publication import GraphPublicationService
+    from .index_operations import RepositoryIndexRuntime
 
 
 MAX_SEARCH_LIMIT = 100
@@ -114,8 +116,29 @@ class _NavigationView:
 
 def _same_snapshot(left: IndexSnapshot, right: IndexSnapshot) -> bool:
     fields = ("repository", "branch", "revision", "corpus_checksum", "semantic_corpus_digest",
-              "projection_fingerprint", "indexing_fingerprint")
+              "projection_fingerprint", "indexing_fingerprint", "indexed_at", "generation", "indexing_dependencies")
     return all(getattr(left, field, None) == getattr(right, field, None) for field in fields)
+
+
+def _component_reuse_enabled(binding: RepositoryBinding) -> bool:
+    return binding.settings.get("component_snapshot_reuse") is True and (
+        binding.backend == "sqlite" or
+        (binding.backend == "solr" and binding.settings.get("deployment_mode") == "solrcloud")
+    )
+
+
+def _serving_indexing_fingerprint(
+    binding: RepositoryBinding, snapshot: IndexSnapshot, runtime: RepositoryIndexRuntime,
+) -> str:
+    fingerprint = getattr(snapshot, "indexing_fingerprint", None)
+    compatible = (
+        SnapshotDependencyContext.from_indexer(runtime.indexer).check(snapshot, runtime.fingerprint).compatible
+        if _component_reuse_enabled(binding) else fingerprint == runtime.fingerprint
+    )
+    if not compatible or not isinstance(fingerprint, str):
+        raise KnowledgeSearchError("snapshot indexing contract is incompatible",
+                                   category="schema_mismatch", metadata={"rebuild_required": True})
+    return fingerprint
 
 
 @dataclass(frozen=True)
@@ -331,7 +354,7 @@ class RetrievalApplicationService:
         )
         with self._structural_read(binding) as store:
             snapshot = store.load_snapshot(binding.repository)
-            view = _NavigationView(store, snapshot, runtime.fingerprint)
+            view = _NavigationView(store, snapshot, _serving_indexing_fingerprint(binding, snapshot, runtime))
             yield view
             if not _same_snapshot(snapshot, store.load_snapshot(binding.repository)):
                 raise KnowledgeSearchError("impact snapshot changed during analysis",
@@ -378,9 +401,7 @@ class RetrievalApplicationService:
         store = self._navigation_store(binding) if self._navigation_store else self._default_navigation_store(binding)
         snapshot = store.load_snapshot(binding.repository)
         require_snapshot_branch(binding.branch, getattr(snapshot, "branch", None))
-        if getattr(snapshot, "indexing_fingerprint", None) != runtime.fingerprint:
-            raise KnowledgeSearchError("graph knowledge indexing contract is incompatible",
-                                       category="schema_mismatch")
+        _serving_indexing_fingerprint(binding, snapshot, runtime)
         for expected in (binding.revision, request.revision):
             if expected is not None and expected != snapshot.revision:
                 raise KnowledgeSearchError("graph revision conflicts with materialized knowledge",
@@ -504,7 +525,8 @@ class RetrievalApplicationService:
             )
             remaining()
             current = store.load_snapshot(binding.repository)
-            if (current.revision != snapshot.revision
+            if ((_component_reuse_enabled(binding) and not _same_snapshot(snapshot, current))
+                    or current.revision != snapshot.revision
                     or current.corpus_checksum != snapshot.corpus_checksum
                     or getattr(current, "semantic_corpus_digest", None)
                     != getattr(snapshot, "semantic_corpus_digest", None)
@@ -630,7 +652,7 @@ class RetrievalApplicationService:
                 )
                 store = stack.enter_context(self._structural_read(binding))
                 snapshot = store.load_snapshot(binding.repository)
-                fingerprint = runtime.fingerprint
+                fingerprint = _serving_indexing_fingerprint(binding, snapshot, runtime)
             else:
                 store, snapshot, fingerprint = view.store, view.snapshot, view.indexing_fingerprint
             require_snapshot_branch(binding.branch, getattr(snapshot, "branch", None))
@@ -889,7 +911,8 @@ class RetrievalApplicationService:
                 "source path is outside the authorized repository scope",
                 category="unauthorized_source",
             )
-        if binding.knowledge_types or binding.branch is not None or binding.backend == "sqlite":
+        if (binding.knowledge_types or binding.branch is not None or binding.backend == "sqlite"
+                or _component_reuse_enabled(binding)):
             with self._structural_read(binding) as store:
                 binding, authorized_checksums, snapshot_generation = self._source_snapshot(
                     store, binding, request, relative_path,
@@ -1030,6 +1053,12 @@ class RetrievalApplicationService:
         authorized_checksums: set[str] | None = None
         snapshot_generation: str | None = None
         snapshot = store.load_snapshot(repository)
+        component_reuse = _component_reuse_enabled(binding)
+        if component_reuse:
+            from .index_operations import prepare_repository_index_runtime
+
+            runtime = prepare_repository_index_runtime(binding.workspace, repository=repository, branch=None, revision=None)
+            _serving_indexing_fingerprint(binding, snapshot, runtime)
         if binding.branch is not None:
             require_snapshot_branch(binding.branch, getattr(snapshot, "branch", None))
             if binding.revision is not None and binding.revision != snapshot.revision:
@@ -1043,13 +1072,13 @@ class RetrievalApplicationService:
                         category="source_revision_mismatch",
                     )
             binding = replace(binding, revision=snapshot.revision)
-        if binding.backend == "sqlite":
+        if binding.backend == "sqlite" or component_reuse:
             if any(revision is not None and revision != snapshot.revision
                    for revision in (binding.revision, request.revision)):
-                raise KnowledgeSearchError("source revision differs from the SQLite snapshot",
+                raise KnowledgeSearchError("source revision differs from the selected snapshot",
                                            category="source_revision_mismatch")
             binding = replace(binding, revision=snapshot.revision)
-        if binding.knowledge_types or binding.backend == "sqlite":
+        if binding.knowledge_types or binding.backend == "sqlite" or component_reuse:
             if not isinstance(getattr(snapshot, "structural_coverage", None), str):
                 raise KnowledgeSearchError(
                     "source authorization requires a compatible structural projection",
@@ -1066,7 +1095,8 @@ class RetrievalApplicationService:
                 )
             current = store.load_snapshot(repository)
             generation = getattr(snapshot, "snapshot_generation", None)
-            if (current.revision != snapshot.revision
+            if ((component_reuse and not _same_snapshot(snapshot, current))
+                    or current.revision != snapshot.revision
                     or current.corpus_checksum != snapshot.corpus_checksum
                     or getattr(current, "semantic_corpus_digest", None)
                     != getattr(snapshot, "semantic_corpus_digest", None)
@@ -1081,7 +1111,7 @@ class RetrievalApplicationService:
                 for document in page.documents
                 if (
                     document.repository == repository
-                    and (binding.backend == "sqlite" or document.revision == snapshot.revision)
+                    and (binding.backend == "sqlite" or component_reuse or document.revision == snapshot.revision)
                     and document.path == relative_path
                     and (not binding.knowledge_types or document.knowledge_type in binding.knowledge_types)
                 )
